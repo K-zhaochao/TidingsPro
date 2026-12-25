@@ -1,0 +1,50 @@
+# Local configuration
+.DS_Store
+.env
+.env.*
+!.env.example
+*.local
+*.log
+
+# Signing material and credentials
+.apple-signing/
+*.p8
+*.p12
+*.pfx
+*.pem
+*.key
+*.mobileprovision
+*.provisionprofile
+
+# Personal feeds and reading data
+.local-data/
+TidingsReader/
+tidings-config*.json
+tidings-data*.json*
+*.dmp
+*.opml
+!/src/main/assets/tidings-top200.opml
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.db
+*.db-shm
+*.db-wal
+
+# Dependencies, builds and test output
+node_modules/
+.build/
+DerivedData/
+/build/
+/dist/
+/out/
+/release/
+coverage/
+playwright-report/
+test-results/
+*.dmg
+*.pkg
+*.exe
+*.zip
+*.bundle
