@@ -1,0 +1,77 @@
+name: Windows installer
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - id: version
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") { throw 'Tag must match package.json' }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          "tag=v$version" >> $env:GITHUB_OUTPUT
+      - run: npm ci
+      - run: npm run build
+      - name: Compile installer
+        run: |
+          $bundle = (Get-Item dist/reader-*/Tidings).FullName
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DAppVersion=$env:VERSION" "/DBundle=$bundle" packaging/windows.iss
+          if ($LASTEXITCODE) { throw 'Installer compilation failed' }
+      - name: Verify install and uninstall
+        run: |
+          $setup = Get-Item "dist/TidingsPro-$env:VERSION-Windows-x64-Setup.exe"
+          $dest = Join-Path $env:RUNNER_TEMP 'TidingsTest'
+          $install = Start-Process $setup.FullName -ArgumentList "/VERYSILENT /NORESTART /SUPPRESSMSGBOXES /DIR=`"$dest`"" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw 'Installation failed' }
+          foreach ($file in 'Tidings.exe','resources/app/main.js','resources/app/node_modules/rss-parser/package.json') {
+            if (!(Test-Path "$dest/$file")) { throw "Missing $file" }
+          }
+          $remove = Start-Process "$dest/unins000.exe" -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
+          if ($remove.ExitCode -ne 0 -or (Test-Path "$dest/Tidings.exe")) { throw 'Uninstall failed' }
+          $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($setup.Name)" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: |
+            dist/*-Setup.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: windows-installer
+      - name: Publish verified files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "TidingsPro $TAG" \
+            --notes 'Windows x64 安装程序，未进行代码签名。请下载 Setup.exe，SHA256SUMS.txt 用于校验文件。' \
+            *-Setup.exe SHA256SUMS.txt
