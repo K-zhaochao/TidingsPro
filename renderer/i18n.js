@@ -11,6 +11,11 @@
   ];
 
   const zh = {
+    "notes.search": "搜索标题、划线和想法",
+    "notes.colorFilter": "按标注颜色筛选",
+    "notes.allColors": "全部颜色",
+    "notes.noMatch": "没有匹配的笔记",
+    "notes.changeFilter": "试试其他关键词或颜色。",
     "notes.export": "导出全部笔记",
     "notes.exported": "已导出 {count} 条笔记",
     "notes.title": "笔记",
@@ -1012,6 +1017,11 @@
   };
 
   const en = {
+    "notes.search": "Search titles, highlights and thoughts",
+    "notes.colorFilter": "Filter by highlight color",
+    "notes.allColors": "All colors",
+    "notes.noMatch": "No matching notes",
+    "notes.changeFilter": "Try a different search or color.",
     "notes.export": "Export all notes",
     "notes.exported": "Exported {count} notes",
     "notes.title": "Notes",

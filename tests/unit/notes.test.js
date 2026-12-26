@@ -115,3 +115,33 @@ test('article context is deduplicated, versioned and kept through edits and rest
     await assert.rejects(() => store.request('article', { id: 'bad' }), { code: 'NOTE_INVALID' });
   } finally { await store.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('note search filters quotes, titles and thoughts with literal Unicode text, color and stable cursors', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-notes-filter-'));
+  const store = new NoteStore(dir);
+  t.after(async () => { await store.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const article = { id: 'article', title: 'Title', text: 'A passage.' };
+  const first = await store.request('save', { ...note(), title: 'Ｃａｆé %_', article });
+  await store.request('save', { ...note(), thought: '北京 café', color: 'green', article });
+  await store.request('save', { ...note(), thought: 'café', entryId: 'other', color: 'pink' });
+  const last = await store.request('save', {
+    ...note(), anchor: { ...note().anchor, exact: 'Café 原文', prefix: 'not indexed' }, article
+  });
+  const page = (options) => store.request('list', options);
+  const hits = await page({ query: ' CAFÉ ', limit: 2 });
+  assert.equal(hits.items.length, 2);
+  assert.equal(hits.items[0].id, last.id);
+  const rest = await page({ query: 'café', before: hits.next });
+  assert.equal(rest.items.length, 2);
+  assert.equal(rest.items.at(-1).id, first.id);
+  assert.equal(rest.next, null);
+  assert.equal(hits.items[0].sourceKey, rest.items.at(-1).sourceKey);
+  assert.match(hits.items[0].sourceKey, /^[0-9a-f]{64}$/);
+  assert.deepEqual((await page({ color: 'yellow', query: 'CAFÉ' })).items.map((row) => row.id), [last.id, first.id]);
+  assert.equal((await page({ query: '北京', entryId: 'article' })).items.length, 1);
+  for (const query of ['not indexed', "' OR 1=1 --", 'absent']) assert.equal((await page({ query })).items.length, 0);
+  assert.equal((await page({ query: '%_' })).items.length, 1);
+  for (const options of [{ query: 'x'.repeat(257) }, { query: {} }, { color: 'orange' }]) {
+    await assert.rejects(page(options), { code: 'NOTE_INVALID' });
+  }
+});

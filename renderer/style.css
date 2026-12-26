@@ -3608,7 +3608,17 @@ button[data-tooltip]:not(.read-exit):not(.modal-close) { position: relative; }
 .app.notes-mode { --list-w: clamp(280px, 27vw, 350px); }
 .notes-mode .feeds-title { white-space: nowrap; }
 @media (max-width: 1120px) { .notes-mode .feeds-count { display: none; } }
-.notes-tools { flex: none; padding: 12px 14px; border-bottom: 1px solid var(--border-soft); }
+.notes-tools {
+  flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border-soft);
+}
+.notes-tools input, .notes-tools select {
+  width: 100%; min-width: 0; font: inherit; font-size: 12px; color: var(--text);
+  border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; background: var(--bg-muted);
+}
+.notes-tools input { grid-column: 1 / -1; font-size: 13px; }
+.notes-tools input:focus, .notes-tools select:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
+.notes-tools select { cursor: pointer; }
 .notes-tools button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg-muted); color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
 .notes-tools button:hover { color: var(--brand); background: var(--brand-soft); }
 .notes-tools button:disabled { opacity: .5; cursor: wait; }

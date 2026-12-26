@@ -66,7 +66,39 @@ if (!isMainThread && workerData?.notesWorker) {
     CREATE TABLE IF NOT EXISTS note_articles (hash TEXT PRIMARY KEY, content TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS note_sources (note_id INTEGER PRIMARY KEY, article_hash TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS note_sources_hash ON note_sources(article_hash);`);
+  // SQLite's built-in lower() only folds ASCII. Match literal normalized
+  // text (including % and _) without treating user input as a LIKE pattern.
+  const fold = (value) => String(value ?? '').normalize('NFKC').toLowerCase();
+  db.function('note_fold', { deterministic: true, directOnly: true }, fold);
+  const listStatements = new Map();
+  function list(input) {
+    const limit = Math.max(1, Math.min(50, Math.trunc(Number(input.limit)) || 10));
+    const before = Number.isSafeInteger(input.before) && input.before > 0 ? input.before : Number.MAX_SAFE_INTEGER;
+    const entryId = typeof input.entryId === 'string' ? input.entryId : '';
+    if (input.query != null && (typeof input.query !== 'string' || input.query.length > 256)) throw invalid();
+    if (input.color && !COLORS.has(input.color)) throw invalid();
+    const query = fold(input.query).trim();
+    const conditions = ['n.id < ?'];
+    const params = [before];
+    if (entryId) { conditions.push('n.entry_id = ?'); params.push(entryId); }
+    if (input.color) { conditions.push('n.color = ?'); params.push(input.color); }
+    if (query) {
+      conditions.push(`(instr(note_fold(n.title), ?) OR instr(note_fold(n.thought), ?)
+        OR instr(note_fold(json_extract(n.anchor, '$.exact')), ?))`);
+      params.push(query, query, query);
+    }
+    // Highlight hydration only needs the note. The paged sidebar also uses
+    // the source key to reuse the exact same saved article across jumps.
+    const sql = `SELECT n.*${entryId ? '' : ', s.article_hash AS source_key'} FROM notes AS n
+      ${entryId ? '' : 'LEFT JOIN note_sources AS s ON s.note_id = n.id'}
+      WHERE ${conditions.join(' AND ')} ORDER BY n.id DESC LIMIT ?`;
+    if (!listStatements.has(sql)) listStatements.set(sql, db.prepare(sql));
+    const rows = listStatements.get(sql).all(...params, limit + 1);
+    const items = rows.slice(0, limit).map(project);
+    return { items, next: rows.length > limit ? items.at(-1).id : null };
+  }
   const project = (row) => row && ({ id: row.id, entryId: row.entry_id, title: row.title, link: row.link,
+    ...(row.source_key ? { sourceKey: row.source_key } : {}),
     color: row.color, thought: row.thought, anchor: JSON.parse(row.anchor), createdAt: row.created_at, updatedAt: row.updated_at });
   parentPort.on('message', ({ id, method, input }) => {
     try {
@@ -102,14 +134,7 @@ if (!isMainThread && workerData?.notesWorker) {
         const row = db.prepare('SELECT hash,content FROM note_articles JOIN note_sources ON hash=article_hash WHERE note_id=?').get(input.id);
         result = { note, article: row ? JSON.parse(row.content) : null, key: row?.hash || '' };
       } else if (method === 'list') {
-        const limit = Math.max(1, Math.min(50, Math.trunc(Number(input.limit)) || 10));
-        const before = Number.isSafeInteger(input.before) && input.before > 0 ? input.before : Number.MAX_SAFE_INTEGER;
-        const entryId = typeof input.entryId === 'string' ? input.entryId : '';
-        const rows = entryId
-          ? db.prepare('SELECT * FROM notes WHERE entry_id=? AND id<? ORDER BY id DESC LIMIT ?').all(entryId, before, limit + 1)
-          : db.prepare('SELECT * FROM notes WHERE id<? ORDER BY id DESC LIMIT ?').all(before, limit + 1);
-        const items = rows.slice(0, limit).map(project);
-        result = { items, next: rows.length > limit ? items.at(-1).id : null };
+        result = list(input);
       } else if (method === 'export') {
         const fs = require('node:fs');
         const temporary = `${input.filePath}.${process.pid}.tmp`;

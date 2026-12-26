@@ -136,7 +136,7 @@ function registerIpc(service, hooks = {}) {
   const readOnlyChannels = new Set([
     'snapshot', 'shellSnapshot', 'entryDetail', 'queryEntries', 'searchLibrary',
     'resetTestPerformanceMetrics', 'getTestPerformanceMetrics',
-    'getAiProviderDisclosure', 'validateWebviewTarget',
+    'getAiProviderDisclosure', 'validateWebviewTarget', 'listNotes', 'getNoteArticle',
     'recordOriginalViewFailure',
     'findInPage', 'clearFindInPage',
     'openBriefReference',

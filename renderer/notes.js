@@ -1,14 +1,40 @@
 /* Article annotations stay outside feed/provider state and use native CSS ranges. */
 const NOTE_COLORS = ['yellow', 'green', 'blue', 'purple', 'pink'];
-const noteUi = { generation: 0, index: null, notes: [], page: [], before: null, history: [], next: null, pending: null, selected: null, source: null, openRequest: 0 };
-const noteYield = () => new Promise((resolve) => setTimeout(resolve, 0));
+const noteUi = { query: '', color: '', pageRequest: 0, searchTimer: 0, generation: 0, index: null, notes: [], page: [], before: null, history: [], next: null, pending: null, selected: null, source: null, openRequest: 0 };
+const noteYield = () => window.scheduler?.yield?.() || new Promise((resolve) => setTimeout(resolve, 0));
 function noteErrorKey(error) { return /\b(NOTE_INVALID|NOTE_STORAGE_FAILED|NOTE_ENTRY_MISSING)\b/.exec(error?.code || error?.message || '')?.[1] || 'NOTE_STORAGE_FAILED'; }
 function noteError(error) { toast(t(`notes.error.${noteErrorKey(error)}`), 'error'); }
 function noteColors(color) {
   return NOTE_COLORS.map((value) => `<button type="button" class="media-tip-btn note-color note-${value}${color === value ? ' selected' : ''}" data-note-color="${value}" aria-label="${esc(t(`notes.color.${value}`))}" title="${esc(t(`notes.color.${value}`))}" aria-pressed="${color === value}">${color === value ? '✓' : ''}</button>`).join('');
 }
 function dismissNotePopover() { $('#notePopover')?.remove(); }
+const noteHighlights = new Map();
+
+function attachNoteHighlight(note) {
+  if (note.start < 0) return;
+  const key = `${note.color}:${note.start}:${note.anchor.exact.length}`;
+  let item = noteHighlights.get(key);
+  if (!item) {
+    const range = noteRange(noteUi.index, note.start, note.anchor.exact.length);
+    if (!range) return;
+    item = { range, uses: 0 };
+    noteHighlights.set(key, item);
+    CSS.highlights.get(`note-${note.color}`)?.add(range);
+  }
+  item.uses += 1;
+}
+
+function detachNoteHighlight(note) {
+  if (!note) return;
+  const key = `${note.color}:${note.start}:${note.anchor.exact.length}`;
+  const item = noteHighlights.get(key);
+  if (!item || --item.uses) return;
+  CSS.highlights.get(`note-${note.color}`)?.delete(item.range);
+  noteHighlights.delete(key);
+}
+
 function clearNoteHighlights() {
+  noteHighlights.clear();
   for (const color of NOTE_COLORS) window.CSS?.highlights?.delete(`note-${color}`);
   window.CSS?.highlights?.delete('note-focus');
 }
@@ -45,9 +71,21 @@ async function indexNoteText(root, generation) {
   return { root, nodes, text: parts.join('') };
 }
 function noteRange(index, start, length) {
-  const first = index.nodes.find((item) => item.end > start);
-  const last = index.nodes.find((item) => item.end >= start + length && item.start < start + length);
-  if (!first || !last) return null;
+  // Ranges are in document order. Find both ends without scanning the
+  // full article twice for every highlight.
+  function nodeAt(offset) {
+    let low = 0;
+    let high = index.nodes.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (index.nodes[middle].end > offset) high = middle;
+      else low = middle + 1;
+    }
+    return index.nodes[low];
+  }
+  const first = nodeAt(start);
+  const last = nodeAt(start + length - 1);
+  if (!length || !first || !last || first.start > start || last.start >= start + length) return null;
   const range = document.createRange();
   range.setStart(first.node, start - first.start);
   range.setEnd(last.node, start + length - last.start);
@@ -68,6 +106,7 @@ async function refreshArticleNotes() {
     const highlights = Object.fromEntries(NOTE_COLORS.map((color) => [color, new Highlight()]));
     for (const color of NOTE_COLORS) CSS.highlights.set(`note-${color}`, highlights[color]);
     let before = null;
+    let deadline = performance.now() + 5;
     do {
       const page = await api.listNotes({ entryId, before, limit: 50 });
       if (generation !== noteUi.generation || state.activeArticle !== entryId) return;
@@ -75,11 +114,11 @@ async function refreshArticleNotes() {
         const note = page.items[i];
         const at = NoteAnchor.locate(index.text, note.anchor);
         note.start = at;
-        note.range = at < 0 ? null : noteRange(index, at, note.anchor.exact.length);
-        if (note.range) highlights[note.color].add(note.range);
+        attachNoteHighlight(note);
         noteUi.notes.push(note);
-        if (i % 10 === 9) {
+        if (performance.now() >= deadline) {
           await noteYield();
+          deadline = performance.now() + 5;
           if (generation !== noteUi.generation) return;
         }
       }
@@ -115,9 +154,9 @@ function notePopover(rect) {
   element.id = 'notePopover';
   element.className = 'note-popover';
   element.setAttribute('aria-label', t('notes.selectionActions'));
-  document.body.append(element);
   element.style.left = `${Math.max(12, rect?.left || $('#contentBody').getBoundingClientRect().left + 24)}px`;
   element.style.top = `${Math.max(12, (rect?.bottom || 130) + 8)}px`;
+  document.body.append(element);
   requestAnimationFrame(() => {
     if (!element.isConnected) return;
     const bounds = element.getBoundingClientRect();
@@ -174,10 +213,10 @@ async function showNoteSelection() {
 function applySavedArticleNote(saved) {
   if (!noteUi.loaded || !noteUi.index?.root.isConnected) { refreshArticleNotes(); return; }
   const previous = noteUi.notes.find((item) => item.id === saved.id);
-  if (previous?.range) CSS.highlights.get(`note-${previous.color}`)?.delete(previous.range);
+  detachNoteHighlight(previous);
   const at = NoteAnchor.locate(noteUi.index.text, saved.anchor);
-  const next = { ...saved, start: at, range: at < 0 ? null : noteRange(noteUi.index, at, saved.anchor.exact.length) };
-  if (next.range) CSS.highlights.get(`note-${next.color}`)?.add(next.range);
+  const next = { ...saved, start: at };
+  attachNoteHighlight(next);
   if (previous) Object.assign(previous, next);
   else noteUi.notes.unshift(next);
 }
@@ -189,6 +228,8 @@ function patchSavedNoteRow(saved) {
   if (noteUi.selected?.id === saved.id) noteUi.selected = { ...noteUi.selected, ...saved };
   const quote = row.querySelector('.note-quote');
   if (quote) quote.className = `note-quote note-${saved.color}`;
+  const dot = row.querySelector('.note-dot');
+  if (dot) dot.className = `note-dot note-${saved.color}`;
   let thought = row.querySelector('.note-thought');
   if (!saved.thought) thought?.remove();
   else {
@@ -211,6 +252,7 @@ async function saveArticleNote(note, element) {
     if (state.activeArticle === note.entryId) applySavedArticleNote(saved);
     if (state.showNotes) {
       patchSavedNoteRow(saved);
+      if (noteUi.color || noteUi.query) renderNotesPage();
       if (noteUi.selected?.id === saved.id) focusArticleNote(saved, { scroll: false });
     }
   } catch (error) {
@@ -241,7 +283,7 @@ function editNote(note, rect) {
   element.querySelector('[data-note-cancel]').onclick = dismissNotePopover;
   element.querySelector('[data-note-save]').onclick = () => saveArticleNote({ ...note, color, thought: element.querySelector('textarea').value }, element);
   applyFastTooltips(element);
-  element.querySelector('textarea').focus();
+  element.querySelector('textarea').focus({ preventScroll: true });
 }
 function restoreNoteSource() {
   const source = noteUi.source;
@@ -257,6 +299,10 @@ function syncNotesLayout() {
   $('#listBody').setAttribute('role', state.showNotes ? 'list' : 'listbox');
   $('#listBody').setAttribute('aria-label', t(state.showNotes ? 'notes.title' : 'accessibility.articleList'));
   if (!state.showNotes) {
+    clearTimeout(noteUi.searchTimer);
+    noteUi.pageRequest += 1;
+    noteUi.query = '';
+    noteUi.color = '';
     $('#notesTools')?.remove(); $('#noteContext')?.remove();
     if (noteUi.source) restoreNoteSource();
     noteUi.openRequest += 1;
@@ -322,6 +368,16 @@ async function openNote(note, { thought = false } = {}) {
   const selection = ++state.selectionGeneration;
   selectNoteRow(note);
   dismissNotePopover();
+  // Reuse only an identical snapshot, or a legacy live article which
+  // has not been replaced by a new shell/detail response.
+  const sourceKey = note.sourceKey || `live:${note.entryId}`;
+  if (noteUi.source?.key === sourceKey && state.activeArticle === note.entryId
+      && appData.content[note.entryId] === noteUi.source.article
+      && !state.originalView && noteUi.index?.root.isConnected) {
+    focusArticleNote(note);
+    if (thought) showNoteThought(note);
+    return;
+  }
   renderNoteContext(note, 'common.loading');
   try {
     const result = await api.getNoteArticle(note.id);
@@ -371,30 +427,87 @@ function noteRowMarkup(note) {
     <footer><i class="note-dot note-${note.color}" aria-hidden="true"></i><time>${esc(new Date(note.createdAt).toLocaleDateString(currentLocale()))}</time><button type="button" data-note-edit title="${esc(t('notes.edit'))}">${esc(t('notes.edit'))}</button><button type="button" data-note-delete title="${esc(t('common.delete'))}">${esc(t('common.delete'))}</button></footer>
   </article>`;
 }
+function renderNotesTools(body) {
+  let tools = $('#notesTools');
+  if (tools?.dataset.locale === currentLocale()) return;
+  if (!tools) {
+    tools = document.createElement('div');
+    tools.id = 'notesTools';
+    tools.className = 'notes-tools';
+    body.before(tools);
+  }
+  tools.dataset.locale = currentLocale();
+  tools.innerHTML = `<input type="search" id="noteSearch" maxlength="256" autocomplete="off"
+      placeholder="${esc(t('notes.search'))}" aria-label="${esc(t('notes.search'))}">
+    <select id="noteColorFilter" aria-label="${esc(t('notes.colorFilter'))}">
+      <option value="">${esc(t('notes.allColors'))}</option>
+      ${NOTE_COLORS.map((color) => `<option value="${color}">${esc(t('notes.color.' + color))}</option>`).join('')}
+    </select>
+    <button type="button" data-notes-export><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(t('notes.export'))}</button>`;
+  const input = tools.querySelector('#noteSearch');
+  const color = tools.querySelector('#noteColorFilter');
+  input.value = noteUi.query;
+  color.value = noteUi.color;
+  function search(immediate = false) {
+    clearTimeout(noteUi.searchTimer);
+    noteUi.pageRequest += 1;
+    noteUi.openRequest += 1;
+    const update = () => {
+      if (!state.showNotes || !tools.isConnected) return;
+      noteUi.query = input.value.trim();
+      noteUi.color = color.value;
+      noteUi.before = null;
+      noteUi.history = [];
+      renderNotesPage();
+    };
+    if (immediate) update();
+    else noteUi.searchTimer = setTimeout(update, 160);
+  }
+  input.oncompositionstart = () => clearTimeout(noteUi.searchTimer);
+  input.oncompositionend = () => search();
+  input.oninput = (event) => { if (!event.isComposing) search(!input.value); };
+  input.onkeydown = (event) => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Enter') { event.preventDefault(); search(true); }
+    if (event.key === 'Escape' && input.value) {
+      event.preventDefault();
+      event.stopPropagation();
+      input.value = '';
+      search(true);
+    }
+  };
+  color.onchange = () => search(true);
+  tools.querySelector('button').onclick = async (event) => {
+    const button = event.currentTarget; button.disabled = true;
+    try { const result = await api.exportNotes(); if (!result.canceled) toast(t('notes.exported', { count: result.count }), 'success'); } catch (error) { noteError(error); }
+    finally { if (button.isConnected) button.disabled = false; }
+  };
+}
+
 async function renderNotesPage() {
   const body = $('#listBody');
   state.listVirtualActive = false;
   body.classList.remove('is-virtual');
   $('#listTitle').textContent = t('notes.title');
   ['#btnUnreadBrief', '#btnUnread', '#btnMarkAllRead'].forEach((selector) => { if ($(selector)) $(selector).hidden = true; });
-  let tools = $('#notesTools');
-  if (!tools) { tools = document.createElement('div'); tools.id = 'notesTools'; tools.className = 'notes-tools'; body.before(tools); }
-  tools.innerHTML = `<button type="button" data-notes-export><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(t('notes.export'))}</button>`;
-  tools.querySelector('button').onclick = async (event) => {
-    const button = event.currentTarget; button.disabled = true;
-    try { const result = await api.exportNotes(); if (!result.canceled) toast(t('notes.exported', { count: result.count }), 'success'); } catch (error) { noteError(error); }
-    finally { if (button.isConnected) button.disabled = false; }
-  };
+  renderNotesTools(body);
   const request = (noteUi.pageRequest || 0) + 1;
   noteUi.pageRequest = request;
   if (!body.querySelector('.notes-page')) body.innerHTML = `<div class="placeholder">${esc(t('common.loading'))}</div>`;
   try {
-    const page = await api.listNotes({ before: noteUi.before, limit: 10 });
+    const { query, color, before } = noteUi;
+    const page = await api.listNotes({ query, color, before, limit: 10 });
     if (!state.showNotes || request !== noteUi.pageRequest) return;
-    // Read-state and shell refreshes must not reconstruct an unchanged notes list.
-    if (body.querySelector('.notes-page') && noteUi.pageLocale === currentLocale() && JSON.stringify(noteUi.page) === JSON.stringify(page.items)) return;
-    noteUi.page = page.items; noteUi.next = page.next; noteUi.pageLocale = currentLocale();
-    body.innerHTML = `<div class="notes-page">${page.items.length ? page.items.map(noteRowMarkup).join('') : `<div class="notes-empty"><h3>${esc(t('notes.emptyTitle'))}</h3><p>${esc(t('notes.empty'))}</p></div>`}
+    if (!page.items.length && noteUi.history.length) {
+      noteUi.before = noteUi.history.pop() ?? null;
+      return renderNotesPage();
+    }
+    // Shell refreshes must not reconstruct an unchanged page or its input.
+    const pageKey = JSON.stringify([currentLocale(), before, query, color, page.next]);
+    if (body.querySelector('.notes-page') && noteUi.pageKey === pageKey && JSON.stringify(noteUi.page) === JSON.stringify(page.items)) return;
+    noteUi.page = page.items; noteUi.next = page.next; noteUi.pageKey = pageKey;
+    const filtered = !!(query || color);
+    body.innerHTML = `<div class="notes-page">${page.items.length ? page.items.map(noteRowMarkup).join('') : `<div class="notes-empty"><h3>${esc(t(filtered ? 'notes.noMatch' : 'notes.emptyTitle'))}</h3><p>${esc(t(filtered ? 'notes.changeFilter' : 'notes.empty'))}</p></div>`}
       ${page.items.length && (noteUi.history.length || page.next) ? `<nav class="notes-paging" aria-label="${esc(t('notes.pages'))}"><button type="button" data-note-prev ${noteUi.history.length ? '' : 'disabled'}>${esc(t('notes.previous'))}</button><button type="button" data-note-next ${page.next ? '' : 'disabled'}>${esc(t('notes.next'))}</button></nav>` : ''}</div>`;
     body.scrollTop = 0;
     body.querySelectorAll('[data-note-id]').forEach((row) => {
@@ -409,7 +522,7 @@ async function renderNotesPage() {
         try {
           await api.deleteNote(note.id);
           const annotation = noteUi.notes.find((item) => item.id === note.id);
-          if (annotation?.range) CSS.highlights.get(`note-${annotation.color}`)?.delete(annotation.range);
+          detachNoteHighlight(annotation);
           noteUi.notes = noteUi.notes.filter((item) => item.id !== note.id);
           if (noteUi.selected?.id === note.id) { noteUi.selected = null; CSS.highlights.delete('note-focus'); $('#noteContext')?.remove(); }
           dismissNotePopover(); renderNotesPage();
@@ -420,7 +533,14 @@ async function renderNotesPage() {
     body.querySelector('[data-note-next]')?.addEventListener('click', () => { noteUi.history.push(noteUi.before); noteUi.before = noteUi.next; renderNotesPage(); });
     const selected = page.items.find((note) => note.id === noteUi.selected?.id);
     if (page.items.length && (!selected || !noteUi.source)) openNote(selected || page.items[0]);
-    else if (!page.items.length) { restoreNoteSource(); state.activeArticle = ''; renderContent(); }
+    else if (!page.items.length) {
+      noteUi.openRequest += 1;
+      noteUi.selected = null;
+      noteUi.pending = null;
+      restoreNoteSource();
+      state.activeArticle = '';
+      renderContent();
+    }
   } catch (error) {
     if (!state.showNotes || request !== noteUi.pageRequest) return;
     body.innerHTML = `<div class="placeholder">${esc(t(`notes.error.${noteErrorKey(error)}`))}</div>`;

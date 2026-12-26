@@ -382,3 +382,54 @@ test('rapid note selection ignores late article responses and missing legacy sou
     await expect(page.locator('.note-unavailable')).toContainText('Thought 0');
   } finally { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('notes combine title, quote, thought and color filters and recover the previous page after deletion', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-notes-search-'));
+  seed(dir);
+  const app = await launch(dir);
+  try {
+    const page = await app.firstWindow();
+    await expect(page.locator('#contentTitle')).toContainText('A little room');
+    await page.evaluate(async (exact) => {
+      for (let i = 0; i < 12; i += 1) {
+        await window.tidings.saveNote({
+          entryId: 'note-article', color: i === 11 ? 'green' : 'yellow',
+          thought: i === 11 ? '笔记 %_' : 'Topic ' + i,
+          anchor: { exact, start: 0, prefix: '', suffix: '' }
+        });
+      }
+    }, sentence);
+    await page.locator('[data-feed-action="notes"]').click();
+    await expect.poll(() => page.evaluate(() => CSS.highlights.get('note-yellow')?.size)).toBe(1);
+    const input = page.locator('#noteSearch');
+    const rows = page.locator('.note-row');
+    await expect(rows).toHaveCount(10);
+    await input.fill('笔记 %_');
+    await expect(rows).toHaveCount(1);
+    await expect(input).toBeFocused();
+    await page.locator('#noteColorFilter').selectOption('yellow');
+    await expect(page.locator('.notes-empty')).toContainText('No matching notes');
+    await input.fill('ＷＯＲＴＨ');
+    await expect(rows).toHaveCount(10);
+    await input.fill('LITTLE ROOM');
+    await input.press('Enter');
+    await expect(page.locator('[data-note-next]')).toBeEnabled();
+    await page.locator('[data-note-next]').click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('Topic 0');
+    await rows.first().locator('[data-note-delete]').click();
+    await rows.first().locator('[data-note-delete]').click();
+    await expect(rows).toHaveCount(10);
+    await expect(page.locator('[data-note-next]')).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => CSS.highlights.get('note-yellow')?.size)).toBe(1);
+    await input.press('Escape');
+    await expect(input).toHaveValue('');
+    await page.locator('#noteColorFilter').selectOption('green');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('笔记 %_');
+    await expect(page.locator('#contentBody')).toContainText(sentence);
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
