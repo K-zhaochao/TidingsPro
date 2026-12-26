@@ -5,7 +5,7 @@ const path = require('node:path');
 const { JsonStore } = require('../../src/main/store');
 const { ARTICLE_EXTRACT_VERSION } = require('../../src/main/app-service');
 
-for (const language of ['zh-CN', 'en-US']) {
+for (const language of ['zh-CN', 'en-US', 'ja-JP', 'ko-KR', 'fr-FR', 'de-DE', 'es-ES', 'pt-BR']) {
   test(`compact Windows layouts keep dialogs, status and all customized actions usable in ${language}`, async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-compact-'));
     const store = new JsonStore(dir);
@@ -30,6 +30,7 @@ for (const language of ['zh-CN', 'en-US']) {
     try {
       const page = await app.firstWindow();
       await expect(page.locator('#contentTitle')).toHaveText('The long road to the hills');
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
       const size = async (width, height) => {
         await app.evaluate(({ BrowserWindow }, [w, h]) => {
           const win = BrowserWindow.getAllWindows()[0];
