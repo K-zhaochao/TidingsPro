@@ -192,7 +192,14 @@ function registerIpc(service, hooks = {}) {
     });
   }
   handle('shellSnapshot', () => service.buildShellSnapshotAsync?.() || service.buildShellSnapshot());
-  handle('entryDetail', (_event, entryId) => service.getEntryDetail(entryId));
+  handle('entryDetail', async (_event, entryId) => {
+    const detail = await service.getEntryDetail(entryId);
+    if (!detail) return null;
+    // The reader consumes structured blocks. Keep the second, original HTML
+    // copy on the storage side for extraction, notes and exports.
+    const { rawHtml, ...readerDetail } = detail;
+    return readerDetail;
+  });
   handle('queryEntries', async (_event, options = {}) => {
     const delayMs = testDelayMs('QUERY_ENTRIES', allowTestApi);
     if (delayMs) await wait(delayMs);

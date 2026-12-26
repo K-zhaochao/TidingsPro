@@ -9,6 +9,7 @@ preload.js
 renderer/app.js
 renderer/article-find.js
 renderer/data.js
+renderer/entry-detail-cache.js
 renderer/i18n.js
 renderer/icons/atlascloud.svg
 renderer/icons/azure-color.svg

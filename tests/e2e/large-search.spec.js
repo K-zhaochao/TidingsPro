@@ -97,3 +97,42 @@ test('Windows article find handles IME, inline markup and thousands of results w
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Windows reading sessions bound article memory, keep active details and reload evicted content', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-reading-memory-'));
+  const store = new JsonStore(dir);
+  store.load();
+  store.updateSettings({ general: { markReadRule: 'manual' }, ai: { autoSummary: false } });
+  const feed = store.upsertFeed({ title: 'Test', xmlUrl: 'http://127.0.0.1:1/reading.xml' });
+  store.upsertEntries(feed.id, Array.from({ length: 80 }, (_, i) => ({
+    id: 'memory-' + i, type: 'articles', title: 'Memory ' + i, link: 'http://127.0.0.1:1/' + i,
+    publishedAt: new Date(1700000000000 - i * 60000).toISOString(),
+    text: 'Body ' + i, contentHtml: '<p>Body ' + i + '</p>', body: [{ t: 'p', zh: 'Body ' + i }],
+    fullTextStatus: 'full', fullTextVersion: ARTICLE_EXTRACT_VERSION
+  })));
+  store.entryStateDb.close();
+  const app = await electron.launch({ args: ['.'], env: {
+    ...process.env, TIDINGS_DATA_DIR: dir, TIDINGS_DISABLE_AUTO_REFRESH: '1',
+    TIDINGS_UI_LOCALE: 'zh-CN', TIDINGS_ENABLE_TEST_API: '1', TIDINGS_TEST_PLATFORM: 'win32'
+  } });
+  try {
+    const page = await app.firstWindow();
+    await expect(page.locator('#contentBody')).toContainText('Body 0');
+    const status = await page.evaluate(async () => {
+      for (let i = 1; i < 80; i++) await loadEntryDetail('memory-' + i);
+      return {
+        active: state.activeArticle, body: appData.content[state.activeArticle].body[0].zh,
+        raw: Object.hasOwn(appData.content['memory-79'], 'rawHtml'),
+        stored: Object.keys(appData.content).filter((key) => key.startsWith('memory-')).length,
+        evicted: !appData.content['memory-1']
+      };
+    });
+    expect(status).toEqual({ active: 'memory-0', body: 'Body 0', raw: false, stored: 48, evicted: true });
+    await page.locator('.art-item[data-entry-id="memory-1"]').click();
+    await expect(page.locator('#contentTitle')).toHaveText('Memory 1');
+    await expect(page.locator('#contentBody')).toContainText('Body 1');
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

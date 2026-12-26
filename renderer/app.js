@@ -2834,6 +2834,21 @@ function wireGlobalSearch() {
   });
 }
 
+const detailCaches = new WeakMap();
+
+function articleDetails() {
+  const target = appData.content;
+  if (!detailCaches.has(target)) {
+    detailCaches.set(target, new window.TidingsEntryDetailCache(target, {
+      pinned: (id) => id === state.activeArticle || id === audioSession?.entryId
+        || state.enriching.has(id) || state.commentEnriching.has(id)
+        || state.translating.has(id) || state.summaryTasks.has(id)
+        || (state.showNotes && id === noteUi.source?.entryId)
+    }));
+  }
+  return detailCaches.get(target);
+}
+
 function loadSnapshot(options = {}) {
   const runLoad = () => loadSnapshotNow(options);
   const task = snapshotLoadTail.then(runLoad, runLoad);
@@ -2864,7 +2879,7 @@ async function loadSnapshotNow({ keepSelection = true, silent = false } = {}) {
       const retainedIds = new Set(retainedUnreadItems.map((item) => item.id));
       section.items = [...retainedUnreadItems, ...(section.items || []).filter((item) => !retainedIds.has(item.id))];
       retainedUnreadContent.forEach((content, id) => {
-        if (content && !appData.content?.[id]) appData.content[id] = content;
+        if (content && !appData.content?.[id]) articleDetails().put(content);
       });
     }
   }
@@ -2881,8 +2896,7 @@ async function loadSnapshotNow({ keepSelection = true, silent = false } = {}) {
     state.activeArticle = first?.id || '';
   }
   if (api?.getEntryDetail && state.activeArticle && !appData.content?.[state.activeArticle]) {
-    const detail = await api.getEntryDetail(state.activeArticle);
-    if (detail?.id) appData.content[detail.id] = detail;
+    await articleDetails().load(state.activeArticle, api.getEntryDetail);
   }
   if (state.activeVideo && !(appData.videos || []).some((video) => video.id === state.activeVideo)) state.activeVideo = '';
   invalidateSettings({ nav: true, pane: true });
@@ -3195,9 +3209,14 @@ function maybeLoadNextArticlePage() {
 }
 
 async function loadEntryDetail(id, generation = state.selectionGeneration) {
-  if (appData.content?.[id] || !api?.getEntryDetail) return appData.content?.[id] || null;
-  const detail = await api.getEntryDetail(id);
-  if (detail?.id) appData.content[detail.id] = detail;
+  if (!api?.getEntryDetail) return appData.content?.[id] || null;
+  const cache = articleDetails();
+  if (appData.content?.[id]) {
+    cache.touch(id);
+    return appData.content[id];
+  }
+  const detail = await cache.load(id, api.getEntryDetail);
+  if (cache.target !== appData.content) return null;
   if (state.activeArticle === id && state.selectionGeneration === generation) renderContent();
   return detail;
 }
@@ -5765,8 +5784,7 @@ async function enrichActiveArticle(id, options = {}) {
   }
   try {
     const updated = await api.enrichEntry(id, force ? { force: true, timeoutMs: 25000, attachments: false } : { attachments: false });
-    const detail = api.getEntryDetail ? await api.getEntryDetail(updated?.id || id) : null;
-    if (detail?.id) appData.content[detail.id] = detail;
+    if (api.getEntryDetail) await articleDetails().load(updated?.id || id, api.getEntryDetail, { refresh: true });
     state.enriching.delete(id);
     // Reselecting the same entry can advance selectionGeneration while this shared task runs.
     if (state.activeArticle === id) renderContent();
@@ -5791,7 +5809,10 @@ async function enrichActiveArticleComments(id, options = {}) {
   try {
     const updated = await api.enrichEntryComments(id, force ? { force: true, timeoutMs: 12000 } : { timeoutMs: 10000 });
     const content = updated?.id ? appData.content?.[updated.id] : null;
-    if (content) content.attachments = updated.attachments || {};
+    if (content) {
+      content.attachments = updated.attachments || {};
+      articleDetails().put(content);
+    }
     if (state.activeArticle === id) renderActiveArticleComments();
   } catch (error) {
     if (force) toast(errorText(error), 'error');
@@ -7183,9 +7204,8 @@ async function openBriefReferenceInReader(briefId, referenceNumber) {
     section.items = [target.item, ...(section.items || []).filter((item) => item.id !== entryId)];
     if (settings().general?.hideRead && target.item.unread === false) state.unreadRetainedReadIds.add(entryId);
   }
-  const detail = await api?.getEntryDetail(entryId);
+  const detail = await articleDetails().load(entryId, api.getEntryDetail);
   if (!detail?.id) throw new Error('BRIEF_REFERENCE_NOT_FOUND');
-  appData.content[detail.id] = detail;
   rebuildRuntimeIndex();
   state.briefReturnContext = {
     briefId,
@@ -7223,14 +7243,13 @@ async function returnToBrief() {
     return;
   }
   if (!appData.content?.[context.briefId]) {
-    const detail = await api?.getEntryDetail(context.briefId);
+    const detail = await articleDetails().load(context.briefId, api.getEntryDetail);
     if (!detail?.id) {
       state.radarHistoryOpen = false;
       toast(t('brief.returnUnavailable'), 'error');
       renderAll();
       return;
     }
-    appData.content[detail.id] = detail;
   }
   state.activeArticle = context.briefId;
   $('#app')?.classList.remove('media');
@@ -8210,6 +8229,7 @@ function applyTranslationProgress(progress) {
   content.translationStatus = progress.phase === 'done' ? progress.translation?.status || 'done' : 'running';
   content.translationTotal = progress.total ?? content.translationTotal ?? 0;
   content.translationDone = progress.done ?? content.translationDone ?? 0;
+  if (progress.phase === 'done') articleDetails().put(content);
   if (state.activeArticle === progress.entryId && state.translated) {
     if (!patchActiveTranslationProgress(progress.entryId, progress)) renderContentPreservingScroll();
   }
@@ -8357,7 +8377,10 @@ async function generateSummaryNow(entryId) {
       ? api.summarizeStream(requestId, entryId)
       : api.summarize(entryId));
     const current = appData.content?.[entryId];
-    if (current && result?.content) current.ai = result.content;
+    if (current && result?.content) {
+      current.ai = result.content;
+      articleDetails().put(current);
+    }
     if (result?.usage && appData.settings?.ai) {
       appData.settings.ai.tokenUsed = (Number(appData.settings.ai.tokenUsed) || 0) + Number(result.usage);
     }
