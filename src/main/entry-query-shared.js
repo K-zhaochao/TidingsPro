@@ -225,8 +225,25 @@ function serializedByteSize(value) {
   return Buffer.byteLength(typeof value === 'string' ? value : JSON.stringify(value), 'utf8');
 }
 
-function entryCacheBytes(entry = {}) {
-  let total = serializedByteSize(entry.contentHtml || '');
+function entryCacheBytes(entry = {}, lastContent = null) {
+  // Feeds can repeat the same article or fallback HTML across many items.
+  // Keep at most one immutable string per scan, never cache mutable fields.
+  const html = entry.contentHtml || '';
+  let total;
+  if (lastContent && typeof html === 'string') {
+    if (html !== lastContent.text) {
+      lastContent.text = html;
+      lastContent.bytes = serializedByteSize(html);
+    } else if (lastContent.share && html.length >= 1024
+        && Object.getOwnPropertyDescriptor(entry, 'contentHtml')?.writable) {
+      // A byte scan can flatten many megabytes of duplicate strings. Share
+      // the equal value on plain data properties only. Never call a setter.
+      entry.contentHtml = lastContent.text;
+    }
+    total = lastContent.bytes;
+  } else {
+    total = serializedByteSize(html);
+  }
   total += serializedByteSize(entry.fullTextStatus || '');
   total += serializedByteSize(entry.fullTextError || '');
   total += serializedByteSize(Number(entry.fullTextVersion) > 0 ? entry.fullTextVersion : '');

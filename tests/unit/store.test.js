@@ -2606,3 +2606,41 @@ test('background cache scans yield on payload bytes as well as record count', as
   assert.equal(result.bytesAfter, result.bytesBefore);
   assert.equal(store.hasPendingCacheEnforcement(), false);
 });
+
+test('adjacent duplicate bodies reuse only their UTF-8 size across articles', (t) => {
+  const contents = ['open', '中文读者', '📰🔖', 'a\ud800bc'].map((text) => text.repeat(1024));
+  const entries = contents.flatMap((contentHtml) => ['a', '你好', '👋'].map((aiSummary) => ({
+    contentHtml, aiSummary, translations: { en: aiSummary }
+  })));
+  const expected = () => entries.reduce((total, item) => total + Buffer.byteLength(item.contentHtml)
+    + Buffer.byteLength(item.aiSummary) + Buffer.byteLength(JSON.stringify(item.translations)), 0);
+  const bytes = expected();
+  const original = Buffer.byteLength;
+  let scans = 0;
+  t.mock.method(Buffer, 'byteLength', (value, encoding) => {
+    if (contents.includes(value)) scans++;
+    return original(value, encoding);
+  });
+  assert.equal(estimateCacheBytes({ entries }), bytes);
+  assert.equal(scans, contents.length);
+  assert.equal(enforceCacheLimit({ entries }).bytesBefore, bytes);
+  assert.equal(scans, contents.length * 2);
+  entries[0].contentHtml = '重新抓取';
+  entries[1].translations.en = 'new translation';
+  assert.equal(estimateCacheBytes({ entries }), expected());
+});
+
+test('sharing repeated cache text leaves read-only values and accessors untouched', () => {
+  const html = '图文📰'.repeat(1500);
+  const entry = { contentHtml: html };
+  const frozen = Object.freeze({ ...entry });
+  const dynamic = {
+    get contentHtml() { return html; },
+    set contentHtml(value) { assert.fail('the scan must not invoke a property setter'); }
+  };
+  const entries = [entry, frozen, dynamic, { contentHtml: html }];
+  const result = enforceCacheLimit({ entries });
+  assert.equal(result.bytesAfter, Buffer.byteLength(html) * entries.length);
+  assert.equal(result.entries, 0);
+  assert.ok(entries.every((item) => item.contentHtml === html));
+});

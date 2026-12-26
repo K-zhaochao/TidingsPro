@@ -704,7 +704,8 @@ function byteSize(value) {
 }
 
 function estimateCacheBytes(data = {}) {
-  const entryBytes = (data.entries || []).reduce((total, entry) => total + entryCacheBytes(entry), 0);
+  const lastContent = {};
+  const entryBytes = (data.entries || []).reduce((total, entry) => total + entryCacheBytes(entry, lastContent), 0);
   return entryBytes + (Array.isArray(data.smokeReports) && data.smokeReports.length ? byteSize(data.smokeReports) : 0);
 }
 
@@ -810,6 +811,7 @@ function advanceCacheEnforcement(state, options = {}) {
   const startedAt = performance.now();
   let processed = 0;
   let scannedBytes = 0;
+  const lastContent = { share: true };
   const clearedEntries = [];
   const shouldYield = () => processed >= maxItems || scannedBytes >= maxBytes
     || (processed > 0 && options.maxMs && performance.now() - startedAt >= maxMs);
@@ -820,7 +822,7 @@ function advanceCacheEnforcement(state, options = {}) {
     // Production entries contain durable article and generated content on disk.
     // The projection cannot prove that historical content is re-fetchable.
     const bytes = state.protectDurableEntries || entry?.[DEFERRED_ENTRY_MARKER]
-      ? 0 : entryCacheBytes(entry);
+      ? 0 : entryCacheBytes(entry, lastContent);
     // UTF-8 sizing can flatten large V8 strings. Limit the bytes inspected
     // in a turn as well as item count, always finishing at least one entry.
     scannedBytes += bytes;
