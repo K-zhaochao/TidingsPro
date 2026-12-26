@@ -233,6 +233,7 @@ const state = {
   globalSearchRevision: null,
   globalSearchActiveIndex: 0,
   globalSearchRequestGeneration: 0,
+  globalSearchSubmitGeneration: null,
   globalSearchTimer: 0,
   globalSearchFrame: 0,
   globalSearchComposing: false,
@@ -2636,6 +2637,7 @@ function ensureGlobalSearchResultVisible(index) {
 }
 
 function setGlobalSearchActiveIndex(index) {
+  if (state.globalSearchLoading) return;
   const total = state.globalSearchResults.length;
   const next = total ? Math.max(0, Math.min(total - 1, index)) : 0;
   if (next === state.globalSearchActiveIndex) return;
@@ -2655,9 +2657,12 @@ async function refreshGlobalSearch(append = false) {
   const offset = append ? state.globalSearchResults.length : 0;
   if (append) state.globalSearchAppending = true;
   else {
+    state.globalSearchTimer = 0;
     state.globalSearchLoading = true;
     $('#globalSearchCount').textContent = t('search.loading');
-    renderGlobalSearchWindow(true);
+    // Preserve the previous viewport while the query runs. It is inert until
+    // the new generation arrives, and need not be laid out a second time.
+    if (!state.globalSearchResults.length) renderGlobalSearchWindow(true);
   }
   const viewport = $('#globalSearchResults');
   viewport.setAttribute('aria-busy', 'true');
@@ -2686,7 +2691,11 @@ async function refreshGlobalSearch(append = false) {
     state.globalSearchTotal = items.length ? Number(result.total) || 0 : offset;
     $('#globalSearchCount').textContent = t('search.count', { count: state.globalSearchTotal });
     state.globalSearchLoading = false;
-    renderGlobalSearchWindow(true);
+    if (!append && generation === state.globalSearchSubmitGeneration && items.length && !state.globalSearchComposing) {
+      void openGlobalSearchResult(0).catch((error) => toast(errorText(error), 'error'));
+      return;
+    }
+    renderGlobalSearchWindow(!append);
   } catch (error) {
     if (generation !== state.globalSearchRequestGeneration) return;
     const message = errorText(error);
@@ -2715,7 +2724,7 @@ function scheduleGlobalSearch({ immediate = false } = {}) {
   state.globalSearchLoading = true;
   state.globalSearchAppending = false;
   if (immediate) return refreshGlobalSearch();
-  state.globalSearchTimer = setTimeout(refreshGlobalSearch, 16);
+  state.globalSearchTimer = setTimeout(refreshGlobalSearch, 12);
 }
 
 function closeGlobalSearch({ restoreFocus = true } = {}) {
@@ -2724,6 +2733,9 @@ function closeGlobalSearch({ restoreFocus = true } = {}) {
   clearTimeout(state.globalSearchTimer);
   cancelAnimationFrame(state.globalSearchFrame);
   state.globalSearchFrame = 0;
+  state.globalSearchTimer = 0;
+  state.globalSearchSubmitGeneration = null;
+  $('#globalSearchResults')?.setAttribute('aria-busy', 'false');
   state.globalSearchComposing = false;
   state.globalSearchAppending = false;
   state.globalSearchRequestGeneration += 1;
@@ -2753,7 +2765,8 @@ function openGlobalSearch(opener = document.activeElement) {
   modal.classList.add('open');
   const input = $('#globalSearchInput');
   input.value = '';
-  modal.querySelector(`input[name="globalSearchType"][value="${state.globalSearchType}"]`)?.click();
+  const selected = modal.querySelector(`input[name="globalSearchType"][value="${state.globalSearchType}"]`);
+  if (selected) selected.checked = true;
   state.globalSearchDialogSession = activateDialog(modal, () => closeGlobalSearch(), input, opener);
   scheduleGlobalSearch({ immediate: true });
 }
@@ -2778,17 +2791,21 @@ function wireGlobalSearch() {
   modal.dataset.wired = '1';
   $('#globalSearchClose')?.addEventListener('click', () => closeGlobalSearch());
   modal.addEventListener('click', (event) => { if (event.target === modal) closeGlobalSearch(); });
-  input.addEventListener('compositionstart', () => { state.globalSearchComposing = true; });
+  const queryChanged = () => {
+    if (state.globalSearchComposing || state.globalSearchQuery === input.value) return;
+    state.globalSearchQuery = input.value;
+    scheduleGlobalSearch();
+  };
+  input.addEventListener('compositionstart', () => {
+    state.globalSearchSubmitGeneration = null;
+    state.globalSearchComposing = true;
+  });
   input.addEventListener('compositionend', () => {
     state.globalSearchComposing = false;
-    state.globalSearchQuery = input.value;
-    scheduleGlobalSearch();
+    queryChanged();
   });
-  input.addEventListener('input', () => {
-    if (state.globalSearchComposing) return;
-    state.globalSearchQuery = input.value;
-    scheduleGlobalSearch();
-  });
+  input.addEventListener('input', queryChanged);
+  input.addEventListener('blur', () => { state.globalSearchSubmitGeneration = null; });
   input.addEventListener('keydown', (event) => {
     if (state.globalSearchComposing || event.isComposing || event.keyCode === 229) return;
     if (event.key === 'PageDown' || event.key === 'PageUp') {
@@ -2800,7 +2817,17 @@ function wireGlobalSearch() {
       setGlobalSearchActiveIndex(state.globalSearchActiveIndex + (event.key === 'ArrowDown' ? 1 : -1));
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      openGlobalSearchResult();
+      if (state.globalSearchLoading) {
+        // A quick Enter belongs to this query only. Any newer input, change
+        // of search type or closed dialog invalidates the pending selection.
+        state.globalSearchSubmitGeneration = state.globalSearchRequestGeneration;
+        if (state.globalSearchTimer) {
+          clearTimeout(state.globalSearchTimer);
+          void refreshGlobalSearch();
+        }
+      } else {
+        openGlobalSearchResult();
+      }
     }
   });
   modal.querySelectorAll('input[name="globalSearchType"]').forEach((radio) => radio.addEventListener('change', () => {

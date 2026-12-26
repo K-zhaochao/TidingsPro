@@ -47,6 +47,27 @@ test('global search handles IME and opens a read article beyond page two in unre
     await expect(page.locator('#contentTitle')).toHaveText('搜索 220');
     await expect(page.locator('#contentBody')).toContainText('Body 220');
     await expect(page.locator('#listBody .art-item.active')).toHaveAttribute('data-entry-id', 'page-220');
+
+    await page.locator('#btnGlobalSearch').click();
+    await input.evaluate((field) => {
+      field.focus();
+      field.value = '搜索 219';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      // A second edit in the same frame supersedes the submitted query.
+      field.value = '搜索 218';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await expect(page.locator('#globalSearchResult-0')).toContainText('搜索 218');
+    await expect(input).toBeVisible();
+    await input.evaluate((field) => {
+      field.value = '搜索 217';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    await expect(input).toBeHidden();
+    await expect(page.locator('#contentTitle')).toHaveText('搜索 217');
+    await expect(page.locator('#contentBody')).toContainText('Body 217');
   } finally {
     await app.close();
     fs.rmSync(dir, { recursive: true, force: true });

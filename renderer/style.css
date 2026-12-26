@@ -1786,7 +1786,10 @@ button[data-tooltip]:not(.read-exit):not(.modal-close) { position: relative; }
   background: var(--bg-muted); color: var(--text-3); font-size: 10px; font-weight: 750; cursor: pointer;
 }
 .global-search-close:hover { color: var(--brand); border-color: color-mix(in srgb, var(--brand) 32%, var(--border)); }
-.global-search-results { position: relative; overflow-y: auto; overscroll-behavior: contain; }
+.global-search-results {
+  position: relative; overflow-y: auto; overscroll-behavior: contain;
+  contain: strict; overflow-anchor: none; scrollbar-color: var(--text-3) transparent;
+}
 .global-search-spacer { width: 1px; pointer-events: none; }
 .global-search-window { position: absolute; inset: 0 0 auto; will-change: transform; padding: 8px 12px; }
 .global-search-row {
