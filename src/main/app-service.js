@@ -8403,15 +8403,12 @@ class TidingsService {
   }
 
   addFeed(input, options = {}) {
-    const previousFeed = (this.data.feeds || []).find((feed) => (
-      input.accountId && input.remoteId
-        ? feed.accountId === input.accountId && feed.remoteId === input.remoteId
-        : (!feed.accountId && !feed.remoteId
-          && canonicalFeedIdentity(feed.xmlUrl) === canonicalFeedIdentity(input.xmlUrl || input.url))
-    ));
-    const previousIconSource = previousFeed ? this.feedIconSourceFingerprint(previousFeed) : '';
-    const feed = this.store.upsertFeed({ ...input, type: inferFeedType(input) });
-    if (previousFeed) this.invalidateFeedIconSourceIfChanged(feed, previousIconSource);
+    let previousIconSource;
+    const feed = this.store.upsertFeed({ ...input, type: inferFeedType(input) }, {
+      localIndex: options.localIndex,
+      beforeUpdate: (current) => { previousIconSource = this.feedIconSourceFingerprint(current); }
+    });
+    if (previousIconSource !== undefined) this.invalidateFeedIconSourceIfChanged(feed, previousIconSource);
     return feed;
   }
 
@@ -8620,10 +8617,15 @@ class TidingsService {
       }
     }
     const newPlans = plans.filter((plan) => plan.disposition === 'new');
-    newPlans.forEach((plan) => {
-      plan.feed = this.addFeed(plan.feedInput);
-      if (plan.error) plan.failure = this.recordFeedError(plan.feed, plan.error, { source: 'add-batch' });
-    });
+    if (newPlans.length) {
+      this.store.withSaveBatchSync(() => {
+        const localIndex = this.store.localFeedWriteIndex();
+        for (const plan of newPlans) {
+          plan.feed = this.addFeed(plan.feedInput, { localIndex });
+          if (plan.error) plan.failure = this.recordFeedError(plan.feed, plan.error, { source: 'add-batch' });
+        }
+      });
+    }
     const planByIndex = new Map(plans.map((plan) => [plan.index, plan]));
     const feedForPlan = (plan) => {
       let current = plan;
@@ -8941,6 +8943,7 @@ class TidingsService {
     const parsed = parseOpmlFile(filePath);
     return this.store.withSaveBatchSync(() => {
       const existingByIdentity = feedIdentityIndex(this.data.feeds.filter((feed) => !feed.accountId && !feed.remoteId));
+      const localIndex = this.store.localFeedWriteIndex();
       const batchSeen = new Map();
       const results = [];
       const feedIds = [];
@@ -8979,7 +8982,7 @@ class TidingsService {
         let feed;
         let result;
         if (!item.valid) {
-          feed = this.store.upsertFeed({ ...item, type: inferFeedType(item), status: 'error', error: item.error });
+          feed = this.store.upsertFeed({ ...item, type: inferFeedType(item), status: 'error', error: item.error }, { localIndex });
           invalid += 1;
           result = {
             index,
@@ -8993,7 +8996,7 @@ class TidingsService {
             error: item.error
           };
         } else {
-          feed = this.store.upsertFeed({ ...item, type: inferFeedType(item) });
+          feed = this.store.upsertFeed({ ...item, type: inferFeedType(item) }, { localIndex });
           imported += 1;
           feedIds.push(feed.id);
           result = {
@@ -9028,27 +9031,41 @@ class TidingsService {
     if (targetAccountId) {
       this.assertImportFile(filePath);
       const parsed = parseOpmlFile(filePath);
-      const valid = parsed.feeds.filter((item) => item.valid);
-      const invalidItems = parsed.feeds.filter((item) => !item.valid).map((item, index) => ({
-        index,
-        input: item.xmlUrl || item.text || '',
-        feed: null,
-        disposition: 'abnormal',
-        result: { ok: false, errorCode: 'FEED_INVALID', error: item.error || 'FEED_INVALID' }
-      }));
+      const valid = [];
+      const positions = [];
+      const results = parsed.feeds.map((item, index) => {
+        if (item.valid) {
+          positions.push(index);
+          valid.push(item);
+          return null;
+        }
+        return {
+          index,
+          input: item.xmlUrl || item.text || '',
+          feed: null,
+          disposition: 'abnormal',
+          result: { ok: false, errorCode: 'FEED_INVALID', error: item.error || 'FEED_INVALID' }
+        };
+      });
       if (valid.length) this.invalidateAccountFeedIconSources(targetAccountId);
       const remote = valid.length
         ? await this.syncAccountService.importSubscriptions(targetAccountId, valid)
         : { total: 0, added: 0, duplicates: 0, abnormal: 0, results: [] };
+      for (const [offset, result] of remote.results.entries()) {
+        const index = positions[result.index ?? offset];
+        results[index] = {
+          ...result, index,
+          ...(result.duplicateOf !== undefined ? { duplicateOf: positions[result.duplicateOf] } : {})
+        };
+      }
+      const abnormal = remote.abnormal + parsed.feeds.length - valid.length;
       options.onAccepted?.({
         phase: 'accepted',
         added: remote.added,
         duplicates: remote.duplicates,
-        abnormal: remote.abnormal + invalidItems.length,
+        abnormal,
         refreshTotal: remote.added
       });
-      const results = [...remote.results, ...invalidItems];
-      const abnormal = remote.abnormal + invalidItems.length;
       this.entryIndexEntries = null;
       this.updateDockBadge();
       this.broadcastSyncAccountsChanged();
@@ -9083,11 +9100,12 @@ class TidingsService {
       })
       : [];
     const refreshedByFeedId = new Map(refreshResults.map((result) => [result.sourceFeedId || result.feedId, result]));
+    const feedsById = new Map(this.data.feeds.map((feed) => [feed.id, feed]));
     const results = imported.results.map((result) => {
       if (result.disposition !== 'added') return result;
       const refreshed = refreshedByFeedId.get(result.feedId);
       if (!refreshed) return result;
-      const feed = this.data.feeds.find((item) => item.id === refreshed.feedId) || result.feed;
+      const feed = feedsById.get(refreshed.feedId) || result.feed;
       return {
         ...result,
         ...refreshed,

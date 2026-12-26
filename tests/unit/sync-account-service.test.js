@@ -2636,3 +2636,30 @@ test('syncAll bounds concurrent account network work', async (t) => {
   assert.equal(result.results.length, 10);
   assert.equal(peak, 4);
 });
+
+test('returns every remote import row and submits one URL per new subscription', async (t) => {
+  const { dir, store } = setup();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  store.upsertSyncAccount(input());
+  const urls = ['https://example.com/new', 'https://example.com/old'];
+  const subscriptions = urls.map((url) => ({ id: `feed/${url}`, url, title: url }));
+  const posted = [];
+  const service = new SyncAccountService({
+    store,
+    clientFactory: () => emptyClient({
+      listSubscriptions: async () => subscriptions.slice(1),
+      importSubscriptions: async (opml) => posted.push(opml),
+      pull: async () => ({ subscriptions, categories: [], items: [] })
+    })
+  });
+  const result = await service.importSubscriptions(input().id,
+    [urls[0], 'not a url', 'https://EXAMPLE.com:443/new', urls[1]].map((xmlUrl) => ({ xmlUrl })));
+  assert.deepEqual([result.total, result.added, result.duplicates, result.abnormal], [4, 1, 2, 1]);
+  assert.deepEqual(result.results.map((row) => row.disposition), ['added', 'abnormal', 'duplicate', 'duplicate']);
+  assert.equal(result.results[2].duplicateOf, 0);
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].match(/xmlUrl=/g).length, 1);
+  const invalid = await service.importSubscriptions(input().id, [{ xmlUrl: 'file:///x' }]);
+  assert.equal(invalid.abnormal, 1);
+  assert.equal(posted.length, 1);
+});

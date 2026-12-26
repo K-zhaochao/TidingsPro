@@ -539,3 +539,38 @@ test('Local OPML import remains an independent account scope when FreshRSS alrea
   assert.equal(service.data.feeds.filter((feed) => feed.xmlUrl === 'https://example.com/feed.xml').length, 2);
   assert.equal(service.data.feeds.some((feed) => feed.xmlUrl === 'https://example.com/feed.xml' && !feed.accountId), true);
 });
+
+test('remote OPML maps failed and repeated rows back to their original positions', async (t) => {
+  const { dir, service, syncAccountService } = createService(t);
+  const file = path.join(dir, 'mixed.opml');
+  const urls = ['bad', 'https://example.net/feed', 'broken', 'https://example.net/feed'];
+  fs.writeFileSync(file, '<opml><body>' + urls.map((url) => `<outline xmlUrl="${url}"/>`).join('') + '</body></opml>');
+  syncAccountService.importSubscriptions = async (_, feeds) => {
+    assert.equal(feeds.length, 2);
+    return {
+      added: 1, duplicates: 1, abnormal: 0,
+      results: [
+        { index: 0, input: urls[1], disposition: 'added' },
+        { index: 1, input: urls[3], disposition: 'duplicate', duplicateOf: 0 }
+      ]
+    };
+  };
+  const result = await service.importOpmlAndRefresh(file, { targetAccountId: 'account-1' });
+  assert.equal(result.total, 4);
+  assert.equal(result.abnormal, 2);
+  assert.deepEqual(result.results.map((item) => item.index), [0, 1, 2, 3]);
+  assert.deepEqual(result.results.map((item) => item.input), urls);
+  assert.equal(result.results[3].duplicateOf, 1);
+});
+
+test('incomplete OPML leaves local and remote subscriptions untouched', async (t) => {
+  const { dir, service, syncAccountService } = createService(t);
+  const file = path.join(dir, 'partial.opml');
+  fs.writeFileSync(file, '<opml><body><outline xmlUrl="https://example.net/feed"/>');
+  const original = service.addFeed({ xmlUrl: 'https://example.net/existing' });
+  for (const targetAccountId of ['', 'account-1']) {
+    await assert.rejects(service.importOpmlAndRefresh(file, { targetAccountId }), { code: 'OPML_INVALID' });
+  }
+  assert.deepEqual(service.data.feeds, [original]);
+  assert.deepEqual(syncAccountService.calls.imports, []);
+});

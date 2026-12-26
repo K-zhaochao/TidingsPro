@@ -1346,19 +1346,28 @@ class SyncAccountService {
     const signal = this._networkSignal();
     const account = this._account(accountId);
     if (account.enabled === false) throw new SyncAccountError('SYNC_ACCOUNT_DISABLED');
-    const normalized = [];
-    const seen = new Set();
-    for (const item of Array.isArray(feeds) ? feeds : []) {
-      const xmlUrl = normalizeUrl(item?.xmlUrl || item?.url || item?.text);
-      if (!xmlUrl || seen.has(xmlUrl)) continue;
-      seen.add(xmlUrl);
-      normalized.push({
-        xmlUrl,
+    // Preserve a result for every input row, while uploading each URL once.
+    const unique = new Map();
+    const candidates = (Array.isArray(feeds) ? feeds : []).map((item, index) => {
+      const source = item?.xmlUrl || item?.url || item?.text;
+      const xmlUrl = normalizeUrl(source);
+      if (!xmlUrl) return { index, input: text(source, 4096), xmlUrl: '' };
+      const first = unique.get(xmlUrl);
+      if (!first) unique.set(xmlUrl, {
+        index, xmlUrl,
         title: text(item?.title || item?.text || xmlUrl, 500),
         category: text(item?.category || item?.categoryName, 500)
       });
-    }
-    if (!normalized.length) return { total: 0, added: 0, duplicates: 0, abnormal: 0, results: [] };
+      return { index, input: xmlUrl, xmlUrl, duplicateOf: first?.index };
+    });
+    const invalidResult = ({ index, input }) => ({
+      index, input, feed: null, disposition: 'abnormal',
+      result: { ok: false, errorCode: 'FEED_INVALID', error: 'FEED_INVALID' }
+    });
+    if (!unique.size) return {
+      total: candidates.length, added: 0, duplicates: 0, abnormal: candidates.length,
+      ok: 0, failed: candidates.length, results: candidates.map(invalidResult)
+    };
     const client = this._client(account);
     let current;
     try {
@@ -1372,7 +1381,7 @@ class SyncAccountService {
       normalizeUrl(subscriptionUrl(subscription)),
       subscription
     ]).filter(([url]) => url));
-    const additions = normalized.filter((feed) => !existing.has(feed.xmlUrl));
+    const additions = [...unique.values()].filter((feed) => !existing.has(feed.xmlUrl));
     if (additions.length) {
       if (!await this._importOpmlWithReconciliation(client, additions, signal)) {
         for (const feed of additions) {
@@ -1388,12 +1397,20 @@ class SyncAccountService {
       }
     }
     await this.syncNow(account.id);
-    const results = normalized.map((candidate) => {
-      const feed = this.store.getData().feeds.find((item) => item.accountId === account.id
-        && normalizeUrl(item.xmlUrl) === candidate.xmlUrl);
-      const duplicate = existing.has(candidate.xmlUrl);
+    const byUrl = new Map();
+    for (const feed of this.store.getData().feeds) {
+      if (feed.accountId !== account.id) continue;
+      const url = normalizeUrl(feed.xmlUrl);
+      if (url && !byUrl.has(url)) byUrl.set(url, feed);
+    }
+    const results = candidates.map((candidate) => {
+      if (!candidate.xmlUrl) return invalidResult(candidate);
+      const feed = byUrl.get(candidate.xmlUrl);
+      const duplicate = candidate.duplicateOf !== undefined || existing.has(candidate.xmlUrl);
       return {
-        input: candidate.xmlUrl,
+        index: candidate.index,
+        input: candidate.input,
+        ...(candidate.duplicateOf !== undefined ? { duplicateOf: candidate.duplicateOf } : {}),
         feed: feed || null,
         disposition: feed ? (duplicate ? 'duplicate' : 'added') : 'abnormal',
         result: feed
@@ -1414,7 +1431,8 @@ class SyncAccountService {
     const requested = [...new Set((Array.isArray(input.feedIds) ? input.feedIds : []).map((id) => text(id, 200)).filter(Boolean))];
     if (!requested.length || requested.length > 2000) throw new SyncAccountError('SYNC_MIGRATION_INVALID');
     const data = this.store.getData();
-    const feeds = requested.map((id) => data.feeds.find((feed) => feed.id === id));
+    const byId = new Map(data.feeds.map((feed) => [feed.id, feed]));
+    const feeds = requested.map((id) => byId.get(id));
     if (feeds.some((feed) => !feed || feed.accountId || feed.remoteId)) throw new SyncAccountError('SYNC_MIGRATION_INVALID');
     const client = this._client(account);
     let subscriptions;

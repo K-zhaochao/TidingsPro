@@ -2276,6 +2276,7 @@ function errorText(error) {
     FILE_PICKER_UNAVAILABLE: 'error.filePickerUnavailable',
     FILE_SAVER_UNAVAILABLE: 'error.fileSaverUnavailable',
     IMPORT_FILE_INVALID: 'error.importFileInvalid',
+    OPML_INVALID: 'error.opmlInvalid',
     IMPORT_FILE_TOO_LARGE: 'error.importFileTooLarge',
     DIRECTORY_PICKER_UNAVAILABLE: 'error.directoryPickerUnavailable',
     EXPORT_UNSUPPORTED: 'error.exportUnsupported',

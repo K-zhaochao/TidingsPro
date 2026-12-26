@@ -81,6 +81,7 @@ src/main/media-protocol.js
 src/main/network-policy.js
 src/main/note-store.js
 src/main/opml.js
+src/main/text-encoding.js
 src/main/performance-monitor.js
 src/main/response-stream-guard.js
 src/main/rsshub-fallback.js

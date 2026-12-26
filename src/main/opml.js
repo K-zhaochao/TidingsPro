@@ -1,10 +1,15 @@
 const fs = require('fs');
 const { XMLParser, XMLBuilder } = require('fast-xml-parser');
+const { decodeTextBuffer } = require('./text-encoding');
 
 const parser = new XMLParser({
   ignoreAttributes: false,
-  attributeNamePrefix: '',
+  attributeNamePrefix: '@_',
+  transformAttributeName: (name) => name.toLowerCase(),
+  transformTagName: (name) => name.toLowerCase(),
   trimValues: true,
+  parseTagValue: false,
+  htmlEntities: true,
   allowBooleanAttributes: true
 });
 
@@ -14,58 +19,82 @@ function asArray(value) {
 }
 
 function isLikelyUrl(value) {
-  return /^https?:\/\//i.test(value || '');
+  return /^https?:\/\//i.test(value) && URL.canParse(value);
 }
 
 function parseOpmlString(text) {
-  const doc = parser.parse(text);
-  const body = doc?.opml?.body;
+  let doc;
+  try {
+    // Validate the whole document before accepting any part of an import.
+    // OPML does not require user-defined entities.
+    if (/<!ENTITY\s/i.test(text)) throw new Error('Unsupported entity declaration');
+    doc = parser.parse(text, { allowBooleanAttributes: true });
+    const body = doc?.opml?.body;
+    if (body !== '' && (!body || typeof body !== 'object' || Array.isArray(body))) {
+      throw new Error('Missing OPML body');
+    }
+  } catch (cause) {
+    throw Object.assign(new Error('Invalid OPML document', { cause }), { code: 'OPML_INVALID' });
+  }
+
   const feeds = [];
   const categories = [];
-
   function walk(node, categoryName) {
     for (const outline of asArray(node?.outline)) {
-      const name = outline.text || outline.title || categoryName || '默认分类';
-      if (outline.xmlUrl) {
+      const text = String(outline['@_text'] || '').trim();
+      const title = String(outline['@_title'] || '').trim();
+      const xmlUrl = String(outline['@_xmlurl'] || '').trim();
+      if (xmlUrl) {
+        const valid = isLikelyUrl(xmlUrl);
         feeds.push({
           category: categoryName || '默认分类',
-          text: outline.text || outline.title || outline.xmlUrl,
-          title: outline.title || outline.text || outline.xmlUrl,
-          xmlUrl: outline.xmlUrl,
-          htmlUrl: outline.htmlUrl || '',
-          valid: isLikelyUrl(outline.xmlUrl),
-          error: isLikelyUrl(outline.xmlUrl) ? '' : '订阅源 URL 缺少 http(s)://'
+          text: text || title || xmlUrl,
+          title: title || text || xmlUrl,
+          xmlUrl,
+          htmlUrl: String(outline['@_htmlurl'] || '').trim(),
+          valid,
+          error: valid ? '' : '订阅源 URL 缺少 http(s)://'
         });
       } else {
+        const name = text || title || categoryName || '默认分类';
         categories.push(name);
         walk(outline, name);
       }
     }
   }
 
-  walk(body, '默认分类');
-  return { title: doc?.opml?.head?.title || 'OPML', categories, feeds };
+  walk(doc.opml.body, '默认分类');
+  const title = doc.opml.head?.title;
+  return { title: typeof title === 'string' && title ? title : 'OPML', categories, feeds };
 }
 
 function parseOpmlFile(filePath) {
-  return parseOpmlString(fs.readFileSync(filePath, 'utf8'));
+  return parseOpmlString(decodeTextBuffer(fs.readFileSync(filePath)).text);
 }
 
-function exportOpml({ categories, feeds }) {
+function xmlValue(value) {
+  return String(value ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/gu, '');
+}
+
+function exportOpml({ categories = [], feeds = [] }) {
   const byCategory = new Map(categories.map((category) => [category.id, { ...category, feeds: [] }]));
+  let uncategorized;
   for (const feed of feeds) {
-    const category = byCategory.get(feed.categoryId) || byCategory.values().next().value;
-    if (category) category.feeds.push(feed);
+    const category = byCategory.get(feed.categoryId)
+      || (uncategorized ||= { name: '默认分类', feeds: [] });
+    category.feeds.push(feed);
   }
-  const outlines = [...byCategory.values()].map((category) => ({
-    '@_text': category.name,
-    '@_title': category.name,
+  const groups = [...byCategory.values()];
+  if (uncategorized) groups.push(uncategorized);
+  const outlines = groups.map((category) => ({
+    '@_text': xmlValue(category.name),
+    '@_title': xmlValue(category.name),
     outline: category.feeds.map((feed) => ({
-      '@_text': feed.text || feed.title,
-      '@_title': feed.title || feed.text,
+      '@_text': xmlValue(feed.text || feed.title),
+      '@_title': xmlValue(feed.title || feed.text),
       '@_type': 'rss',
-      '@_xmlUrl': feed.xmlUrl,
-      '@_htmlUrl': feed.htmlUrl || ''
+      '@_xmlUrl': xmlValue(feed.xmlUrl),
+      '@_htmlUrl': xmlValue(feed.htmlUrl)
     }))
   }));
   const builder = new XMLBuilder({

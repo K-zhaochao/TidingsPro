@@ -2958,7 +2958,14 @@ class JsonStore {
     return category;
   }
 
-  upsertFeed(feed) {
+  // This index belongs to one synchronous, append-only local import.
+  // It must not be retained across an await, a feed removal or a remote sync.
+  localFeedWriteIndex() {
+    return new Map(this.getData().feeds.filter((item) => !item.accountId && !item.remoteId)
+      .map((item) => [item.id, item]));
+  }
+
+  upsertFeed(feed, { localIndex, beforeUpdate } = {}) {
     const data = this.getData();
     const category = this.upsertCategory(feed.category || feed.categoryName || '默认分类', {
       accountId: feed.accountId || '',
@@ -2974,7 +2981,10 @@ class JsonStore {
     let current = remoteIdentity
       ? data.feeds.find((item) => item.accountId === feed.accountId && item.remoteId === feed.remoteId)
       : null;
-    if (!remoteIdentity) current ||= data.feeds.find((item) => item.id === urlId && !item.accountId && !item.remoteId);
+    if (!remoteIdentity) current = localIndex
+      ? localIndex.get(urlId)
+      : data.feeds.find((item) => item.id === urlId && !item.accountId && !item.remoteId);
+    if (current) beforeUpdate?.(current);
     const id = current?.id || identityId;
     const inferredType = feed.type || inferFeedViewFromMetadata({ ...feed, categoryName: category.name }, category.name) || 'articles';
     const next = {
@@ -3019,6 +3029,7 @@ class JsonStore {
     };
     if (current) Object.assign(current, next);
     else data.feeds.push(next);
+    if (!next.accountId && !next.remoteId) localIndex?.set(id, current || next);
     this.save();
     return current || next;
   }
