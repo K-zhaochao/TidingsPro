@@ -545,7 +545,13 @@ button[data-tooltip]:not(.read-exit):not(.modal-close) { position: relative; }
 @keyframes refreshSpin { to { transform: rotate(360deg); } }
 @keyframes refreshPulse { 50% { opacity: .45; transform: scale(.78); } }
 @keyframes summarySpin { to { transform: rotate(360deg); } }
-.list-body { flex: 1; overflow-y: auto; }
+.list-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  will-change: scroll-position;
+  scrollbar-color: var(--text-3) transparent;
+}
 .list-body.is-virtual { position: relative; overflow-anchor: none; }
 .list-virtual-spacer { width: 1px; opacity: 0; pointer-events: none; }
 .list-virtual-window {
@@ -577,6 +583,7 @@ button[data-tooltip]:not(.read-exit):not(.modal-close) { position: relative; }
   outline-offset: 2px;
 }
 .list-body.is-virtual .art-item {
+  contain: strict;
   height: 92px;
   box-sizing: border-box;
   padding-block: 8px;
@@ -3675,11 +3682,6 @@ body:has(> .settings-mask.open, > .modal-mask.open, > .global-search-mask.open, 
 .note-editor-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .note-editor-footer [data-note-save] { background: var(--brand); color: #fff; }
 .app.notes-mode { --list-w: clamp(280px, 27vw, 350px); }
-.notes-mode .list-body {
-  overscroll-behavior: contain;
-  will-change: scroll-position;
-  scrollbar-color: var(--text-3) transparent;
-}
 @media (max-width: 900px) { .app.notes-mode { --list-w: clamp(236px, 30vw, 268px); } }
 .notes-tools {
   flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);

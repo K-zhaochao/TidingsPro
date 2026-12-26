@@ -525,7 +525,7 @@ function normalizeArticleToolbarLayout(toolbar = settings().toolbar || {}) {
 
 function articleActionLabel(actionId, content = appData.content?.[state.activeArticle]) {
   if (actionId === 'markRead') return content?.read ? t('article.markUnread') : t('article.markRead');
-  if (actionId === 'readMode') return readingModeLabel(false);
+  if (actionId === 'readMode') return readingModeLabel(state.reading);
   if (actionId === 'exportObsidian' && (!getSetting('integrations.obsidian.enabled') || !getSetting('integrations.obsidian.path'))) return t('actions.exportObsidianNeedsPath');
   const meta = ARTICLE_TOOLBAR_META[actionId];
   return meta?.labelKey ? t(meta.labelKey) : actionId;
@@ -535,21 +535,31 @@ function renderToolbarButton(actionId, content) {
   const meta = ARTICLE_TOOLBAR_META[actionId];
   if (!meta) return '';
   const label = articleActionLabel(actionId, content);
-  const aria = actionId === 'readMode' ? readingModeLabel(false, true) : label;
+  const aria = actionId === 'readMode' ? readingModeLabel(state.reading, true) : label;
   const icon = actionId === 'star' && content?.starred ? '★' : meta.icon;
   return `<button class="icon-btn" id="${esc(meta.buttonId)}" data-article-action="${esc(actionId)}" title="${esc(label)}" aria-label="${esc(aria)}" data-tooltip="${esc(label)}">${icon}</button>`;
 }
 
+// Keep focus and SVG nodes while moving between entries. A restored media
+// header gets fresh listeners because its actions element is a new node.
+const articleToolbarKeys = new WeakMap();
 function renderArticleToolbar(content = appData.content?.[state.activeArticle]) {
   const actions = $('#contentActions');
   if (!actions) return;
   const layout = normalizeArticleToolbarLayout();
-  actions.innerHTML = `
-    ${layout.quick.map((actionId) => renderToolbarButton(actionId, content)).join('')}
-    <button class="icon-btn" title="${esc(t('common.more'))}" aria-label="${esc(t('common.more'))}" data-tooltip="${esc(t('common.more'))}" id="btnMore">⋯</button>`;
-  wireContentHead();
+  const key = JSON.stringify([layout.quick, currentLocale(), readingModeLabel(state.reading, true),
+    articleActionLabel('exportObsidian')]);
+  if (articleToolbarKeys.get(actions) !== key) {
+    actions.innerHTML = `
+      ${layout.quick.map((actionId) => renderToolbarButton(actionId, content)).join('')}
+      <button class="icon-btn" title="${esc(t('common.more'))}" aria-label="${esc(t('common.more'))}" data-tooltip="${esc(t('common.more'))}" id="btnMore">⋯</button>`;
+    wireContentHead();
+    applyFastTooltips(actions);
+    articleToolbarKeys.set(actions, key);
+  }
   updateArticleToolbarState(content);
-  applyFastTooltips(actions);
+  const more = actions.querySelector('#btnMore');
+  if (more) more.disabled = !content || !!content.isBrief;
 }
 
 function updateArticleToolbarState(content = appData.content?.[state.activeArticle]) {
@@ -559,11 +569,11 @@ function updateArticleToolbarState(content = appData.content?.[state.activeArtic
   const set = (actionId, { disabled = false, on = false, text = null, label = null, extraClass = '' } = {}) => {
     const button = $(`#${ARTICLE_TOOLBAR_META[actionId]?.buttonId}`);
     if (!button) return;
-    button.disabled = !!disabled;
+    if (button.disabled !== !!disabled) button.disabled = !!disabled;
     button.classList.toggle('on', !!on);
     button.classList.toggle('refreshing', actionId === 'refresh' && !!extraClass);
-    if (text !== null) button.innerHTML = text;
-    if (label) {
+    if (text !== null && button.textContent !== text) button.textContent = text;
+    if (label && button.dataset.tooltip !== label) {
       button.dataset.tooltip = label;
       button.setAttribute('aria-label', label);
     }
@@ -5713,7 +5723,10 @@ function openArticle(id, options = {}) {
   updateRenderedArticleSelection(previousId, id);
   if (!options.contentRendered) renderContent();
   if (state.showNotes) return;
-  afterPaint(async () => {
+  // Coalesce rapid input in one frame. Start a missing detail read while the
+  // browser paints the selection. Defer cached entries' follow-up work.
+  const scheduleDetail = appData.content?.[id] ? afterPaint : nextFrame;
+  scheduleDetail(async () => {
     if (state.activeArticle !== id || state.selectionGeneration !== generation) {
       return;
     }
@@ -7434,7 +7447,6 @@ function restoreContentHead() {
     $('#contentHead').innerHTML = savedHead;
     savedHead = null;
   }
-  wireContentHead();
 }
 
 function resetMediaVirtualState(body) {
@@ -8486,6 +8498,8 @@ function renderAssistant() {
     return;
   }
   if (!state.assistantOpen) {
+    const ball = root.querySelector('#assistantBall');
+    if (ball && ball.getAttribute('aria-label') === t('assistant.ballAria')) return;
     root.innerHTML = `<button class="assistant-ball" id="assistantBall" aria-label="${esc(t('assistant.ballAria'))}"><span class="assistant-ball-label">AI</span><span class="assistant-ball-tip">${esc(t('assistant.ballTip'))}</span></button>`;
     $('#assistantBall').addEventListener('click', () => {
       state.assistantOpen = true;
@@ -11897,7 +11911,6 @@ async function runShortcutAction(action) {
 }
 
 function wireGlobalEvents() {
-  wireContentHead();
   wireGlobalSearch();
   wireAudioEngine();
   document.addEventListener('pointerdown', (event) => {

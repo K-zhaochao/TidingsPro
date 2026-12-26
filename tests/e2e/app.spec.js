@@ -6894,6 +6894,7 @@ test('switches article detail before slow read persistence completes', async () 
     fullTextStatus: 'full',
     fullTextVersion: ARTICLE_EXTRACT_VERSION
   }]);
+  store.updateEntry('perf-target-entry', { starred: true });
 
   const app = await electron.launch({
     args: ['.'],
@@ -6903,6 +6904,8 @@ test('switches article detail before slow read persistence completes', async () 
     const page = await app.firstWindow();
     await expect(page.locator('#contentTitle')).toContainText('Perf source article');
 
+    await expect(page.locator('#btnStar')).toHaveAttribute('aria-pressed', 'false');
+    const starButton = await page.locator('#btnStar').elementHandle();
     const switchMs = await page.evaluate(() => new Promise((resolve) => {
       const target = [...document.querySelectorAll('.art-item[data-entry-id]')]
         .find((item) => item.dataset.entryId === 'perf-target-entry');
@@ -6936,6 +6939,12 @@ test('switches article detail before slow read persistence completes', async () 
       return snapshot.content['perf-target-entry'].read;
     });
     expect(persistedRead).toBe(false);
+    expect(await starButton.evaluate((button) => button === document.querySelector('#btnStar'))).toBe(true);
+    await expect(page.locator('#btnStar')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#btnMore')).toBeEnabled();
+    await page.locator('#btnStar').click();
+    await expect(page.locator('#btnStar')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#contentTitle')).toContainText('Perf target article');
   } finally {
     await app.close();
   }
