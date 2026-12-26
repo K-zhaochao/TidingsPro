@@ -5085,7 +5085,7 @@ function renderViewMeta() {
     title.title = t('feeds.scope.openAll');
     title.setAttribute('aria-label', t('feeds.scope.openAll'));
     title.setAttribute('aria-description', meta.count || '');
-    title.classList.toggle('active', !state.showFavorites && !state.showRadar && !state.activeFeedId && !state.activeCategoryId && state.activeAccountId === null);
+    title.classList.toggle('active', !state.showFavorites && !state.showRadar && !state.showNotes && !state.activeFeedId && !state.activeCategoryId && state.activeAccountId === null);
   }
   $('#feedsCount').textContent = meta.count;
   updateBriefActionButton($('#btnUnreadBrief'));

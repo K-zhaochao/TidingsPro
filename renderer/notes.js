@@ -315,6 +315,7 @@ function selectNoteRow(note) {
   noteUi.selected = note;
   document.querySelectorAll('#listBody [data-note-id]').forEach((row) => {
     const active = Number(row.dataset.noteId) === note.id;
+    if (row.classList.contains('active') === active) return;
     row.classList.toggle('active', active);
     row.querySelector('[data-note-open]')?.setAttribute('aria-current', active ? 'true' : 'false');
   });
@@ -323,18 +324,35 @@ function renderNoteContext(note, status) {
   let bar = $('#noteContext');
   if (!bar) {
     bar = document.createElement('div'); bar.id = 'noteContext'; bar.className = 'note-context';
+    bar.innerHTML = '<span class="note-context-label"><i aria-hidden="true"></i><span></span></span>'
+      + '<button type="button" data-note-context-thought></button>';
     $('#contentBody').before(bar);
   }
-  bar.innerHTML = `<span class="note-context-label"><i class="note-dot note-${note.color}" aria-hidden="true"></i><span>${esc(t(status))}</span></span>
-    <button type="button" data-note-context-thought>${esc(t(note.thought ? 'notes.readThought' : 'notes.write'))}</button>`;
-  bar.querySelector('button').onclick = () => note.thought ? showNoteThought(note) : editNote(note);
+  const label = bar.querySelector('.note-context-label span');
+  const dot = bar.querySelector('i');
+  const button = bar.querySelector('button');
+  const action = t(note.thought ? 'notes.readThought' : 'notes.write');
+  const colorClass = `note-dot note-${note.color}`;
+  if (dot.className !== colorClass) dot.className = colorClass;
+  if (label.textContent !== t(status)) label.textContent = t(status);
+  if (button.textContent !== action) button.textContent = action;
+  button.onclick = () => note.thought ? showNoteThought(note) : editNote(note);
+}
+function rangeForNote(note) {
+  const at = NoteAnchor.locate(noteUi.index.text, note.anchor);
+  if (at < 0) return null;
+  const length = note.anchor.exact.length;
+  return noteHighlights.get(`${note.color}:${at}:${length}`)?.range || noteRange(noteUi.index, at, length);
 }
 function focusArticleNote(note, { scroll = true } = {}) {
   if (state.activeArticle !== note.entryId || !noteUi.index?.root.isConnected) return;
-  const at = NoteAnchor.locate(noteUi.index.text, note.anchor);
-  const range = at < 0 ? null : noteRange(noteUi.index, at, note.anchor.exact.length);
-  CSS.highlights.delete('note-focus');
-  if (range) { const highlight = new Highlight(range); highlight.priority = 1; CSS.highlights.set('note-focus', highlight); }
+  const range = rangeForNote(note);
+  if (!range) CSS.highlights.delete('note-focus');
+  else if (!CSS.highlights.get('note-focus')?.has(range)) {
+    const highlight = new Highlight(range);
+    highlight.priority = 1;
+    CSS.highlights.set('note-focus', highlight);
+  }
   renderNoteContext(note, range ? 'notes.located' : (note.anchor.exact ? 'notes.anchorMissing' : 'notes.articleThought'));
   if (!scroll) return;
   const body = $('#contentBody');
@@ -343,9 +361,7 @@ function focusArticleNote(note, { scroll = true } = {}) {
 }
 function showNoteThought(note, rect) {
   if (!rect && noteUi.index?.root.isConnected && state.activeArticle === note.entryId) {
-    const at = NoteAnchor.locate(noteUi.index.text, note.anchor);
-    const range = at < 0 ? null : noteRange(noteUi.index, at, note.anchor.exact.length);
-    const passage = range?.getClientRects()[0];
+    const passage = rangeForNote(note)?.getClientRects()[0];
     if (passage && passage.bottom > 0 && passage.bottom < innerHeight) rect = { left: $('#contentBody').getBoundingClientRect().left + 24, bottom: passage.bottom };
   }
   const element = notePopover(rect);
@@ -371,6 +387,14 @@ async function openNote(note, { thought = false } = {}) {
   // Reuse only an identical snapshot, or a legacy live article which
   // has not been replaced by a new shell/detail response.
   const sourceKey = note.sourceKey || `live:${note.entryId}`;
+  const current = appData.content[note.entryId];
+  // Legacy notes have no saved copy of their source. When the live article
+  // is already open, reuse its text index and all resolved annotations.
+  if (!note.sourceKey && !noteUi.source && current && state.activeArticle === note.entryId
+      && !state.originalView && noteUi.index?.root.isConnected && noteUi.loaded
+      && noteUi.index.root.closest('.cb-wrap')?.dataset.entryId === note.entryId) {
+    noteUi.source = { entryId: note.entryId, key: sourceKey, article: current, previous: current };
+  }
   if (noteUi.source?.key === sourceKey && state.activeArticle === note.entryId
       && appData.content[note.entryId] === noteUi.source.article
       && !state.originalView && noteUi.index?.root.isConnected) {
@@ -414,7 +438,8 @@ async function selectNotesScope() {
   state.activeFeedId = '';
   state.activeCategoryId = '';
   noteUi.before = null; noteUi.history = [];
-  renderFeeds();
+  renderViewMeta();
+  updateFeedSelection();
   renderList();
 }
 function noteRowMarkup(note) {

@@ -3658,7 +3658,7 @@ body:has(> .settings-mask.open, > .modal-mask.open, > .global-search-mask.open, 
 .note-green { --note-ink: var(--note-green); }
 .note-blue { --note-ink: var(--note-blue); }
 .note-purple { --note-ink: var(--note-purple); }
-.note-popover { position: fixed; z-index: 3000; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 6px; box-shadow: 0 12px 40px #0003; }
+.note-popover { contain: layout style; will-change: transform; position: fixed; z-index: 3000; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 6px; box-shadow: 0 12px 40px #0003; }
 .note-actions { display: flex; align-items: center; gap: 4px; }
 .note-actions > button, .note-editor-footer button, .notes-paging button, .note-reader button { border: 0; border-radius: 5px; color: var(--text); background: transparent; font: inherit; font-size: 12px; padding: 8px 10px; cursor: pointer; white-space: nowrap; }
 .note-actions > button:hover, .note-editor-footer button:hover, .notes-paging button:hover, .note-reader button:hover { background: var(--hover); }

@@ -124,9 +124,11 @@ for (const count of [10, 50, 200, 2000]) {
       const page = await app.firstWindow();
       await page.locator('#listBody .art-item').first().click();
       await expect.poll(() => page.evaluate(() => noteUi.notes.length), { timeout: 20000 }).toBe(count);
+      const originalArticle = await page.locator('[data-article-body]').elementHandle();
       await page.locator('[data-feed-action="notes"]').click();
       await expect(page.locator('.note-row')).toHaveCount(10);
       await expect.poll(() => page.evaluate(() => noteUi.loaded && !!noteUi.source)).toBe(true);
+      expect(await originalArticle.evaluate((node) => node === document.querySelector('[data-article-body]'))).toBe(true);
       const metrics = await page.evaluate(async () => {
         const longTasks = []; const frames = []; const feedback = []; const jumps = [];
         const observer = new PerformanceObserver((list) => list.getEntries().forEach((e) => longTasks.push(e.duration)));
