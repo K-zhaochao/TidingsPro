@@ -1756,15 +1756,16 @@ function providerCatalogItems() {
   const items = query
     ? AI_PROVIDER_TYPES.filter((item) => {
       const copy = providerTypeCopy(item);
-      return `${copy.label} ${copy.name} ${item.value}`.toLocaleLowerCase(currentLocale()).includes(query);
+      return `${copy.label} ${copy.name} ${item.value} ${item.aliases || ''} ${item.model}`.toLocaleLowerCase(currentLocale()).includes(query);
     })
-    : AI_PROVIDER_TYPES.filter((item) => item.group === state.providerCatalogGroup);
-  return items.slice(0, 10);
+    : AI_PROVIDER_TYPES.filter((item) => item.group === state.providerCatalogGroup
+      || (state.providerCatalogGroup === 'china' && item.mainland));
+  return items;
 }
 
 function renderProviderCatalog() {
   const items = providerCatalogItems();
-  const groups = ['featured', 'global', 'asia'];
+  const groups = ['featured', 'china', 'global', 'asia'];
   return `
     <div class="provider-catalog-head">
       <div><strong>${esc(t('ai.provider.catalogTitle'))}</strong><p>${esc(t('ai.provider.catalogDesc'))}</p></div>
@@ -1779,7 +1780,7 @@ function renderProviderCatalog() {
         const copy = providerTypeCopy(item);
         return `<button class="provider-catalog-item" type="button" data-provider-preset="${esc(item.value)}">
           ${providerIconHtml(item, 'catalog')}
-          <span><strong>${esc(copy.label)}</strong><em>${esc(item.model || t('ai.provider.catalogCustom'))}</em></span>
+          <span><strong>${esc(copy.label)}</strong><em>${esc(item.model || t(item.value === 'doubao' ? 'ai.provider.arkModel' : 'ai.provider.catalogCustom'))}</em></span>
           <b aria-hidden="true">›</b>
         </button>`;
       }).join('') || `<div class="provider-catalog-empty">${esc(t('ai.provider.catalogEmpty'))}</div>`}
@@ -1858,6 +1859,7 @@ function jsonText(value) {
 const dialogSessions = new Map();
 const DIALOG_FOCUSABLE = [
   'button:not([disabled])',
+  'summary',
   '[href]',
   'input:not([disabled])',
   'select:not([disabled])',
@@ -2282,6 +2284,8 @@ function errorText(error) {
     SECRET_STORAGE_ENCRYPT_FAILED: 'error.secretStorageUnavailable',
     SECRET_STORAGE_DECRYPT_FAILED: 'error.secretStorageUnavailable',
     FEED_NOT_FOUND: 'error.feedNotFound',
+    RSSHUB_BASE_INVALID: 'china.invalidBase',
+    RSSHUB_MODE_DISABLED: 'china.modeOff',
     CATEGORY_NOT_FOUND: 'error.categoryNotFound',
     CATEGORY_NAME_REQUIRED: 'error.categoryNameRequired',
     CATEGORY_NAME_EXISTS: 'error.categoryNameExists',
@@ -2439,6 +2443,11 @@ function fullTextErrorText(value) {
 const systemThemeQuery = window.matchMedia?.('(prefers-color-scheme: dark)') || null;
 
 function applyTheme() {
+  const root = document.documentElement;
+  const reading = settings().appearance || {};
+  root.dataset.readingFont = reading.readingFont || 'system';
+  root.dataset.readingSpacing = reading.readingSpacing || 'regular';
+  root.style.setProperty('--reading-size', `${Math.min(24, Math.max(13, Number(reading.readingSize) || 15))}px`);
   const preference = settings().appearance?.theme || 'system';
   document.documentElement.dataset.theme = preference === 'system'
     ? (systemThemeQuery?.matches ? 'dark' : 'light')
@@ -2498,7 +2507,8 @@ function applyStaticI18n() {
   const globalSearch = $('#globalSearchModal');
   if (globalSearch) {
     $('#globalSearchTitle').textContent = t('search.title');
-    $('#globalSearchInput').placeholder = t('search.placeholder');
+    $('#globalSearchInput').placeholder = t(currentLocale() === 'zh-CN' && settings().general?.pinyinSearch !== false
+      ? 'search.pinyinPlaceholder' : 'search.placeholder');
     $('#globalSearchTypeLegend').textContent = t('search.type');
     $('#globalSearchFeedsLabel').textContent = t('search.feeds');
     $('#globalSearchArticlesLabel').textContent = t('search.articles');
@@ -2524,7 +2534,7 @@ function applyStaticI18n() {
     if (tips[0]) tips[0].textContent = t('add.supportedFeeds');
     if (tips[1]) tips[1].textContent = t('add.supportedPages');
     if (tips[2]) tips[2].textContent = t('add.supportedBatch');
-    if (!$('#addSearch')?.disabled) $('#addSearch').textContent = t('add.submit');
+    if (!directory.busy && !directory.active) $('#addSearch').textContent = t('add.submit');
     renderAddDestination();
     updateOpmlImportControls();
   }
@@ -2667,15 +2677,36 @@ async function refreshGlobalSearch(append = false) {
   const viewport = $('#globalSearchResults');
   viewport.setAttribute('aria-busy', 'true');
   try {
-    const result = api?.searchLibrary
-      ? await api.searchLibrary({
-          type: state.globalSearchType,
-          query: state.globalSearchQuery,
-          limit: 100, offset,
-          ...(directSyncAccount()?.id ? { accountId: directSyncAccount().id } : {})
-        })
+    const request = {
+      type: state.globalSearchType, query: state.globalSearchQuery,
+      pinyin: settings().general?.pinyinSearch !== false,
+      limit: 100, offset,
+      ...(directSyncAccount()?.id ? { accountId: directSyncAccount().id } : {})
+    };
+    let result = api?.searchLibrary
+      ? await api.searchLibrary({ ...request, progressive: !append })
       : fallbackLibrarySearch(state.globalSearchType, state.globalSearchQuery, offset);
     if (!state.globalSearchOpen || generation !== state.globalSearchRequestGeneration) return;
+    let keepPosition = false;
+    if (result.pinyinPending && !append) {
+      // Literal hits are a stable prefix. Let the user navigate these while
+      // the local worker finishes the initial phonetic index.
+      const preview = result;
+      state.globalSearchResults = preview.items;
+      state.globalSearchTotal = preview.items.length;
+      state.globalSearchActiveIndex = 0;
+      state.globalSearchLoading = !preview.items.length;
+      viewport.scrollTop = 0;
+      $('#globalSearchCount').textContent = t('search.pinyinPending');
+      if (preview.items.length && generation === state.globalSearchSubmitGeneration && !state.globalSearchComposing) {
+        void openGlobalSearchResult(0).catch((error) => toast(errorText(error), 'error'));
+        return;
+      }
+      renderGlobalSearchWindow(true);
+      result = await api.searchLibrary(request);
+      if (!state.globalSearchOpen || generation !== state.globalSearchRequestGeneration) return;
+      keepPosition = preview.items.length > 0 && preview.revision === result.revision;
+    }
     if (append && result.revision !== state.globalSearchRevision) {
       scheduleGlobalSearch({ immediate: true });
       return;
@@ -2685,8 +2716,10 @@ async function refreshGlobalSearch(append = false) {
     if (append) state.globalSearchResults.push(...items);
     else {
       state.globalSearchResults = items;
-      state.globalSearchActiveIndex = 0;
-      viewport.scrollTop = 0;
+      if (!keepPosition) {
+        state.globalSearchActiveIndex = 0;
+        viewport.scrollTop = 0;
+      }
     }
     state.globalSearchTotal = items.length ? Number(result.total) || 0 : offset;
     $('#globalSearchCount').textContent = t('search.count', { count: state.globalSearchTotal });
@@ -5639,6 +5672,7 @@ function renderList(options = {}) {
           <div class="list-empty-mark" aria-hidden="true">RSS</div>
           <h2>${esc(t('list.emptyFirstRunTitle'))}</h2>
           <p>${esc(t(showStarter ? 'list.starterDesc' : 'list.emptyFirstRunDesc'))}</p>
+          ${currentLocale() === 'zh-CN' || settings().network?.mainlandMode ? `<button class="usage-btn filled starter-feeds" id="btnChinaFeeds" type="button">${esc(t('china.discover'))}</button>` : ''}
           ${showStarter ? `<button class="usage-btn filled starter-feeds" id="btnStarterFeeds" type="button">${esc(t('list.starterFeeds'))}</button>` : ''}
           <div class="list-empty-actions">
             <button class="usage-btn${showStarter ? '' : ' filled'}" id="btnEmptyAddFeed" type="button">${esc(t('actions.addFeed'))}</button>
@@ -5648,6 +5682,7 @@ function renderList(options = {}) {
       updateOpmlImportControls();
       $('#btnStarterFeeds')?.addEventListener('click', () => importOpml('', { starter: true }).catch(() => {}));
       $('#btnEmptyAddFeed')?.addEventListener('click', () => openModal());
+      $('#btnChinaFeeds')?.addEventListener('click', () => openModal('', true));
       $('#btnEmptyImportOpml')?.addEventListener('click', () => chooseOpmlTargetAndImport().catch(() => {}));
       return;
     }
@@ -9308,6 +9343,7 @@ async function toggleArticleStar(id) {
   }
 }
 
+const directory = window.createChinaDirectory({ $, t, esc, locale: currentLocale, subscribedFeeds: () => appData.feedsRaw || [] });
 let addModalSession = null;
 let settingsModalSession = null;
 let settingsNavDirty = true;
@@ -9362,6 +9398,7 @@ function settingsPaneReconcileDeferred() {
   if (!inSettings) return false;
   if (active.isContentEditable) return true;
   const tag = active.tagName;
+  if (tag === 'INPUT' && active.type === 'checkbox') return false;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!active.closest('[role="textbox"]');
 }
 
@@ -9397,7 +9434,7 @@ function reconcileSettingsProjection({ nav = false, pane = true } = {}) {
   prepareSettings();
 }
 
-function openModal(prefill = '') {
+function openModal(prefill = '', catalog = false) {
   const modal = $('#addModal');
   modal.classList.add('open');
   const input = $('#addInput');
@@ -9406,12 +9443,13 @@ function openModal(prefill = '') {
   state.addTargetAccountId = directAccountId || (enabledSyncAccounts().some((account) => account.id === state.activeAccountId)
     ? state.activeAccountId
     : '');
+  const initialControl = directory.show(catalog, state.addTargetAccountId, { reset: true });
   renderAddDestination();
   if (!state.syncAccountsLoaded && !state.syncAccountsLoading) {
     loadSyncAccounts({ silent: true }).catch(() => {});
   }
   renderAddProgress();
-  addModalSession = activateDialog(modal, closeModal, input);
+  addModalSession = activateDialog(modal, closeModal, initialControl);
 }
 function closeModal() {
   const modal = $('#addModal');
@@ -9424,13 +9462,12 @@ function closeModal() {
   state.addProgressSummary = null;
   state.addTargetAccountId = '';
   state.addDestinationRenderLimit = 10;
+  directory.show(false, '', { reset: true });
   renderAddProgress();
 }
 
 function addTargetsFromText(value = '') {
-  return String(value || '').split(/[\s,，]+/)
-    .map((item) => item.trim())
-    .filter(Boolean);
+  return window.TIDINGS_FEED_INPUT.splitTargets(value);
 }
 
 function enabledSyncAccounts() {
@@ -9458,9 +9495,10 @@ function renderAddDestination() {
     ...(moreCount > 0 ? [`<option value="__more_sync_accounts__">${esc(t('add.destination.showMore', { count: moreCount }))}</option>`] : [])
   ].join('');
   select.value = state.addTargetAccountId;
-  select.disabled = state.syncAccountsLoading;
+  select.disabled = state.syncAccountsLoading || directory.busy;
   select.setAttribute('aria-busy', String(state.syncAccountsLoading));
   hint.textContent = accounts.length ? t('add.destination.hint') : t('add.destination.noAccount');
+  directory.sync(state.addTargetAccountId);
 }
 
 function renderAddProgress() {
@@ -9541,13 +9579,15 @@ function applyAddFeedsProgress(progress) {
     const disposition = progress.disposition || (ok ? 'added' : 'abnormal');
     const errorCode = progress.result?.errorCode || progress.feed?.errorCode || '';
     const rawError = progress.result?.error || progress.feed?.error || errorCode;
+    const platform = !state.addTargetAccountId && window.TIDINGS_FEED_INPUT.platformUrl(progress.input);
+    const explanation = rawError ? errorText({ code: errorCode, message: rawError, details: rawError }) : '';
     state.addProgress[progress.index] = {
       input: progress.input,
       status: disposition === 'duplicate' ? 'duplicate' : (ok ? 'ok' : 'error'),
       feedType: progress.feed?.type || '',
       xmlUrl: progress.feed?.xmlUrl || progress.result?.xmlUrl || '',
       detail: ok ? (progress.feed?.title || progress.result?.title || t('toast.refreshSuccess')) : '',
-      error: rawError ? errorText({ code: errorCode, message: rawError, details: rawError }) : ''
+      error: platform && !ok ? `${explanation} ${t('china.platformFailed')}` : explanation
     };
     renderAddProgress();
     return;
@@ -10586,11 +10626,66 @@ function formatSyncDateTime(value) {
   }).format(date);
 }
 
+function mainlandSettings() {
+  const enabled = getSetting('network.mainlandMode') === true;
+  const base = getSetting('network.rsshubBase') || 'https://rss.wudifeixue.com';
+  return `<section class="mainland-settings">
+    <div class="set-row">
+      <span class="sr-icon" aria-hidden="true">◎</span>
+      <div class="sr-main"><div class="sr-title">${esc(t('china.mode'))}</div>
+        <div class="sr-desc">${esc(t('china.modeDesc', { base }))}</div>
+      </div>
+      ${switchHtml(enabled, 'network.mainlandMode', { label: t('china.mode') })}
+    </div>
+    <details ${enabled ? 'open' : ''}>
+      <summary>${esc(t('china.hubSettings'))}</summary>
+      <form id="mainlandForm">
+        <label for="mainlandBase">${esc(t('china.hubLabel'))}</label>
+        <div class="mainland-controls">
+          <input id="mainlandBase" type="url" value="${esc(base)}" required maxlength="512" spellcheck="false" class="set-input" aria-describedby="hubHelp">
+          <button type="submit" class="usage-btn">${esc(t('china.saveBase'))}</button>
+        </div>
+        <p id="hubHelp">${esc(t('china.hubHelp'))}</p>
+        ${enabled ? `<div class="mainland-controls">
+          <button type="button" id="testMainlandNetwork" class="usage-btn">${esc(t('china.test'))}</button>
+          <span>${esc(t('china.testHelp'))}</span>
+        </div>` : ''}
+        <output id="mainlandResult" role="status"></output>
+      </form>
+    </details>
+  </section>`;
+}
+
+function readingTypePanel() {
+  const options = (prefix, values) => values.map((value) => ({ value, label: t(`reading.${prefix}.${value}`) }));
+  const sizes = Array.from({ length: 12 }, (_, i) => ({ value: String(i + 13), label: `${i + 13} px` }));
+  return `<section class="reading-type-panel" aria-label="${esc(t('reading.title'))}">
+    <div class="reading-type-fields">
+      <label>${esc(t('reading.font'))}${selectHtml('appearance.readingFont', getSetting('appearance.readingFont') || 'system', options('font', ['system', 'sans', 'serif', 'kai']))}</label>
+      <label>${esc(t('reading.size'))}${selectHtml('appearance.readingSize', String(getSetting('appearance.readingSize') || 15), sizes)}</label>
+      <label>${esc(t('reading.spacing'))}${selectHtml('appearance.readingSpacing', getSetting('appearance.readingSpacing') || 'regular', options('spacing', ['compact', 'regular', 'relaxed']))}</label>
+    </div>
+    <div class="reading-type-preview">${esc(t('reading.preview'))}</div>
+  </section>`;
+}
+
+const windowsUpdatePanel = window.createWindowsUpdatePanel({
+  $, t, esc, api, locale: currentLocale, getSetting, selectHtml, toast,
+  openAbout: () => {
+    state.settingsTab = 'about';
+    invalidateSettings({ nav: true, pane: true });
+    if ($('#settingsModal.open')) prepareSettings();
+    else openSettings();
+  }
+});
+
 const SETTINGS_PANES = {
   general: () => {
     const autoLaunchDesc = t('settings.general.autoLaunch.desc');
     return `
     <div class="set-section-title">${esc(t('nav.general'))}</div>
+    ${mainlandSettings()}
+    <div class="set-row"><span class="sr-icon" aria-hidden="true">拼</span><div class="sr-main"><div class="sr-title">${esc(t('search.pinyin'))}</div><div class="sr-desc">${esc(t('search.pinyinDesc'))}</div></div>${switchHtml(getSetting('general.pinyinSearch') !== false, 'general.pinyinSearch', { label: t('search.pinyin') })}</div>
     <div class="set-row"><span class="sr-icon">🚀</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.autoLaunch.title'))}</div><div class="sr-desc">${esc(autoLaunchDesc)}</div></div>${switchHtml(!!getSetting('general.autoLaunch'), 'general.autoLaunch')}</div>
     <div class="set-row"><span class="sr-icon">🌍</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.language.title'))}</div><div class="sr-desc">${esc(t('settings.general.language.desc'))}</div></div>${selectHtml('general.language', getSetting('general.language'), localeOptions())}</div>
     <div class="set-row"><span class="sr-icon">▸</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.categoryDisplay.title'))}</div><div class="sr-desc">${esc(t('settings.general.categoryDisplay.desc'))}</div></div>${selectHtml('general.categoryDisplayMode', getSetting('general.categoryDisplayMode') || 'collapsed', [{ value: 'collapsed', label: t('settings.general.categoryDisplay.collapsed') }, { value: 'expanded', label: t('settings.general.categoryDisplay.expanded') }])}</div>
@@ -10608,6 +10703,7 @@ const SETTINGS_PANES = {
       : 'compact';
     return `
     <div class="set-section-title">${esc(t('nav.appearance'))}</div>
+    ${readingTypePanel()}
     ${platformInfo().dockBadge ? `<div class="set-row"><span class="sr-icon">◉</span><div class="sr-main"><div class="sr-title">${esc(t('settings.appearance.dockUnread.title'))}</div><div class="sr-desc">${esc(t('settings.appearance.dockUnread.desc'))}</div></div>${switchHtml(dockUnread, 'appearance.dockUnread')}</div>
     <div class="set-row unread-display-mode-row"><span class="sr-icon">•••</span><div class="sr-main"><div class="sr-title">${esc(t('settings.appearance.unreadDisplayMode.title'))}</div><div class="sr-desc">${esc(t('settings.appearance.unreadDisplayMode.desc'))}</div></div>${selectHtml('appearance.unreadDisplayMode', mode, [{ value: 'compact', label: t('settings.appearance.unreadDisplayMode.compact') }, { value: 'exact', label: t('settings.appearance.unreadDisplayMode.exact') }, { value: 'dot', label: t('settings.appearance.unreadDisplayMode.dot') }], { disabled: !dockUnread })}</div>` : ''}
     <div class="set-row"><span class="sr-icon">☷</span><div class="sr-main"><div class="sr-title">${esc(t('settings.appearance.views.title'))}</div><div class="sr-desc">${esc(t('settings.appearance.views.desc'))}</div></div><button class="usage-btn" type="button" id="btnCustomizeViews">${esc(t('settings.appearance.views.action'))}</button></div>
@@ -10635,7 +10731,8 @@ const SETTINGS_PANES = {
         <div class="set-model-meta">${esc(t('settings.about.version'))} ${esc(settings().about?.version || '1.0.0')} · ${esc(t('settings.about.subtitle'))}</div>
         <p>${esc(t(platformKey('settings.about.copy')))}</p>
       </div>
-    </div>`
+    </div>
+    ${windowsUpdatePanel.html()}`
 };
 
 function shortcutLabel(key) {
@@ -11240,6 +11337,48 @@ async function resetAllShortcuts() {
 }
 
 function wireSettingsPane() {
+  if (state.settingsTab === 'about') windowsUpdatePanel.wire();
+  const hub = $('#mainlandBase');
+  const testNetwork = $('#testMainlandNetwork');
+  const hubChanged = () => hub.value.trim() !== getSetting('network.rsshubBase');
+  hub?.addEventListener('input', () => {
+    if (hubChanged()) markSettingsPaneUnsaved();
+    else clearSettingsPaneUnsaved();
+    if (testNetwork) testNetwork.disabled = hubChanged();
+    $('#mainlandResult').textContent = '';
+  });
+  async function saveMainlandAddress(enabling = false) {
+    try {
+      clearSettingsPaneUnsaved();
+      await saveSettings({ network: { rsshubBase: hub.value.trim(), ...(enabling ? { mainlandMode: true } : {}) } });
+      toast(t('china.savedBase'), 'success');
+      const result = $('#mainlandResult');
+      if (result) result.textContent = t('china.savedBase');
+    } catch (error) {
+      if (!hub.isConnected) return;
+      markSettingsPaneUnsaved();
+      $('#mainlandResult').textContent = errorText(error);
+      hub.closest('details').open = true;
+      hub.focus();
+    }
+  }
+  $('#mainlandForm')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    await saveMainlandAddress();
+  });
+  testNetwork?.addEventListener('click', async () => {
+    const result = $('#mainlandResult');
+    result.textContent = t('china.testing');
+    testNetwork.disabled = true;
+    try {
+      const { direct, hub: status } = await api.checkMainlandNetwork();
+      result.textContent = t('china.testResult', { direct: t(`china.probe.${direct}`), hub: t(`china.probe.${status}`) });
+    } catch (error) {
+      result.textContent = errorText(error);
+    } finally {
+      testNetwork.disabled = hubChanged();
+    }
+  });
   $('#editRadarCustomPrompt')?.addEventListener('click', (event) => openRadarCustomPromptDialog(event.currentTarget));
   $('#btnCustomizeViews')?.addEventListener('click', openViewCustomizer);
   document.querySelectorAll('[data-shortcut-record]').forEach((button) => {
@@ -11250,6 +11389,10 @@ function wireSettingsPane() {
   document.querySelectorAll('[data-shortcut-reset]').forEach((button) => button.addEventListener('click', () => resetShortcut(button.dataset.shortcutReset)));
   $('#shortcutResetAll')?.addEventListener('click', resetAllShortcuts);
   document.querySelectorAll('[data-setting]').forEach((control) => {
+    if (control.type === 'checkbox' && !control.hasAttribute('aria-label')) {
+      const label = control.closest('.set-row')?.querySelector('.sr-title')?.textContent;
+      if (label) control.setAttribute('aria-label', label);
+    }
     control.addEventListener('change', async () => {
       let value = control.type === 'checkbox' ? control.checked : (control.type === 'number' ? Number(control.value) : control.value);
       if (control.dataset.setting === 'general.refreshIntervalMinutes') {
@@ -11259,7 +11402,27 @@ function wireSettingsPane() {
         control.value = String(value);
       }
       if (control.dataset.setting === 'ai.apiKey' && !value) return;
+      if (control.dataset.setting === 'network.mainlandMode' && value && hub && hubChanged()) {
+        // Never enable the previously saved operator while a different
+        // address is visible in the custom instance field.
+        control.checked = false;
+        await saveMainlandAddress(true);
+        return;
+      }
+      if (control.dataset.setting === 'windowsUpdates.mode' && value === 'install') {
+        const confirmed = await confirmDialog({
+          title: t('updates.autoTitle'), message: t('updates.autoConfirm'), confirmText: t('updates.enable')
+        });
+        if (!confirmed) {
+          control.value = getSetting('windowsUpdates.mode') || 'manual';
+          return;
+        }
+      }
+      const focusedSwitch = control.type === 'checkbox' && document.activeElement === control;
       await saveSettings(patchFromPath(control.dataset.setting, value));
+      if (focusedSwitch && !control.isConnected && document.activeElement === document.body) {
+        $(`[data-setting="${CSS.escape(control.dataset.setting)}"]`)?.focus({ preventScroll: true });
+      }
       if (control.dataset.setting === 'brief.style' && state.settingsTab === 'ai') {
         renderSettingsPane();
         $('#settingsPane [data-setting="brief.style"]')?.focus();
@@ -11702,6 +11865,15 @@ async function saveSettings(patch) {
   if (!api) return;
   const updatedSettings = await run(t('toast.savedSettings'), () => api.updateSettings(patch));
   await loadSnapshot();
+  if (Object.keys(patch).length === 1 && patch.windowsUpdates) {
+    windowsUpdatePanel.paint();
+    return updatedSettings;
+  }
+  if (Object.keys(patch).length === 1 && patch.appearance
+    && Object.keys(patch.appearance).every((key) => ['readingFont', 'readingSize', 'readingSpacing'].includes(key))) {
+    applyTheme();
+    return updatedSettings;
+  }
   if (Object.prototype.hasOwnProperty.call(patch?.general || {}, 'categoryDisplayMode')) {
     applyCategoryDisplayMode(patch.general.categoryDisplayMode);
   }
@@ -11743,11 +11915,12 @@ async function showLogsInFolder() {
 }
 
 async function addSubscription() {
+  if (directory.busy) return;
   const input = $('#addInput');
-  const value = input.value.trim();
-  if (!value) return;
-  const button = $('#addSearch');
-  const targets = addTargetsFromText(value);
+  const catalog = directory.active;
+  const targets = catalog ? directory.urls() : addTargetsFromText(input.value);
+  if (!targets.length) return;
+  const value = targets.join('\n');
   const directAccountId = directSyncAccount()?.id || '';
   const accountId = directAccountId || (enabledSyncAccounts().some((account) => account.id === state.addTargetAccountId)
     ? state.addTargetAccountId
@@ -11756,13 +11929,14 @@ async function addSubscription() {
   state.addProgress = targets.map((target) => ({ input: target, status: 'pending' }));
   state.addProgressSummary = null;
   renderAddProgress();
-  button.textContent = t('add.submitting');
-  button.disabled = true;
+  directory.setBusy(true);
+  renderAddDestination();
   try {
     const result = api.addFeeds
-      ? await run(t('actions.addFeed'), () => api.addFeeds(state.addProgressRequestId, accountId
-        ? { text: value, accountId }
-        : { text: value, category: t('app.defaultCategory') }))
+      ? await run(t('actions.addFeed'), () => api.addFeeds(state.addProgressRequestId, {
+          ...(catalog ? { urls: targets, catalog: 'china' } : { text: value }),
+          ...(accountId ? { accountId } : { category: t('app.defaultCategory') })
+        }))
       : await run(t('actions.addFeed'), async () => {
         const results = await Promise.all(targets.map(async (target, index) => {
           state.addProgress[index].status = 'running';
@@ -11821,9 +11995,10 @@ async function addSubscription() {
     toast(t('toast.addComplete', { added, duplicates, abnormal }), abnormal ? 'error' : (duplicates ? 'info' : 'success'), 6000);
     const fallbackResult = await handleRssHubFallbacks(Array.isArray(result?.results) ? result.results : []);
     if (total === 1 && (abnormal === 0 || fallbackResult.replacedCount === 1)) closeModal();
+    else if (catalog) $('#addProgress')?.scrollIntoView({ block: 'nearest' });
   } finally {
-    button.textContent = t('add.submit');
-    button.disabled = false;
+    directory.setBusy(false);
+    renderAddDestination();
   }
 }
 
@@ -12192,6 +12367,15 @@ function wireGlobalEvents() {
   $('#btnGlobalSearch')?.addEventListener('click', (event) => openGlobalSearch(event.currentTarget));
   $('#btnCollapseCategories')?.addEventListener('click', collapseAllCategories);
   $('#addClose').addEventListener('click', closeModal);
+  for (const [id, catalog] of [['#addByAddress', false], ['#addByCatalog', true]]) {
+    $(id).addEventListener('click', () => {
+      if (directory.active === catalog || directory.busy) return;
+      state.addProgress = [];
+      state.addProgressSummary = null;
+      renderAddProgress();
+      directory.show(catalog, state.addTargetAccountId).focus();
+    });
+  }
   $('#addModal').addEventListener('click', (event) => { if (event.target.id === 'addModal') closeModal(); });
   $('#addInput')?.addEventListener('input', renderAddDestination);
   $('#addDestination')?.addEventListener('change', (event) => {
@@ -12283,6 +12467,7 @@ function wireGlobalEvents() {
 async function init() {
   wireGlobalEvents();
   await loadSnapshot({ keepSelection: false });
+  if (platformInfo().isWindows) await windowsUpdatePanel.start().catch(() => {});
   if (api?.listSyncAccounts) await loadSyncAccounts({ silent: true }).catch(() => {});
   markSyncProjectionApplied(state.syncAccounts);
   applyCategoryDisplayMode();

@@ -4,7 +4,7 @@
     { value: 'openai-compatible', group: 'featured', endpoint: '', model: '', icon: '' },
     { value: 'anthropic-compatible', group: 'featured', endpoint: '', model: '', icon: '' },
     { value: 'openai', group: 'featured', endpoint: 'https://api.openai.com/v1', model: 'gpt-4o-mini', icon: icon('openai') },
-    { value: 'deepseek', group: 'featured', endpoint: 'https://api.deepseek.com', model: 'deepseek-chat', icon: icon('deepseek-color') },
+    { value: 'deepseek', group: 'featured', mainland: true, aliases: '深度求索', endpoint: 'https://api.deepseek.com', model: 'deepseek-chat', icon: icon('deepseek-color') },
     { value: 'gemini', group: 'featured', endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', icon: icon('gemini-color') },
     { value: 'anthropic', group: 'featured', endpoint: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-6', icon: icon('claude-color') },
     { value: 'xai', group: 'featured', endpoint: 'https://api.x.ai/v1', model: 'grok-4-fast', icon: icon('grok') },
@@ -23,12 +23,17 @@
     { value: 'ollama', group: 'global', endpoint: 'http://127.0.0.1:11434/v1', model: 'gemma3:4b', icon: icon('ollama') },
     { value: 'huggingface', group: 'global', endpoint: 'https://router.huggingface.co/v1', model: 'meta-llama/Llama-3.1-8B-Instruct', icon: icon('huggingface-color') },
 
-    { value: 'alibaba', group: 'asia', endpoint: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus', icon: icon('bailian-color') },
+    { value: 'doubao', group: 'china', aliases: '豆包 字节跳动 火山方舟 volcengine ark', endpoint: 'https://ark.cn-beijing.volces.com/api/v3', model: '', icon: '' },
+    { value: 'zhipu', group: 'china', aliases: '智谱 清言 bigmodel zai glm', endpoint: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4.5-flash', icon: '' },
+    { value: 'hunyuan', group: 'china', aliases: '腾讯混元 tencent', endpoint: 'https://api.hunyuan.cloud.tencent.com/v1', model: 'hunyuan-turbos-latest', icon: '' },
+    { value: 'moonshot-cn', group: 'china', aliases: '月之暗面 kimi', endpoint: 'https://api.moonshot.cn/v1', model: 'kimi-k2.5', icon: icon('moonshot') },
+
+    { value: 'alibaba', group: 'asia', mainland: true, aliases: '通义千问 百炼 qwen', endpoint: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus', icon: icon('bailian-color') },
     { value: 'moonshot', group: 'asia', endpoint: 'https://api.moonshot.ai/v1', model: 'kimi-k2-turbo', icon: icon('moonshot') },
     { value: 'atlascloud', group: 'asia', endpoint: 'https://api.atlascloud.ai/v1', model: 'deepseek-ai/DeepSeek-V3', icon: icon('atlascloud') },
     { value: 'openrouter', group: 'asia', endpoint: 'https://openrouter.ai/api/v1', model: 'openai/gpt-oss-20b', icon: icon('openrouter-color') },
     { value: 'minimax', group: 'asia', endpoint: 'https://api.minimax.io/v1', model: 'MiniMax-M2.7', icon: icon('minimax-color') },
-    { value: 'siliconflow', group: 'asia', endpoint: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen3-Next-80B-A3B-Instruct', icon: icon('siliconcloud-color') },
+    { value: 'siliconflow', group: 'asia', mainland: true, aliases: '硅基流动', endpoint: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen3-Next-80B-A3B-Instruct', icon: icon('siliconcloud-color') },
     { value: 'tensdaq', group: 'asia', endpoint: 'https://tensdaq-api.x-aio.com/v1', model: 'Qwen3-30B-A3B-Instruct-2507', icon: '' }
   ];
 })();

@@ -52,6 +52,13 @@ contextBridge.exposeInMainWorld('tidings', {
   getEntryDetail: (entryId) => invoke('entryDetail', entryId),
   queryEntries: (options) => invoke('queryEntries', options),
   searchLibrary: (options) => invoke('searchLibrary', options),
+  checkMainlandNetwork: () => invoke('checkMainlandNetwork'),
+  windowsUpdate: (action, version) => invoke('windowsUpdate', action, version),
+  onWindowsUpdate: (callback) => {
+    const listener = (_event, status) => callback(status);
+    ipcRenderer.on('tidings:windowsUpdate', listener);
+    return () => ipcRenderer.removeListener('tidings:windowsUpdate', listener);
+  },
   markQueryRead: (options, read) => invoke('markQueryRead', options, read),
   getAiProviderDisclosure: (scene) => invoke('getAiProviderDisclosure', scene),
   grantAiInsecureHttpConsent: (input) => invoke('grantAiInsecureHttpConsent', input),

@@ -59,6 +59,7 @@ let automaticRefreshDrainTask = null;
 const STARTUP_REFRESH_DELAY_MS = 4000;
 const DUE_REFRESH_PUMP_MS = 60 * 1000;
 let dailyRadarScheduler = null;
+let windowsUpdater = null;
 let feedNetworkClient = null;
 let shutdownComplete = false;
 let shutdownRequested = false;
@@ -440,11 +441,48 @@ if (hasSingleInstanceLock) app.whenReady().then(async () => {
     refreshTimer = setInterval(() => runAutomaticRefresh('scheduled'), DUE_REFRESH_PUMP_MS);
   };
   buildApplicationMenu();
+  if (app.isPackaged && process.platform === 'win32' && process.arch === 'x64') {
+    const { WindowsUpdater, prepareCache } = require('./src/main/windows-updater');
+    const { electronReleaseTransport } = require('./src/main/windows-release');
+    windowsUpdater = new WindowsUpdater({
+      currentVersion: packageJson.version,
+      dataDir,
+      open: electronReleaseTransport(require('electron').net, session.fromPartition('tidings-releases')),
+      notify: (status) => {
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (!win.isDestroyed() && isTrustedRendererNavigation(win.webContents.getURL(), __dirname)) {
+            win.webContents.send('tidings:windowsUpdate', status);
+          }
+        }
+      }
+    });
+    if (require('node:fs').existsSync(windowsUpdater.folder)) {
+      await prepareCache(windowsUpdater.folder, packageJson.version).catch(() => {});
+    }
+    windowsUpdater.configure(service.data.settings.windowsUpdates);
+  }
   registerIpc(service, {
     baseDir: __dirname,
     logService,
     performanceMonitor,
+    windowsUpdater,
+    confirmInstall: async (win, version) => {
+      const status = windowsUpdater.snapshot();
+      if (!win || status.status !== 'ready' || version !== status.version) return status;
+      const zh = service.data.settings.general.language === 'zh-CN';
+      const answer = await dialog.showMessageBox(win, {
+        type: 'question', title: 'TidingsPro',
+        message: zh ? `退出并安装 TidingsPro ${version}？` : `Quit and install TidingsPro ${version}?`,
+        detail: zh ? '安装包已经通过 GitHub 官方 SHA-256 校验。应用将保存阅读数据并退出。安装包未签名，Windows 可能显示安全提示。'
+          : 'The installer matches the GitHub SHA-256 checksum. Your reading data will be saved before exit. Windows may warn about the unsigned installer.',
+        buttons: zh ? ['退出并安装', '取消'] : ['Quit and install', 'Cancel'],
+        cancelId: 1, defaultId: 1, noLink: true
+      });
+      if (answer.response === 0 && windowsUpdater.confirm(version)) app.quit();
+      return windowsUpdater.snapshot();
+    },
     onSettingsUpdated: () => {
+      windowsUpdater?.configure(service.data.settings.windowsUpdates);
       if (process.platform === 'win32') nativeTheme.themeSource = service.data.settings.appearance.theme;
       dailyRadarScheduler?.reschedule();
       buildApplicationMenu();
@@ -677,6 +715,7 @@ const requestShutdownAttempt = createShutdownAttemptController(() => runShutdown
 function prepareShutdownForExit(options = {}) {
   if (!shutdownRequested) {
     shutdownRequested = true;
+    windowsUpdater?.beginShutdown();
     if (startupRefreshTimer) clearTimeout(startupRefreshTimer);
     startupRefreshTimer = null;
     if (refreshTimer) clearInterval(refreshTimer);
@@ -700,11 +739,22 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   if (shutdownRequested) return;
   startupDiagnostics.mark('shutdown');
-  void prepareShutdownForExit().then((outcome) => {
+  void prepareShutdownForExit().then(async (outcome) => {
     if (!outcome?.durable) {
       const error = new Error('Tidings could not complete a durable shutdown');
       error.code = 'TIDINGS_SHUTDOWN_DURABILITY_FAILED';
       return handleFatalError(error, 'shutdown:durability');
+    }
+    if (windowsUpdater) {
+      try {
+        await windowsUpdater.afterDurableShutdown();
+      } catch (error) {
+        logService.error(error, { phase: 'windows-update:install' });
+        const zh = service?.data?.settings?.general?.language === 'zh-CN';
+        dialog.showErrorBox('TidingsPro', zh
+          ? '安装包复核或启动失败。阅读数据已保存。请重新打开应用并检查更新，或从 GitHub Release 获取安装包。'
+          : 'Could not verify or start the installer. Your data has been saved. Reopen the app to retry or download from GitHub Releases.');
+      }
     }
     shutdownComplete = true;
     startupDiagnostics.stop();

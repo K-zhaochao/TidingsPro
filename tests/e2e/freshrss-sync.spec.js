@@ -902,6 +902,8 @@ test('uses an explicit account destination for single and batch feed additions',
     await expect(page.locator('#addDestination option')).toHaveCount(2);
     await page.locator('#addInput').focus();
     await page.keyboard.press('Tab');
+    await expect(page.locator('.add-platform-help summary')).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(page.locator('#addDestination')).toBeFocused();
     await page.locator('#addDestination').selectOption('sync:freshrss:home');
     await page.locator('#addSearch').click();
@@ -919,6 +921,14 @@ test('uses an explicit account destination for single and batch feed additions',
     await page.locator('#addSearch').click();
     const batchCall = await app.evaluate(() => global.__tidingsSyncCalls.filter((call) => call.method === 'addFeeds').at(-1));
     expect(batchCall.input.accountId).toBe('sync:freshrss:home');
+    // The batch report remains open. Changing modes must keep its destination.
+    await page.locator('#addByCatalog').click();
+    await expect(page.locator('#addDestination')).toHaveValue('sync:freshrss:home');
+    await page.locator('.china-source', { hasText: '少数派' }).click();
+    await page.locator('#addSearch').click();
+    await expect(page.locator('#addModal')).not.toHaveClass(/open/);
+    const catalogCall = await app.evaluate(() => global.__tidingsSyncCalls.filter((call) => call.method === 'addFeeds').at(-1));
+    expect(catalogCall.input).toEqual({ catalog: 'china', urls: ['https://sspai.com/feed'], accountId: 'sync:freshrss:home' });
   } finally {
     await app.close();
     fs.rmSync(dataDir, { recursive: true, force: true });

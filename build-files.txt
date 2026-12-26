@@ -1,6 +1,7 @@
 LICENSE
 NOTICE
 THIRD_PARTY_NOTICES.md
+licenses/pinyin-pro.txt
 licenses/saxes.txt
 main.js
 package.json
@@ -8,6 +9,7 @@ package-lock.json
 preload.js
 renderer/app.js
 renderer/article-find.js
+renderer/china-directory.js
 renderer/data.js
 renderer/entry-detail-cache.js
 renderer/i18n.js
@@ -39,6 +41,7 @@ renderer/index.html
 renderer/notes.js
 renderer/provider-catalog.js
 renderer/style.css
+renderer/windows-update.js
 src/main/ai-consent.js
 src/main/ai-service.js
 src/main/app-service.js
@@ -80,12 +83,15 @@ src/main/html-fragment.js
 src/main/freshrss-client.js
 src/main/ipc.js
 src/main/log-service.js
+src/main/mainland-network.js
 src/main/media-protocol.js
 src/main/network-policy.js
 src/main/note-store.js
 src/main/opml.js
 src/main/text-encoding.js
 src/main/performance-monitor.js
+src/main/pinyin-search.js
+src/main/pinyin-worker.js
 src/main/response-stream-guard.js
 src/main/rsshub-fallback.js
 src/main/runtime-mode.js
@@ -95,7 +101,11 @@ src/main/store.js
 src/main/sync-account-service.js
 src/main/window-security.js
 src/main/window-state.js
+src/main/windows-release.js
+src/main/windows-updater.js
 src/shared/ai-endpoint-policy.js
+src/shared/china-feeds.js
+src/shared/feed-input.js
 src/shared/note-anchor.js
 src/shared/platform-capabilities.js
 src/shared/playback-history.js

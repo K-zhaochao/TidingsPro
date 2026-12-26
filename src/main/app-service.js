@@ -21,6 +21,10 @@ const { SyncAccountService } = require('./sync-account-service');
 const { SecretCodec } = require('./secret-codec');
 const { NoteStore, validateNote } = require('./note-store');
 const { EntryQueryWorker } = require('./entry-query-worker');
+const { PinyinCache, preparePinyin, pinyinQuery } = require('./pinyin-search');
+const { splitTargets, safeSubscriptionInput, publicShareAddress } = require('../shared/feed-input');
+const chinaFeeds = require('../shared/china-feeds');
+const { normalizeHubBase, parseLocalSubscription, mainlandRequest, subscriptionChildPolicy } = require('./mainland-network');
 const {
   timeValue, entryTimelineAt, entryMatchesView, canonicalEntryKey, entryRichnessScore,
   dedupeTimelineEntries: dedupeEntries
@@ -42,7 +46,7 @@ const {
   AUTOMATIC_REFRESH_BATCH_SIZE,
   normalizeRefreshIntervalMinutes
 } = require('./feed-refresh-scheduler');
-const { childPolicyForRoot, derivedPublicPolicy, fetchWithPolicy, discardResponseBody } = require('./network-policy');
+const { derivedPublicPolicy, fetchWithPolicy, discardResponseBody } = require('./network-policy');
 const { mediaRequestTarget } = require('./media-protocol');
 const {
   parseRssHubAppUrl,
@@ -285,9 +289,9 @@ function feedIcon(feed) {
   return '◆';
 }
 
-function faviconCandidate(feed = {}) {
+function faviconCandidate(feed = {}, network) {
   if (feed.accountId) return '';
-  const value = feed.iconSourceUrl || feed.htmlUrl || feed.xmlUrl || '';
+  const value = feed.iconSourceUrl || feed.htmlUrl || mainlandRequest(feed.xmlUrl, network)?.url || feed.xmlUrl || '';
   if (!/^https?:\/\//i.test(value)) return '';
   try {
     return `${new URL(value).origin}/favicon.ico`;
@@ -3923,8 +3927,7 @@ function chunkItems(items, size) {
 }
 
 function splitFeedTargets(input = {}) {
-  const values = Array.isArray(input.urls) ? input.urls : String(input.text || input.xmlUrl || input.url || '')
-    .split(/[\s,，]+/);
+  const values = Array.isArray(input.urls) ? input.urls : splitTargets(input.text || input.xmlUrl || input.url);
   return values.map((item) => String(item || '').trim())
     .filter(Boolean);
 }
@@ -4066,6 +4069,7 @@ function feedLooksSocial(feed) {
 
 function inferFeedType(feed) {
   if (feed.type && feed.type !== 'rss') return feed.type;
+  if (/\/bilibili\/user\/(?:article|dynamic)\//.test(feed.xmlUrl)) return 'articles';
   const categoryText = `${feed.category || feed.categoryName || ''}`.toLowerCase();
   const urlText = `${feed.xmlUrl || ''} ${feed.htmlUrl || ''}`.toLowerCase();
   const nameText = `${feed.title || ''} ${feed.text || ''}`.toLowerCase();
@@ -5489,6 +5493,7 @@ class TidingsService {
   beginShutdown() {
     if (this.shuttingDown) return;
     this.shuttingDown = true;
+    this.clearLibraryIndex();
     this.shutdownController.abort();
     this.prefetchGeneration += 1;
     if (this.feedIconRetryTimer) clearTimeout(this.feedIconRetryTimer);
@@ -6195,7 +6200,7 @@ class TidingsService {
             error: feed.error,
             xmlUrl: feed.xmlUrl,
             htmlUrl: feed.htmlUrl || '',
-            iconUrl: feed.iconUrl || faviconCandidate(feed),
+            iconUrl: feed.iconUrl || faviconCandidate(feed, this.data.settings.network),
             iconSourceUrl: feed.iconSourceUrl || '',
             viewType: feed.type || 'articles',
             categoryName: category.name || uiCopy(this.data.settings, 'defaultCategory'),
@@ -6349,7 +6354,7 @@ class TidingsService {
             fav: feedIcon(mixedViewIcon ? { ...feed, type: view.key } : feed),
             name: feed.title || feed.text || feed.xmlUrl, num: stats.unread, read: stats.unread === 0,
             indent: true, active: false, status: feed.status, error: feed.error, xmlUrl: feed.xmlUrl,
-            htmlUrl: feed.htmlUrl || '', iconUrl: feed.iconUrl || faviconCandidate(feed),
+            htmlUrl: feed.htmlUrl || '', iconUrl: feed.iconUrl || faviconCandidate(feed, settings.network),
             iconSourceUrl: feed.iconSourceUrl || '', viewType: feed.type || 'articles',
             categoryName: category.name || uiCopy(settings, 'defaultCategory'),
             tags: feed.tags || [], manualType: !!feed.manualType
@@ -6560,6 +6565,12 @@ class TidingsService {
     };
   }
 
+  clearLibraryIndex() {
+    this.lastSearchIndex?.cancelPinyin?.();
+    this.lastSearchIndex = null;
+    this.pinyinTitles = null;
+  }
+
   searchLibrary(options = {}) {
     const type = options.type === 'articles' ? 'articles' : 'feeds';
     const query = String(options.query || '').normalize('NFKC').trim().toLocaleLowerCase();
@@ -6571,6 +6582,7 @@ class TidingsService {
     let index = this.lastSearchIndex;
     if (!index || index.type !== type || index.source !== source || index.revision !== revision
         || index.accountId !== accountId || index.length !== source.length) {
+      index?.cancelPinyin?.();
       const normalize = (value) => String(value || '').normalize('NFKC').toLocaleLowerCase();
       let rows;
       if (type === 'feeds') {
@@ -6592,11 +6604,29 @@ class TidingsService {
       };
       this.lastSearchIndex = index;
     }
-    if (index.query !== query) {
+    const key = options.pinyin === true && this.data.settings.general?.pinyinSearch !== false && !this.shuttingDown
+      ? pinyinQuery(query) : '';
+    const prepared = key && preparePinyin(index, this.pinyinTitles ??= new PinyinCache());
+    const page = (aliases) => this.librarySearchPage(index, { type, query, key, aliases, limit, offset, revision });
+    if (prepared && index.pinyinPending && options.progressive === true && !offset) {
+      return { ...page(null), pinyinPending: true };
+    }
+    return prepared ? prepared.then(page) : page(null);
+  }
+
+  librarySearchPage(index, { type, query, key, aliases, limit, offset, revision }) {
+    if (index.query !== query || index.withPinyin !== !!aliases) {
+      const extra = [];
+      index.matches = !query ? index.rows : index.rows.filter((row, i) => {
+        if (index.titles[i].includes(query) || index.urls?.[i].includes(query)) return true;
+        if (aliases?.[i]?.includes(key)) extra.push(row);
+        return false;
+      });
+      // Exact title and URL matches stay ahead of phonetic matches, even
+      // when the two result groups span several pages.
+      if (extra.length) index.matches = index.matches.concat(extra);
       index.query = query;
-      index.matches = !query ? index.rows : index.rows.filter((_, i) => (
-        index.titles[i].includes(query) || index.urls?.[i].includes(query)
-      ));
+      index.withPinyin = !!aliases;
     }
     const items = index.matches;
     if (type === 'feeds') {
@@ -6607,7 +6637,7 @@ class TidingsService {
           id: feed.id,
           title: feed.title || feed.text || feed.xmlUrl,
           category: categories.get(feed.categoryId) || '',
-          iconUrl: feed.iconUrl || faviconCandidate(feed),
+          iconUrl: feed.iconUrl || faviconCandidate(feed, this.data.settings.network),
           count: Number(feed.itemCount) || 0,
           viewType: feed.type || 'articles'
         })),
@@ -7095,7 +7125,7 @@ class TidingsService {
     return {
       ...safeFeed,
       hasDiagnostic: !!feed.errorDiagnostic,
-      iconUrl: feed.iconUrl || faviconCandidate(feed),
+      iconUrl: feed.iconUrl || faviconCandidate(feed, this.data.settings.network),
       categoryName: resolvedCategoryName,
       latestAt: latestEntryIso,
       latestLabel: displayShortDateTime(latestEntryIso, normalizeUiLocale(this.data.settings.general?.language)),
@@ -7302,7 +7332,7 @@ class TidingsService {
       const waitForParseAdmission = async () => {
         if (automaticRefresh) await this.waitForAutomaticParseAdmission(feedId);
       };
-      const parsed = commitContext?.parsed || options.parsedFeed || await this.parseFeed(feed.xmlUrl, {
+      const parsed = commitContext?.parsed || options.parsedFeed || await parseLocalSubscription(this.parseFeed, feed.xmlUrl, {
         limit: options.limit || 25,
         fetchSubtitles: options.fetchSubtitles,
         timeoutMs: options.timeoutMs || 60000,
@@ -7313,7 +7343,7 @@ class TidingsService {
         signal: this.shutdownController.signal,
         beforeParse: waitForParseAdmission,
         beforeResultChunk: waitForParseAdmission
-      });
+      }, this.data.settings.network);
       if (!commitContext) {
         return await this.runInRefreshCommitLane(() => (
           this.refreshFeedNowUncommitted(feedId, options, { feed, parsed })
@@ -7604,13 +7634,14 @@ class TidingsService {
         ? (this.data.settings.sync?.accounts || []).find((item) => item.id === feed.accountId)
         : null;
       const policyRoot = remoteAuthoritative ? (account?.serverUrl || feed.iconSourceUrl) : feed.xmlUrl;
-      const networkPolicy = await childPolicyForRoot(policyRoot, { timeoutMs, signal: this.shutdownController.signal });
+      const network = remoteAuthoritative ? null : this.data.settings.network;
+      const networkPolicy = await subscriptionChildPolicy(policyRoot, network, { timeoutMs, signal: this.shutdownController.signal });
       const iconFeed = !feed.iconUrl && feed.iconSourceUrl
         ? { ...feed, iconUrl: feed.iconSourceUrl }
         : feed;
       icon = await resolveFeedIcon({
         feed: iconFeed,
-        feedUrl: remoteAuthoritative ? feed.iconSourceUrl : feed.xmlUrl,
+        feedUrl: remoteAuthoritative ? feed.iconSourceUrl : (mainlandRequest(feed.xmlUrl, network)?.url || feed.xmlUrl),
         htmlUrl: remoteAuthoritative ? '' : feed.htmlUrl,
         timeoutMs,
         discoverHtml: !remoteAuthoritative && options.iconDiscoverHtml === true,
@@ -8111,7 +8142,8 @@ class TidingsService {
     const timeoutMs = options.timeoutMs || 15000;
     let networkPolicyPromise = null;
     const getNetworkPolicy = () => {
-      if (!networkPolicyPromise) networkPolicyPromise = childPolicyForRoot(feed?.xmlUrl || entry.link, { timeoutMs, signal: this.shutdownController.signal });
+      if (!networkPolicyPromise) networkPolicyPromise = subscriptionChildPolicy(feed?.xmlUrl || entry.link,
+        feed && !feed.accountId ? this.data.settings.network : null, { timeoutMs, signal: this.shutdownController.signal });
       return networkPolicyPromise;
     };
     const fullTextPatch = needsFullText ? (async () => {
@@ -8280,7 +8312,8 @@ class TidingsService {
     if (!entry.link || !hasEntryAttachmentProvider(entry, { key: FORUM_COMMENT_ATTACHMENT_KEY })) return entry;
     const feed = this.data.feeds.find((item) => item.id === entry.feedId);
     const timeoutMs = options.timeoutMs || 10000;
-    const networkPolicyPromise = childPolicyForRoot(feed?.xmlUrl || entry.link, { timeoutMs, signal: this.shutdownController.signal });
+    const networkPolicyPromise = subscriptionChildPolicy(feed?.xmlUrl || entry.link,
+      feed && !feed.accountId ? this.data.settings.network : null, { timeoutMs, signal: this.shutdownController.signal });
     const patch = await enrichEntryAttachments(entry, {
       ...options,
       key: FORUM_COMMENT_ATTACHMENT_KEY,
@@ -8347,7 +8380,7 @@ class TidingsService {
       this.imageRequestControllers.set(requestId, requestController);
     }
     const task = (async () => {
-      const networkPolicy = await childPolicyForRoot(networkRoot, {
+      const networkPolicy = await subscriptionChildPolicy(networkRoot, entry.accountId ? null : this.data.settings.network, {
         signal: requestController.signal,
         timeoutMs
       });
@@ -8424,6 +8457,7 @@ class TidingsService {
   }
 
   async addRemoteSubscription(input = {}, options = {}) {
+    input = safeSubscriptionInput(input);
     const accountId = String(input.accountId || '').trim();
     const account = this.listSyncAccounts().find((item) => item.id === accountId);
     if (!account) throw productError('SYNC_ACCOUNT_NOT_FOUND');
@@ -8479,13 +8513,14 @@ class TidingsService {
     let resolved;
     try {
       resolved = await resolveFeedInput(input, {
+        mainlandMode: this.data.settings.network?.mainlandMode,
         timeoutMs: 15000,
         signal: this.shutdownController.signal,
         networkClient: this.feedNetworkClient
       });
     } catch (error) {
       const normalized = normalizeError(error);
-      const fallback = this.addFeed({ ...input, status: 'error', error: normalized.message }, options);
+      const fallback = this.addFeed({ ...safeSubscriptionInput(input), status: 'error', error: normalized.message }, options);
       const failure = this.recordFeedError(fallback, normalized, { source: 'add' });
       return {
         feed: fallback,
@@ -8524,6 +8559,8 @@ class TidingsService {
 
   async addFeeds(input = {}, options = {}) {
     const targets = splitFeedTargets(input);
+    const catalogEntry = (url) => input.catalog === 'china'
+      ? chinaFeeds.subscription(url, this.data.settings.general.language) : null;
     if (!targets.length) {
       return { total: 0, added: 0, duplicates: 0, abnormal: 0, ok: 0, failed: 0, results: [] };
     }
@@ -8533,7 +8570,7 @@ class TidingsService {
       let result;
       try {
         result = targets.length === 1
-          ? await this.addRemoteSubscription({ ...input, xmlUrl: targets[0], title: input.title || '', text: '' }, options)
+          ? await this.addRemoteSubscription({ ...input, xmlUrl: targets[0], title: input.title || '', text: '', ...catalogEntry(targets[0]) }, options)
             .then((item) => ({
               total: 1,
               added: item.disposition === 'added' ? 1 : 0,
@@ -8543,10 +8580,11 @@ class TidingsService {
             }))
           : await (async () => {
               this.invalidateAccountFeedIconSources(input.accountId);
-              return this.syncAccountService.importSubscriptions(input.accountId, targets.map((xmlUrl) => ({
+              return this.syncAccountService.importSubscriptions(input.accountId, targets.map(publicShareAddress).map((xmlUrl) => ({
                 xmlUrl,
                 title: input.title || xmlUrl,
-                category: input.category || input.categoryName || ''
+                category: input.category || input.categoryName || '',
+                ...catalogEntry(xmlUrl)
               })));
             })();
       } catch (error) {
@@ -8595,9 +8633,10 @@ class TidingsService {
     const candidates = plans.filter((plan) => plan.disposition === 'candidate');
     await mapWithConcurrency(candidates, concurrency, async (plan) => {
       options.onProgress?.({ phase: 'item-start', index: plan.index, total: targets.length, input: plan.input });
-      const base = { xmlUrl: plan.input, title: plan.input, text: plan.input, category };
+      const base = { xmlUrl: plan.input, title: plan.input, text: plan.input, category, ...catalogEntry(plan.input) };
       try {
         plan.feedInput = await resolveFeedInput(base, {
+          mainlandMode: this.data.settings.network?.mainlandMode,
           timeoutMs: 15000,
           signal: this.shutdownController.signal,
           networkClient: this.feedNetworkClient
@@ -8605,7 +8644,7 @@ class TidingsService {
         plan.error = null;
       } catch (error) {
         plan.error = normalizeError(error);
-        plan.feedInput = { ...base, status: 'error', error: plan.error.message };
+        plan.feedInput = { ...safeSubscriptionInput(base), status: 'error', error: plan.error.message };
       }
       return plan;
     });
@@ -8708,7 +8747,29 @@ class TidingsService {
     return { total: results.length, added, duplicates, abnormal, ok: added, failed: abnormal, results };
   }
 
+  async checkMainlandNetwork() {
+    if (this.networkCheck) return this.networkCheck;
+    const network = this.data.settings.network;
+    if (!network?.mainlandMode) throw productError('RSSHUB_MODE_DISABLED');
+    const check = async (url) => {
+      try {
+        const result = await parseLocalSubscription(this.parseFeed, url, {
+          limit: 1, fetchIcon: false, fetchSubtitles: false, allowDiscovery: false,
+          timeoutMs: 10000, networkPolicy: derivedPublicPolicy(), signal: this.shutdownController.signal
+        }, network);
+        return result.entries?.length ? 'ok' : 'empty';
+      } catch (error) {
+        return /^(?:ETIMEDOUT|ABORT_ERR)$/.test(error.code) || error.name === 'AbortError' ? 'timeout' : 'failed';
+      }
+    };
+    this.networkCheck = Promise.all([
+      check('https://www.ithome.com/rss/'), check('https://rsshub.app/weibo/search/hot')
+    ]).then(([direct, hub]) => ({ direct, hub })).finally(() => { this.networkCheck = null; });
+    return this.networkCheck;
+  }
+
   async detectRssHubFallback(sourceUrl) {
+    if (this.data.settings.network?.mainlandMode) return null;
     const parseCandidate = (candidateUrl, options) => this.rssHubFallbackProbeTask(() => {
       if (options.signal?.aborted) {
         const error = new Error('RSSHub fallback probe aborted');
@@ -8992,7 +9053,7 @@ class TidingsService {
 
   importOpml(filePath, options = {}) {
     this.assertImportFile(filePath);
-    const parsed = parseOpmlFile(filePath);
+    const parsed = parseOpmlFile(filePath, this.data.settings.general.language);
     return this.store.withSaveBatchSync(() => {
       const existingByIdentity = feedIdentityIndex(this.data.feeds.filter((feed) => !feed.accountId && !feed.remoteId));
       const localIndex = this.store.localFeedWriteIndex();
@@ -9303,7 +9364,7 @@ class TidingsService {
     let response;
     try {
       fs.mkdirSync(path.dirname(result.filePath), { recursive: true });
-      const policy = await childPolicyForRoot(entryNetworkRoot(this.data, entry, feed), {
+      const policy = await subscriptionChildPolicy(entryNetworkRoot(this.data, entry, feed), entry.accountId ? null : this.data.settings.network, {
         signal,
         timeoutMs: 15000
       });
@@ -9410,6 +9471,9 @@ class TidingsService {
       this.data.settings.general?.refreshIntervalMinutes
     );
     const preservedPatch = this.preserveSettingsSecrets(patch);
+    if (preservedPatch.network?.rsshubBase !== undefined && !normalizeHubBase(preservedPatch.network.rsshubBase)) {
+      throw productError('RSSHUB_BASE_INVALID');
+    }
     if (preservedPatch.ai !== undefined) {
       aiService.validateConfiguredEndpoints({
         ai: { ...this.data.settings.ai, ...preservedPatch.ai }
@@ -9417,6 +9481,7 @@ class TidingsService {
     }
     const previousAutoLaunch = !!this.data.settings.general.autoLaunch;
     const settings = this.store.updateSettings(preservedPatch);
+    if (settings.general.pinyinSearch === false && this.pinyinTitles) this.clearLibraryIndex();
     if (app && previousAutoLaunch !== !!settings.general.autoLaunch) {
       try {
         app.setLoginItemSettings({ openAtLogin: !!settings.general.autoLaunch });
@@ -9497,6 +9562,7 @@ class TidingsService {
   }
 
   clearCache() {
+    this.clearLibraryIndex();
     const data = this.store.getData();
     this.imageResultCacheGeneration += 1;
     this.imageResultCache.clear();

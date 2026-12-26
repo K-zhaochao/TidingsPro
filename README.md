@@ -11,8 +11,10 @@
   </p>
   <p><strong>永久开源免费（Apache 2.0）</strong> · <strong>AI 原生</strong> · <strong>本地优先</strong> · <strong>无需注册</strong> · <strong>不限订阅</strong></p>
   <p>
-    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.1/TidingsPro-2.1.1-Windows-x64-Setup.exe"><strong>下载 Windows x64 安装程序</strong></a> ·
-    <a href="docs/releases/2.1.1.md">2.1.1 更新说明</a> ·
+    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.2.0/TidingsPro-2.2.0-Windows-x64-Setup.exe"><strong>下载 Windows x64 安装程序</strong></a> ·
+    <a href="https://gh-proxy.com/https://github.com/K-zhaochao/TidingsPro/releases/download/v2.2.0/TidingsPro-2.2.0-Windows-x64-Setup.exe">可选第三方加速</a> ·
+    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.2.0/SHA256SUMS.txt">GitHub 官方校验值</a> ·
+    <a href="docs/releases/2.2.0.md">2.2.0 更新说明</a> ·
     <a href="https://github.com/K-zhaochao/TidingsPro/releases/latest"><strong>GitHub Releases</strong></a>
   </p>
   <p>
@@ -28,6 +30,10 @@
 </div>
 
 TidingsPro 基于 [Tidings](https://github.com/fuxiaoai/tidings) 2.0.0 开发。本仓库提供 Windows 安装程序与跨平台源码。下方的 Mac 下载链接来自上游项目。
+
+**[中国大陆使用指南](docs/mainland.md)** · 在“发现 → 中文精选”一键添加 43 个中文源中的任意组合。支持公众号、B 站、知乎、小红书、微博的常见分享链接。可选中国大陆网络模式、国内 AI 预设、中文正文排版和离线拼音搜索。
+
+Windows 安装版可在“设置 → 关于”检查更新，默认手动检查并从 GitHub 直连下载。第三方加速由 gh-proxy.com 运营。安装包未签名，手动下载后请先[核对官方 SHA-256](docs/releases/2.2.0.md)。
 
 [性能对比与复测方法](docs/performance-2.1.md) · [从源码构建](BUILDING.md) · [反馈问题](https://github.com/K-zhaochao/TidingsPro/issues)
 
@@ -107,7 +113,7 @@ Tidings 不把 AI 做成脱离正文的聊天玩具，而是让它贴着你读�
 
 [![双语阅读，原文和译文按段落交错显示](docs/screenshots/bilingual-zh.webp)](docs/screenshots/bilingual-zh.webp)
 
-> **关于模型与隐私**：AI 完全按需使用。内置 OpenAI、Claude、Gemini、DeepSeek、通义千问、Kimi、硅基流动、OpenRouter 等 20+ 主流服务预设，也支持通用 OpenAI / Anthropic 兼容协议以及 **Ollama、LM Studio** 等本地模型。在「设置 → AI Provider」填入你自己的凭据并授权后，请求会从你的设备**直连你所选的服务商**，不经过任何第三方中转服务器。如果不想每天自动跑简报，可在设置中关闭「每日自动生成」。不配置 AI 同样可以完整使用订阅、阅读、划线、笔记与导出功能。
+> **关于模型与隐私**：AI 完全按需使用。内置 OpenAI、Claude、Gemini、豆包、智谱 GLM、腾讯混元、DeepSeek、通义千问、Kimi、硅基流动、OpenRouter 等 20+ 主流服务预设，也支持通用 OpenAI / Anthropic 兼容协议以及 **Ollama、LM Studio** 等本地模型。在「设置 → AI 提供商」填入你自己的凭据并授权后，请求会从你的设备**直连你所选的服务商**，不经过任何第三方中转服务器。如果不想每天自动跑简报，可在设置中关闭「每日自动生成」。不配置 AI 同样可以完整使用订阅、阅读、划线、笔记与导出功能。
 
 ---
 
@@ -149,8 +155,8 @@ YouTube、B 站等视频源自动以封面卡片呈现，视觉类与摄影订�
 
 ### 下载与安装
 
-- **Windows x64** 可直接下载 [TidingsPro 2.1.1 安装程序](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.1/TidingsPro-2.1.1-Windows-x64-Setup.exe)。安装向导支持简体中文和英语，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\TidingsPro`。升级前请先退出程序并备份阅读库，然后覆盖安装。卸载会保留阅读库。
-  - 安装包未做代码签名，Windows SmartScreen 可能提示发布者未知。可用 PowerShell 的 `Get-FileHash .\TidingsPro-2.1.1-Windows-x64-Setup.exe -Algorithm SHA256` 与 [SHA256SUMS.txt](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.1/SHA256SUMS.txt) 核对。
+- **Windows x64** 可直接下载 [TidingsPro 2.2.0 安装程序](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.2.0/TidingsPro-2.2.0-Windows-x64-Setup.exe)。安装向导支持简体中文和英语，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\TidingsPro`。升级前请先退出程序并备份阅读库，然后覆盖安装。卸载会保留阅读库。
+  - 安装包未做代码签名，Windows SmartScreen 可能提示发布者未知。可用 PowerShell 的 `Get-FileHash .\TidingsPro-2.2.0-Windows-x64-Setup.exe -Algorithm SHA256` 与 [SHA256SUMS.txt](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.2.0/SHA256SUMS.txt) 核对。
 - **上游 macOS（12 及以上）**：点击左上角苹果菜单 →「关于本机」，M 系列芯片下载 [Apple 芯片版（arm64）](https://tidings.info/download/macos?arch=arm64)，Intel 处理器下载 [Intel 版（x64）](https://tidings.info/download/macos?arch=x64)。解压 ZIP 后将 `Tidings.app` 拖入「应用程序」即可。
   - **上游 Mac 安装包**已使用 Developer ID 签名并通过 Apple 公证。你可以通过 [GitHub Releases 与 SHA256SUMS](https://github.com/fuxiaoai/tidings/releases/latest) 核对文件校验值，或者按下方指南从源码自行构建。
 
@@ -161,7 +167,7 @@ YouTube、B 站等视频源自动以封面卡片呈现，视觉类与摄影订�
   - Windows：`%APPDATA%\TidingsReader`
 - **数据安全与迁移**：旧版用户升级前请先备份数据。订阅清单可通过标准 OPML 导出迁移（注：OPML 仅包含订阅源，不含划线笔记与已读记录）。请妥善保管导出的 OPML 与配置包，它们可能包含私人订阅地址、本机路径或可选凭据。
 - **跨设备同步**：在「设置 → 同步账户」中连接你自己部署的 **FreshRSS** 服务器，即可双向同步订阅、分类、文章、已读状态与收藏。
-- **网络请求说明**：只有当你主动导入订阅后，应用才会向对应源站请求刷新、全文和媒体。若添加的 `rsshub.app` 路由失败，应用可能会尝试公共备用实例；涉及私密内容请使用可信的自建实例。
+- 浏览中文精选无需联网。识别分享链接、添加订阅、刷新、提取全文和加载媒体会访问相关站点。常规模式下添加失败的 RSSHub 路由可能触发公共备用实例检测。开启中国大陆网络模式后，符合条件的本地公开路径只发给所选实例。点击连接检测会读取 IT之家和所选实例的微博热搜。Windows 更新按所选方式访问 GitHub，选择第三方加速后仅安装包下载通过 gh-proxy.com。
 
 ### 常用快捷键
 

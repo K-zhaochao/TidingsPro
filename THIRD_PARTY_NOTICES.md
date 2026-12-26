@@ -14,6 +14,7 @@ The provider icons in `renderer/icons` are selected from [Lobe Icons](https://gi
 
 Electron and Chromium notices ship with the runtime. Most production dependencies include their license in their package directory or README. The following additional notices accompany the application.
 
+- [pinyin-pro 3.29.5](https://github.com/zh-lx/pinyin-pro) provides offline search for Chinese titles. See the [MIT license](licenses/pinyin-pro.txt).
 - [saxes 6.0.0](https://github.com/lddubeau/saxes/blob/211fa0ebec9b628affc09219199639887174bfc3/LICENSE) includes code with separate notices. See the [complete text](licenses/saxes.txt).
 - [@nodable/entities 3.1.0](https://github.com/nodable/val-parsers/blob/ac48e7ea591da372be023a481875c747535812b3/LICENSE) and [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/49ea6caba8ca1fadd56e7bc918cddcdc1f05aae1/LICENSE) share the MIT terms below.
 

@@ -6,6 +6,8 @@ const parseSrcset = require('parse-srcset');
 const sanitizeHtml = require('sanitize-html');
 const { articleRoot, parseFragment } = require('./html-fragment');
 const { stableId } = require('./store');
+const { splitTargets, platformUrl, isFeedPath, safeSubscriptionInput } = require('../shared/feed-input');
+const { nativePublisherFeed } = require('./mainland-network');
 const { parseFeedInWorker, acquireFeedParserAdmission } = require('./feed-parser-pool');
 const { parseRetryAfterMs, sanitizeHeaderValue } = require('./feed-refresh-scheduler');
 const {
@@ -891,6 +893,9 @@ function getYoutubeChannelIdFromUrl(url = '') {
 
 function decodeEmbeddedUrlText(value = '') {
   let decoded = String(value || '')
+    .replace(/\\(?:u003d|x3d)/gi, '=')
+    .replace(/\\(?:u002f|x2f)/gi, '/')
+    .replace(/\\x26/gi, '&')
     .replace(/\\u0026/gi, '&')
     .replace(/\\\//g, '/')
     .replace(/&#x3D;/gi, '=')
@@ -1034,26 +1039,40 @@ async function bilibiliOwnerUidFromVideo(videoId, options = {}) {
   const fetched = await fetchText(api.toString(), feedInputFetchOptions(options));
   const payload = JSON.parse(fetched.text);
   const uid = payload?.data?.owner?.mid;
-  if (!uid) throw new Error('无法从 B 站视频详情识别 UP 主 mid');
+  if (!/^\d{1,20}$/.test(String(uid || ''))) throw new Error('无法识别 B 站视频作者，请粘贴 UP 主空间链接');
   return String(uid);
 }
 
-function bilibiliFeedUrl(uid) {
-  return rssHubUrl(`/bilibili/user/video/${routeSegment(uid)}`);
+function bilibiliFeedUrl(uid, kind = 'video') {
+  return rssHubUrl(`/bilibili/user/${kind}/${routeSegment(uid)}`);
 }
 
 async function resolveBilibiliFeedInput(input, parsed, rawUrl, options = {}) {
-  const uid = parsed.hostname.toLowerCase() === 'space.bilibili.com'
-    ? parsed.pathname.match(/\/(\d+)/)?.[1]
-    : parsed.searchParams.get('mid');
-  if (uid) {
+  if (isDomain(parsed.hostname, 'b23.tv')) {
+    const fetched = await fetchText(rawUrl, feedInputFetchOptions(options));
+    const target = platformUrl(fetched.url);
+    if (!target || !isDomain(target.hostname, 'bilibili.com')) throw new Error('B 站短链未指向公开页面，请使用 UP 主空间链接');
+    return resolveBilibiliFeedInput(input, target, target.href, options);
+  }
+  if (/^\/v\/popular(?:\/all)?\/?$/.test(parsed.pathname)) {
     return withResolvedFeed(input, {
-      xmlUrl: bilibiliFeedUrl(uid),
-      htmlUrl: `https://space.bilibili.com/${uid}`,
-      type: 'videos'
+      xmlUrl: rssHubUrl('/bilibili/popular/all'), htmlUrl: 'https://www.bilibili.com/v/popular/all', type: 'videos'
     });
   }
+  const pathUid = parsed.hostname === 'space.bilibili.com'
+    ? parsed.pathname.match(/^\/(\d{1,20})(?:\/|$)/)?.[1]
+    : parsed.pathname.match(/^\/space\/(\d{1,20})(?:\/|$)/)?.[1];
   const videoId = bilibiliVideoIdFromUrl(parsed);
+  const uid = pathUid || (!videoId && parsed.searchParams.get('mid'));
+  if (uid && /^\d{1,20}$/.test(uid)) {
+    const kind = parsed.pathname.match(/\/(?:upload\/)?(dynamic|article|opus)(?:\/|$)/)?.[1] || 'video';
+    const route = kind === 'opus' ? 'article' : kind;
+    return withResolvedFeed(input, {
+      xmlUrl: bilibiliFeedUrl(uid, route),
+      htmlUrl: `https://space.bilibili.com/${uid}${route === 'video' ? '' : '/' + kind}`,
+      type: route === 'video' ? 'videos' : 'articles'
+    });
+  }
   if (!videoId) return input;
   const ownerUid = await bilibiliOwnerUidFromVideo(videoId, options);
   return withResolvedFeed(input, {
@@ -1070,24 +1089,32 @@ function wechatRouteFromUrl(value) {
   } catch {
     return null;
   }
-  const biz = parsed.searchParams.get('__biz');
-  if (!biz) return null;
+  if (parsed.hostname !== 'mp.weixin.qq.com') return null;
+  const biz = parsed.searchParams.get('__biz')?.replace(/ /g, '+');
+  if (!biz || !/^[a-z0-9_+-]{3,80}={0,2}$/i.test(biz)) return null;
+  const page = new URL(parsed.pathname, 'https://mp.weixin.qq.com');
+  page.searchParams.set('__biz', biz);
   if (parsed.pathname === '/mp/homepage') {
     const hid = parsed.searchParams.get('hid');
-    if (!hid) return null;
+    if (!/^\d{1,24}$/.test(hid)) return null;
     const cid = parsed.searchParams.get('cid');
+    if (cid && !/^\d{1,24}$/.test(cid)) return null;
+    page.searchParams.set('hid', hid);
+    if (cid) page.searchParams.set('cid', cid);
     return {
       xmlUrl: rssHubUrl(`/wechat/mp/homepage/${routeSegment(biz)}/${routeSegment(hid)}${cid ? `/${routeSegment(cid)}` : ''}`),
-      htmlUrl: parsed.toString(),
+      htmlUrl: page.href,
       type: 'articles'
     };
   }
-  if (parsed.pathname === '/mp/appmsgalbum') {
-    const albumId = parsed.searchParams.get('album_id') || parsed.searchParams.get('aid');
-    if (!albumId) return null;
+  if (['/mp/appmsgalbum', '/mp/msgalbum'].includes(parsed.pathname)) {
+    const albumId = parsed.searchParams.get('album_id') || parsed.searchParams.get('aid') || parsed.searchParams.get('albumid');
+    if (!/^\d{1,24}$/.test(albumId)) return null;
+    page.pathname = '/mp/appmsgalbum';
+    page.searchParams.set('album_id', albumId);
     return {
       xmlUrl: rssHubUrl(`/wechat/mp/msgalbum/${routeSegment(biz)}/${routeSegment(albumId)}`),
-      htmlUrl: parsed.toString(),
+      htmlUrl: page.href,
       type: 'articles'
     };
   }
@@ -1097,13 +1124,15 @@ function wechatRouteFromUrl(value) {
 function wechatRouteFromHtml(html = '') {
   const text = decodeEmbeddedUrlText(html);
   const candidates = [
-    ...text.matchAll(/https?:\/\/mp\.weixin\.qq\.com\/mp\/(?:homepage|appmsgalbum)\?[^"'<>\s]+/g),
-    ...text.matchAll(/\/mp\/(?:homepage|appmsgalbum)\?[^"'<>\s]+/g)
+    ...text.matchAll(/\/mp\/(?:homepage|appmsgalbum|msgalbum)\?[^"'<>\s\\]+/g)
   ].map((match) => match[0]);
   for (const candidate of candidates) {
     const route = wechatRouteFromUrl(candidate);
     if (route) return route;
   }
+  const biz = text.match(/(?:var\s+biz|["']__biz["'])\s*[:=]\s*["']([a-z0-9_+-]+={0,2})["']/i)?.[1];
+  const album = text.match(/["']album_id["']\s*:\s*["'](\d{1,24})["']/)?.[1];
+  if (biz && album) return wechatRouteFromUrl(`/mp/appmsgalbum?__biz=${encodeURIComponent(biz)}&album_id=${album}`);
   return null;
 }
 
@@ -1111,9 +1140,9 @@ async function resolveWechatFeedInput(input, rawUrl, options = {}) {
   const direct = wechatRouteFromUrl(rawUrl);
   if (direct) return withResolvedFeed(input, direct);
   const fetched = await fetchText(rawUrl, feedInputFetchOptions(options));
-  const fromHtml = wechatRouteFromHtml(fetched.text);
+  const fromHtml = (fetched.url && wechatRouteFromUrl(fetched.url)) || wechatRouteFromHtml(fetched.text);
   if (fromHtml) return withResolvedFeed(input, fromHtml);
-  throw new Error('微信公众号页面未包含可订阅的 homepage 或 appmsgalbum 信息，无法在不搭建服务端的前提下稳定订阅作者更新');
+  throw new Error('微信公众号文章未包含可订阅的公开栏目或专辑，请在公众号内打开栏目或专辑并复制链接');
 }
 
 function xiaohongshuUserIdFromText(text = '') {
@@ -1129,13 +1158,13 @@ function xiaohongshuFeedUrl(userId) {
 }
 
 async function resolveXiaohongshuFeedInput(input, parsed, rawUrl, options = {}) {
+  let fetched;
   if (isDomain(parsed.hostname.toLowerCase(), 'xhslink.com')) {
-    const fetched = await fetchText(rawUrl, feedInputFetchOptions(options));
-    if (fetched.url && fetched.url !== rawUrl) {
-      return resolveFeedInput({ ...input, xmlUrl: fetched.url, htmlUrl: input.htmlUrl || rawUrl }, options);
-    }
+    fetched = await fetchText(rawUrl, feedInputFetchOptions(options));
+    parsed = platformUrl(fetched.url);
+    if (!parsed || !isDomain(parsed.hostname, 'xiaohongshu.com')) throw new Error('小红书短链未指向公开页面，请复制作者主页链接');
   }
-  const userId = parsed.pathname.match(/\/user\/profile\/([0-9a-f]{24})/i)?.[1];
+  const userId = parsed.pathname.match(/^\/user\/profile\/([0-9a-f]{24})(?:\/|$)/i)?.[1];
   if (userId) {
     return withResolvedFeed(input, {
       xmlUrl: xiaohongshuFeedUrl(userId),
@@ -1143,16 +1172,17 @@ async function resolveXiaohongshuFeedInput(input, parsed, rawUrl, options = {}) 
       type: 'pictures'
     });
   }
-  if (/\/explore\/[^/]+/.test(parsed.pathname)) {
-    const fetched = await fetchText(rawUrl, feedInputFetchOptions(options));
+  if (/^\/(?:explore|discovery\/item|item)\/[^/]+/.test(parsed.pathname)) {
+    fetched ||= await fetchText(rawUrl, feedInputFetchOptions(options));
     const authorId = xiaohongshuUserIdFromText(fetched.text);
-    if (!authorId) throw new Error('无法从小红书内容页识别作者主页');
+    if (!authorId) throw new Error('无法从小红书内容页识别作者主页，请直接复制公开的作者主页链接');
     return withResolvedFeed(input, {
       xmlUrl: xiaohongshuFeedUrl(authorId),
       htmlUrl: `https://www.xiaohongshu.com/user/profile/${authorId}`,
       type: 'pictures'
     });
   }
+  if (fetched) throw new Error('小红书分享页未公开作者信息，请复制作者主页链接');
   return input;
 }
 
@@ -1173,7 +1203,12 @@ function resolveTwitterFeedInput(input, parsed, rawUrl) {
 }
 
 function cleanZhihuId(value = '') {
-  return decodeURIComponent(String(value || '')).replace(/^@/, '').trim();
+  try {
+    const id = decodeURIComponent(String(value || '')).replace(/^@/, '').trim();
+    return /^[\p{Letter}\p{Number}_-]{1,120}$/u.test(id) ? id : '';
+  } catch {
+    return '';
+  }
 }
 
 function zhihuFeed(path) {
@@ -1219,7 +1254,7 @@ function resolveZhihuAuthorFeed(input, parsed, rawUrl) {
 async function resolveZhihuDetailAuthor(input, rawUrl, options = {}) {
   const fetched = await fetchText(rawUrl, feedInputFetchOptions(options));
   const author = zhihuAuthorFromText(fetched.text);
-  if (!author) return null;
+  if (!author?.id) return null;
   const path = author.usertype === 'org'
     ? `/posts/org/${routeSegment(author.id)}`
     : `/people/activities/${routeSegment(author.id)}`;
@@ -1232,6 +1267,17 @@ async function resolveZhihuDetailAuthor(input, rawUrl, options = {}) {
 
 async function resolveZhihuFeedInput(input, parsed, rawUrl, options = {}) {
   const host = parsed.hostname.toLowerCase();
+  if (host === 'link.zhihu.com') {
+    const target = platformUrl(parsed.searchParams.get('target'));
+    if (!target || !isDomain(target.hostname, 'zhihu.com') || target.hostname === host) {
+      throw new Error('请使用知乎站内的主页、问题、话题或专栏链接');
+    }
+    return resolveZhihuFeedInput(input, target, target.href, options);
+  }
+  if (host === 'daily.zhihu.com') {
+    return withResolvedFeed(input, { xmlUrl: zhihuFeed('/daily'), htmlUrl: 'https://daily.zhihu.com/', type: 'articles' });
+  }
+  rawUrl = `https://${host}${parsed.pathname}`;
   const segments = parsed.pathname.split('/').filter(Boolean).map(cleanZhihuId);
   if (host === 'zhuanlan.zhihu.com') {
     if (segments[0] && segments[0] !== 'p') {
@@ -1285,9 +1331,9 @@ async function resolveZhihuFeedInput(input, parsed, rawUrl, options = {}) {
       type: 'articles'
     });
   }
-  if (segments[0] === 'hot' || segments[0] === 'hotlist') {
+  if (['hot', 'hotlist', 'hot-lists'].includes(segments[0])) {
     return withResolvedFeed(input, {
-      xmlUrl: zhihuFeed('/hotlist'),
+      xmlUrl: zhihuFeed('/hot'),
       htmlUrl: rawUrl,
       type: 'articles'
     });
@@ -1462,7 +1508,8 @@ function detectType(feedUrl, item, html, images) {
   const url = `${feedUrl} ${item.link || ''}`.toLowerCase();
   const mediaBaseUrl = item.link || feedUrl;
   const mediaKinds = [...itemEnclosureCandidates(item, mediaBaseUrl), ...itemMediaContentCandidates(item, mediaBaseUrl)].map(mediaCandidateKind);
-  if (url.includes('youtube.com/feeds/videos') || getYoutubeVideoId(item) || getBilibiliVideoId(item) || url.includes('/bilibili/') || mediaKinds.includes('videos') || isPlayableDirectVideoUrl(item.link)) return 'videos';
+  const biliVideo = url.includes('/bilibili/') && !/\/bilibili\/user\/(?:article|dynamic)\//.test(url);
+  if (url.includes('youtube.com/feeds/videos') || getYoutubeVideoId(item) || getBilibiliVideoId(item) || biliVideo || mediaKinds.includes('videos') || isPlayableDirectVideoUrl(item.link)) return 'videos';
   if (mediaKinds.includes('audio') || isPlayableDirectAudioUrl(item.link)) return 'audio';
   if (url.includes('twitter/user') || url.includes('/x.com/') || url.includes('rsshub.app/twitter')) return 'x';
   if (images.length && stripHtml(html).length < 220) return 'pictures';
@@ -2072,8 +2119,29 @@ async function fetchImageDataUrl(url, options = {}) {
   }
 }
 
+function resolveWeiboFeedInput(input, parsed) {
+  const path = parsed.pathname;
+  if ((parsed.hostname === 's.weibo.com' && /^\/top\/summary\/?$/.test(path))
+      || /^\/(?:hot\/search|hotsearch)\/?$/.test(path)
+      || (parsed.hostname === 'm.weibo.cn' && path === '/p/index' && parsed.searchParams.get('containerid') === '106003type=25&t=3&disable_hot=1&filter_type=realtimehot')) {
+    return withResolvedFeed(input, {
+      xmlUrl: rssHubUrl('/weibo/search/hot'), htmlUrl: 'https://s.weibo.com/top/summary', type: 'articles'
+    });
+  }
+  const uid = path.match(/^\/(?:u\/|profile\/)?(\d{1,20})(?:\/|$)/)?.[1]
+    || path.match(/^\/p\/100505(\d{1,20})(?:\/|$)/)?.[1]
+    || (parsed.searchParams.get('type') === 'uid' && parsed.searchParams.get('value'))
+    || parsed.searchParams.get('uid');
+  if (!uid || !/^\d{1,20}$/.test(uid)) throw new Error('无法识别微博 UID，请粘贴数字主页地址，例如 https://weibo.com/u/1234567890');
+  return withResolvedFeed(input, {
+    xmlUrl: rssHubUrl(`/weibo/user/${uid}`), htmlUrl: `https://weibo.com/u/${uid}`, type: 'articles'
+  });
+}
+
 async function resolveFeedInput(input = {}, options = {}) {
-  const rawUrl = input.xmlUrl || input.url || '';
+  const initialUrl = input.xmlUrl || input.url || '';
+  const [first] = splitTargets(initialUrl);
+  const rawUrl = platformUrl(first) ? first : initialUrl;
   if (!rawUrl) return input;
   let parsed;
   try {
@@ -2082,12 +2150,20 @@ async function resolveFeedInput(input = {}, options = {}) {
     return input;
   }
   const host = parsed.hostname.toLowerCase();
+  const direct = options.mainlandMode && nativePublisherFeed(parsed);
+  if (direct) return withResolvedFeed(input, { xmlUrl: direct.url, htmlUrl: parsed.href, title: direct.title });
+  if (platformUrl(rawUrl) && !isFeedPath(parsed.pathname)) {
+    // Never turn share parameters, titles or temporary access tokens into
+    // subscription names. Preserve an explicit user-provided title.
+    const clean = safeSubscriptionInput(input, rawUrl);
+    if (isDomain(host, 'bilibili.com') || isDomain(host, 'b23.tv')) return resolveBilibiliFeedInput(clean, parsed, rawUrl, options);
+    if (host === 'mp.weixin.qq.com') return resolveWechatFeedInput(clean, rawUrl, options);
+    if (isDomain(host, 'xiaohongshu.com') || isDomain(host, 'xhslink.com')) return resolveXiaohongshuFeedInput(clean, parsed, rawUrl, options);
+    if (isDomain(host, 'zhihu.com')) return resolveZhihuFeedInput(clean, parsed, rawUrl, options);
+    if (isDomain(host, 'weibo.com') || isDomain(host, 'weibo.cn')) return resolveWeiboFeedInput(clean, parsed);
+  }
   if (isDomain(host, 'youtube.com') || host === 'youtu.be') return resolveYoutubeFeedInput(input, parsed, rawUrl, options);
-  if (isDomain(host, 'bilibili.com')) return resolveBilibiliFeedInput(input, parsed, rawUrl, options);
-  if (host === 'mp.weixin.qq.com') return resolveWechatFeedInput(input, rawUrl, options);
-  if (isDomain(host, 'xiaohongshu.com') || isDomain(host, 'xhslink.com')) return resolveXiaohongshuFeedInput(input, parsed, rawUrl, options);
   if (isDomain(host, 'twitter.com') || isDomain(host, 'x.com')) return resolveTwitterFeedInput(input, parsed, rawUrl);
-  if (isDomain(host, 'zhihu.com')) return resolveZhihuFeedInput(input, parsed, rawUrl, options);
   return input;
 }
 
@@ -2619,7 +2695,7 @@ async function parseFeedUrl(url, options = {}) {
       };
     }
     try {
-      const parsed = await parseWithinBudget(fetched, { ...options, identityFeedUrl: url });
+      const parsed = await parseWithinBudget(fetched, { ...options, identityFeedUrl: options.identityFeedUrl || url });
       assertWithinBudget();
       return {
         ...parsed,
@@ -2630,6 +2706,7 @@ async function parseFeedUrl(url, options = {}) {
         lastModified: fetched.lastModified || ''
       };
     } catch (directError) {
+      if (options.allowDiscovery === false) throw directError;
       const candidates = Array.isArray(directError.feedCandidates) ? directError.feedCandidates : [];
       if (!candidates.length) throw directError;
       const candidatePolicy = childPolicyFromFetch(fetched, url);

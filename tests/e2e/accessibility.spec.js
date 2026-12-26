@@ -172,6 +172,10 @@ test('traps focus, closes only the top dialog, and restores the opener', async (
     await addButton.click();
     await expect(page.locator('#addInput')).toBeFocused();
     await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('#addByCatalog')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('#addByAddress')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
     await expect(page.locator('#addClose')).toBeFocused();
     await expect(page.locator('#addClose')).toHaveCSS('outline-style', 'solid');
     const addDialogLayout = await page.evaluate(() => {
@@ -254,6 +258,8 @@ test('keeps subscription actions visible across themes without weakening disable
 
       await expect(destination).toBeHidden();
       await input.focus();
+      await page.keyboard.press('Tab');
+      await expect(page.locator('.add-platform-help summary')).toBeFocused();
       await page.keyboard.press('Tab');
       await expect(submit).toBeFocused();
       await expect(submit).toHaveCSS('outline-style', 'solid');

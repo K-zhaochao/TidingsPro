@@ -144,7 +144,7 @@ function registerIpc(service, hooks = {}) {
   const baseDir = hooks.baseDir || path.resolve(__dirname, '..', '..');
   const allowTestApi = testApiEnabled(process.env, { isPackaged: app?.isPackaged === true });
   const readOnlyChannels = new Set([
-    'snapshot', 'shellSnapshot', 'entryDetail', 'queryEntries', 'searchLibrary',
+    'snapshot', 'shellSnapshot', 'entryDetail', 'queryEntries', 'searchLibrary', 'checkMainlandNetwork', 'windowsUpdate',
     'resetTestPerformanceMetrics', 'getTestPerformanceMetrics',
     'getAiProviderDisclosure', 'validateWebviewTarget', 'listNotes', 'getNoteArticle',
     'recordOriginalViewFailure',
@@ -231,6 +231,16 @@ function registerIpc(service, hooks = {}) {
     });
   });
   handle('searchLibrary', (_event, options = {}) => service.searchLibrary(options));
+  handle('checkMainlandNetwork', () => service.checkMainlandNetwork());
+  handle('windowsUpdate', (event, action, version) => {
+    const updater = hooks.windowsUpdater;
+    if (!updater) return { status: 'unsupported' };
+    if (action === 'check') return updater.check();
+    if (action === 'download') return updater.download();
+    if (action === 'cancel') updater.cancel();
+    if (action === 'install') return hooks.confirmInstall(BrowserWindow.fromWebContents(event.sender), version);
+    return updater.snapshot();
+  });
   handle('markQueryRead', (_event, options = {}, read = true) => service.markQueryRead(options, read));
   handle('getAiProviderDisclosure', (_event, scene) => service.getAiProviderDisclosure(scene));
   handle('grantAiInsecureHttpConsent', (_event, input) => service.grantAiInsecureHttpConsent(input));

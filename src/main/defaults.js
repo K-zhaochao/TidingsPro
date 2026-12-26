@@ -30,6 +30,8 @@ function normalizeUiLocale(locale = '') {
 }
 
 const DEFAULT_SETTINGS = {
+  network: { mainlandMode: false, rsshubBase: '' },
+  windowsUpdates: { mode: 'manual', route: 'official' },
   general: {
     autoLaunch: false,
     language: 'zh-CN',
@@ -40,6 +42,7 @@ const DEFAULT_SETTINGS = {
     initialUnreadWindowDays: 7,
     refreshIntervalMinutes: 30,
     performanceMode: 'low',
+    pinyinSearch: true,
     categoryDisplayMode: 'collapsed'
   },
   appearance: {
@@ -48,6 +51,9 @@ const DEFAULT_SETTINGS = {
     theme: 'system',
     hideEmptyUnreadFeeds: false,
     readerProgressMode: 'auto',
+    readingFont: 'system',
+    readingSize: 15,
+    readingSpacing: 'regular',
     viewOrder: ['all', 'articles', 'x', 'pictures', 'videos', 'audio'],
     hiddenViews: []
   },

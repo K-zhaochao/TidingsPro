@@ -5,6 +5,7 @@ const {
   normalizeFeedHtml
 } = require('./feed-service');
 const { childPolicyForRoot, fetchWithPolicy, discardResponseBody } = require('./network-policy');
+const { subscriptionChildPolicy } = require('./mainland-network');
 const {
   safeReadableToWeb,
   cancelWebReaderSafely,
@@ -1482,10 +1483,11 @@ function registerMediaProtocol(protocolApi, service, options = {}) {
         const referrer = imageReferrer(entry.link, source);
         const timer = setTimeout(() => controller.abort(), MEDIA_HEADER_TIMEOUT_MS);
         try {
-          const policy = await childPolicy(entryNetworkRoot(service, entry, feed, source), {
+          const policy = await subscriptionChildPolicy(entryNetworkRoot(service, entry, feed, source),
+            entry.accountId ? null : service.data.settings?.network, {
             signal: controller.signal,
             timeoutMs: MEDIA_HEADER_TIMEOUT_MS
-          });
+          }, childPolicy);
           let fetchError = null;
           for (let attempt = 0; attempt < 2; attempt += 1) {
             try {
@@ -1623,10 +1625,11 @@ function registerMediaProtocol(protocolApi, service, options = {}) {
       if (request.signal?.aborted) throw mediaError('Media request aborted', 499);
       const timer = setTimeout(() => controller.abort(), MEDIA_HEADER_TIMEOUT_MS);
       try {
-        const policy = await childPolicy(entryNetworkRoot(service, entry, feed, source), {
+        const policy = await subscriptionChildPolicy(entryNetworkRoot(service, entry, feed, source),
+          entry.accountId ? null : service.data.settings?.network, {
           signal: controller.signal,
           timeoutMs: MEDIA_HEADER_TIMEOUT_MS
-        });
+        }, childPolicy);
         response = await fetchPolicy(source, {
           policy,
           signal: controller.signal,

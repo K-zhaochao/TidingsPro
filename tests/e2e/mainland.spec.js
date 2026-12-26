@@ -1,0 +1,274 @@
+const { test, expect, _electron: electron } = require('@playwright/test');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { JsonStore } = require('../../src/main/store');
+const { ARTICLE_EXTRACT_VERSION } = require('../../src/main/app-service');
+const { feeds } = require('../../src/shared/china-feeds');
+
+async function launch(dir) {
+  const app = await electron.launch({ args: ['.'], env: {
+    ...process.env, TIDINGS_DATA_DIR: dir, TIDINGS_DISABLE_AUTO_REFRESH: '1',
+    TIDINGS_UI_LOCALE: 'zh-CN', TIDINGS_ENABLE_TEST_API: '1', TIDINGS_TEST_PLATFORM: 'win32'
+  } });
+  return { app, page: await app.firstWindow() };
+}
+
+function seed(dir) {
+  const store = new JsonStore(dir);
+  store.load();
+  store.updateSettings({ general: { language: 'zh-CN' }, appearance: { theme: 'dark' } });
+  const feed = store.upsertFeed({ title: '少数派', xmlUrl: 'https://sspai.com/feed' });
+  store.upsertEntries(feed.id, [{
+    id: 'reading-cn', title: '重庆的早晨', type: 'articles', sourceTitle: feed.title,
+    link: 'http://127.0.0.1:1/story', publishedAt: new Date().toISOString(),
+    text: '清晨，城市醒来了。', body: [{ t: 'p', zh: '清晨，城市醒来了。' }],
+    fullTextStatus: 'full', fullTextVersion: ARTICLE_EXTRACT_VERSION
+  }]);
+  store.entryStateDb.close();
+}
+
+async function capture(page, name) {
+  if (process.env.TIDINGS_TEST_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.TIDINGS_TEST_SCREENSHOTS, name + '.png') });
+}
+
+test('Chinese feed discovery is local, filterable, keyboard accessible and preserves the selected destination', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '订阅 源-'));
+  const { app, page } = await launch(dir);
+  try {
+    await page.locator('#btnChinaFeeds').click();
+    await expect(page.locator('#chinaFilter')).toBeFocused();
+    await expect(page.locator('.china-source')).toHaveCount(feeds.length);
+    await capture(page, 'directory');
+    await page.locator('#chinaFilter').fill('ssp');
+    await expect(page.locator('.china-source')).toHaveCount(1);
+    await page.locator('.china-source input').press('Space');
+    await page.locator('#chinaFilter').fill('');
+    await page.locator('[data-group="podcasts"]').click();
+    await page.locator('#chinaSelect').click();
+    await expect(page.locator('#addSearch')).toContainText(String(1 + feeds.filter((item) => item.group === 'podcasts').length));
+    await page.locator('#addByAddress').click();
+    await page.locator('#addInput').fill('https://local.example/rss');
+    await page.locator('#addByCatalog').click();
+    await page.locator('#chinaClear').click();
+    await expect(page.locator('#addSearch')).toBeDisabled();
+    await page.locator('#chinaFeeds .china-source').first().click();
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler('tidings:addFeeds');
+      ipcMain.handle('tidings:addFeeds', (_event, _id, input) => {
+        global.__directorySubmission = input;
+        return { ok: true, data: { total: 1, added: 0, duplicates: 1, abnormal: 0, results: [] } };
+      });
+    });
+    await page.locator('#addSearch').click();
+    await expect(page.locator('#addModal')).toBeHidden();
+    expect(await app.evaluate(() => global.__directorySubmission)).toMatchObject({
+      catalog: 'china', urls: [feeds.find((item) => item.group === 'podcasts').url]
+    });
+    await page.locator('#btnAdd').click();
+    await expect(page.locator('#addInput')).toBeFocused();
+    await page.locator('#addByCatalog').click();
+    await expect(page.locator('#addSearch')).toBeDisabled();
+    await expect(page.locator('#chinaFeeds .china-source')).toHaveCount(feeds.length);
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test('pinyin, reading typography and mainland AI presets work in the desktop UI and persist on restart', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '中文 排版-'));
+  seed(dir);
+  let { app, page } = await launch(dir);
+  try {
+    await expect(page.locator('#contentTitle')).toHaveText('重庆的早晨');
+    await page.locator('#btnAdd').click();
+    await page.locator('#addByCatalog').click();
+    await expect(page.locator('.china-source', { hasText: '少数派' }).locator('input')).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await page.locator('#btnGlobalSearch').click();
+    await page.locator('input[name="globalSearchType"][value="feeds"]').check({ force: true });
+    await page.locator('#globalSearchInput').fill('ssp');
+    await expect(page.locator('#globalSearchResult-0')).toContainText('少数派');
+    await page.locator('input[name="globalSearchType"][value="articles"]').check({ force: true });
+    await page.locator('#globalSearchInput').fill('chongqing');
+    await expect(page.locator('#globalSearchResult-0')).toContainText('重庆的早晨');
+    await page.keyboard.press('Escape');
+    await page.locator('#btnSettings').click();
+    await page.locator('[data-settings-tab="appearance"]').click();
+    for (const [key, value] of [['readingFont', 'serif'], ['readingSize', '19'], ['readingSpacing', 'relaxed']]) {
+      await page.locator(`[data-setting="appearance.${key}"]`).selectOption(value);
+      await expect.poll(() => page.evaluate((name) => String(settings().appearance[name]), key)).toBe(value);
+    }
+    await expect(page.locator('.reading-type-preview')).toHaveCSS('font-size', '19px');
+    await capture(page, 'type');
+    await page.locator('[data-settings-tab="aiProviders"]').click();
+    await page.locator('#btnAiProviderAdd').click();
+    await page.locator('[data-provider-group="china"]').click();
+    await expect(page.locator('[data-provider-preset]')).toHaveCount(7);
+    await capture(page, 'providers');
+    await page.locator('#providerCatalogSearch').fill('智谱');
+    await expect(page.locator('[data-provider-preset="zhipu"]')).toBeVisible();
+    await page.locator('#providerCatalogSearch').fill('字节跳动');
+    await page.locator('[data-provider-preset="doubao"]').click();
+    await expect(page.locator('[data-ai-provider-field="endpoint"]')).toHaveValue('https://ark.cn-beijing.volces.com/api/v3');
+    await expect(page.locator('[data-ai-provider-field="model"]')).toHaveValue('');
+    await expect(page.locator('#providerTypeTip')).toContainText('ep-');
+    await page.locator('#settingsClose').click();
+    await expect(page.locator('[data-article-body] p').first()).toHaveCSS('font-size', '19px');
+    await app.close();
+    ({ app, page } = await launch(dir));
+    await expect(page.locator('html')).toHaveAttribute('data-reading-font', 'serif');
+    await expect(page.locator('html')).toHaveAttribute('data-reading-spacing', 'relaxed');
+    await expect(page.locator('[data-article-body] p').first()).toHaveCSS('font-size', '19px');
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test('late phonetic matches keep the selected literal row and cannot override a newer search', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '即时搜索-'));
+  const { app, page } = await launch(dir);
+  try {
+    await expect(page.locator('#viewTabs')).toBeVisible();
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler('tidings:searchLibrary');
+      ipcMain.handle('tidings:searchLibrary', async (_event, request) => {
+        const delayed = request.query === 'cq' || request.query === 'ss';
+        const rows = delayed ? [request.query + ' 早报', request.query + ' 晚报'] : [request.query + ' 日报'];
+        if (delayed && !request.progressive) {
+          await new Promise((resolve) => { global.__finishSearch = resolve; });
+          rows.push(request.query === 'cq' ? '重庆' : '时事');
+        }
+        return { ok: true, data: {
+          revision: 'demo', total: rows.length, pinyinPending: delayed && request.progressive,
+          items: rows.map((title, i) => ({ id: String(i), kind: 'feed', title }))
+        } };
+      });
+    });
+    await page.locator('#btnGlobalSearch').click();
+    const input = page.locator('#globalSearchInput');
+    const finish = async () => {
+      await expect.poll(() => app.evaluate(() => !!global.__finishSearch)).toBe(true);
+      await app.evaluate(() => { global.__finishSearch(); delete global.__finishSearch; });
+    };
+    await input.fill('cq');
+    await expect(page.locator('#globalSearchCount')).toContainText('正在匹配拼音');
+    await input.press('ArrowDown');
+    await expect(page.locator('.global-search-row.active')).toContainText('cq 晚报');
+    await finish();
+    await expect(page.locator('#globalSearchResult-2')).toContainText('重庆');
+    await expect(page.locator('.global-search-row.active')).toContainText('cq 晚报');
+    await input.fill('ss');
+    await expect(page.locator('#globalSearchResult-0')).toContainText('ss 早报');
+    await input.fill('成都');
+    await expect(page.locator('#globalSearchResult-0')).toContainText('成都 日报');
+    await finish();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await expect(page.locator('.global-search-row')).toHaveCount(1);
+    await expect(page.locator('#globalSearchResult-0')).toContainText('成都 日报');
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test('Windows update controls require consent, distinguish routes, display progress and block a failed verification', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '更新 测试-'));
+  const { app, page } = await launch(dir);
+  try {
+    await expect(page.locator('#viewTabs')).toBeVisible();
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler('tidings:windowsUpdate');
+      ipcMain.handle('tidings:windowsUpdate', (_event, action) => {
+        const data = { check: { status: 'available', version: '3.0.0', total: 20000000, checkedAt: Date.now() },
+          download: { status: 'downloading', bytes: 10000000, total: 20000000, version: '3.0.0' },
+          cancel: { status: 'available', version: '3.0.0', total: 20000000 } };
+        return { ok: true, data: data[action] || { status: 'idle' } };
+      });
+    });
+    await page.reload();
+    await page.locator('#btnSettings').click();
+    await page.locator('[data-settings-tab="about"]').click();
+    const mode = page.locator('[data-setting="windowsUpdates.mode"]');
+    const route = page.locator('[data-setting="windowsUpdates.route"]');
+    await expect(mode).toHaveValue('manual');
+    await expect(route).toHaveValue('official');
+    await mode.selectOption('install');
+    await page.locator('[data-confirm-cancel]').click();
+    await expect(mode).toHaveValue('manual');
+    await route.selectOption('accelerated');
+    await expect.poll(() => page.evaluate(() => settings().windowsUpdates.route)).toBe('accelerated');
+    await mode.selectOption('install');
+    await page.locator('[data-confirm-ok]').click();
+    await expect.poll(() => page.evaluate(() => settings().windowsUpdates.mode)).toBe('install');
+    await page.locator('[data-win-update="check"]').click();
+    await expect(page.locator('#updatesStatus')).toContainText('3.0.0');
+    await page.locator('[data-win-update="download"]').click();
+    await expect(page.locator('#updatesStatus')).toContainText('50%');
+    await expect(page.locator('#updatesProgress')).toBeVisible();
+    await expect(route).toBeDisabled();
+    await capture(page, 'updates');
+    await page.locator('[data-win-update="cancel"]').click();
+    await expect(route).toBeEnabled();
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].webContents.send('tidings:windowsUpdate',
+        { status: 'failed', code: 'UPDATE_VERIFY', version: '3.0.0' });
+    });
+    await expect(page.locator('#updatesStatus')).toContainText('已阻止安装');
+    await expect(page.locator('[data-win-update="install"]')).toHaveCount(0);
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].webContents.send('tidings:windowsUpdate', { status: 'ready', version: '3.0.0' });
+    });
+    await expect(page.locator('[data-win-update="install"]')).toBeEnabled();
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test('mainland hub validates the base, handles a mobile share and fetches only the chosen local route', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '本机 服务-'));
+  const paths = [];
+  const server = http.createServer((req, res) => {
+    paths.push(req.url);
+    res.setHeader('content-type', 'application/rss+xml; charset=utf-8');
+    res.end('<rss version="2.0"><channel><title>微博公开测试</title><item><title>今天的消息</title><guid>news</guid><description>测试消息正文</description></item></channel></rss>');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}/hub`;
+  const { app, page } = await launch(dir);
+  try {
+    await page.locator('#btnSettings').click();
+    await page.locator('[data-settings-tab="general"]').click();
+    const mode = page.locator('[data-setting="network.mainlandMode"]');
+    await expect(mode).not.toBeChecked();
+    await page.locator('.mainland-settings summary').click();
+    await page.locator('#mainlandBase').fill('https://bad.example/?token=secret');
+    await page.locator('#mainlandForm [type="submit"]').click();
+    await expect(page.locator('#mainlandResult')).toContainText('请输入有效');
+    await mode.press('Space');
+    await expect(mode).not.toBeChecked();
+    await expect(page.locator('#mainlandBase')).toBeFocused();
+    expect(await page.evaluate(() => settings().network.mainlandMode)).toBe(false);
+    await page.locator('#mainlandBase').fill(base);
+    await mode.press('Space');
+    await expect.poll(() => page.evaluate(() => settings().network.rsshubBase)).toBe(base);
+    await expect(mode).toBeChecked();
+    await expect(page.locator('#testMainlandNetwork')).toBeVisible();
+    await capture(page, 'network');
+    await page.locator('#settingsClose').click();
+    await page.locator('#btnAdd').click();
+    await page.locator('#addInput').fill('分享微博 https://m.weibo.cn/u/123456?from=share，打开客户端查看');
+    await page.locator('#addSearch').click();
+    await expect(page.locator('#addModal')).toBeHidden({ timeout: 12000 });
+    expect(paths.filter((item) => item.includes('weibo'))).toEqual(['/hub/weibo/user/123456']);
+    expect(await page.evaluate(() => appData.feedsRaw[0].xmlUrl)).toBe('https://rsshub.rssforever.com/weibo/user/123456');
+  } finally {
+    await app.close();
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(dir, { force: true, recursive: true });
+  }
+});

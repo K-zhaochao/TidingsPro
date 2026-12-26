@@ -19,6 +19,8 @@ const {
 const { entryCacheBytes } = require('./entry-query-shared');
 const { DEFERRED_ENTRY_MARKER, DEFERRED_ENTRY_FIELDS, projectEntry } = require('./entry-projection');
 const { verifyFeedMigrationBackup } = require('./feed-migration-backup');
+const { normalizeNetworkSettings } = require('./mainland-network');
+const { normalizeUpdateSettings } = require('./windows-updater');
 
 const MAX_SYNC_MUTATIONS = 2000;
 const MAX_DUE_SYNC_MUTATIONS = 200;
@@ -896,6 +898,7 @@ function categoryNameFor(data, feed) {
 }
 
 function inferFeedViewFromMetadata(feed = {}, categoryName = '') {
+  if (/\/bilibili\/user\/(?:article|dynamic)\//.test(feed.xmlUrl)) return 'articles';
   if (['articles', 'audio', 'videos'].includes(feed.declaredType)) return feed.declaredType;
   const categoryText = `${categoryName} ${feed.category || feed.categoryName || ''}`.toLowerCase();
   const urlText = `${feed.xmlUrl || ''} ${feed.htmlUrl || ''}`.toLowerCase();
@@ -1070,6 +1073,8 @@ function ensureFeedHealthStates(data) {
 }
 
 function ensureSettingsShape(settings) {
+  settings.network = normalizeNetworkSettings(settings.network);
+  settings.windowsUpdates = normalizeUpdateSettings(settings.windowsUpdates);
   const performanceMode = ['low', 'balanced', 'performance'].includes(settings.general?.performanceMode)
     ? settings.general.performanceMode
     : DEFAULT_SETTINGS.general.performanceMode;
@@ -1081,6 +1086,7 @@ function ensureSettingsShape(settings) {
     ...(settings.general || {}),
     performanceMode,
     categoryDisplayMode,
+    pinyinSearch: settings.general?.pinyinSearch !== false,
     refreshIntervalMinutes: normalizeRefreshIntervalMinutes(settings.general?.refreshIntervalMinutes),
     initialUnreadWindowDays: clampNumber(
       settings.general?.initialUnreadWindowDays,
@@ -1116,6 +1122,9 @@ function ensureSettingsShape(settings) {
     ...appearance,
     theme,
     hideEmptyUnreadFeeds: appearance.hideEmptyUnreadFeeds === true,
+    readingFont: ['system', 'sans', 'serif', 'kai'].includes(appearance.readingFont) ? appearance.readingFont : 'system',
+    readingSize: Math.round(clampNumber(appearance.readingSize, DEFAULT_SETTINGS.appearance.readingSize, 13, 24)),
+    readingSpacing: ['compact', 'relaxed'].includes(appearance.readingSpacing) ? appearance.readingSpacing : 'regular',
     readerProgressMode,
     unreadDisplayMode,
     viewOrder: normalizedViewOrder,

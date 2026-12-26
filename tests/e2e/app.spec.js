@@ -2158,15 +2158,15 @@ test('launches Tidings and renders core reader surfaces', async () => {
   expect(navKeys.indexOf('aiProviders')).toBeLessThan(navKeys.indexOf('ai'));
   await page.locator('[data-settings-tab="ai"]').click();
   await expect(page.locator('#settingsPane .set-section-title', { hasText: 'AI 功能' })).toBeVisible();
-  await expect(page.locator('.ai-provider-guide')).toContainText('先配置 AI Provider');
+  await expect(page.locator('.ai-provider-guide')).toContainText('先配置 AI 提供商');
   await expect(page.locator('.ai-feature-card', { hasText: 'AI 翻译' }).locator('[data-ai-scene="translate"]')).toBeVisible();
   await page.locator('[data-open-ai-providers]').click();
-  await expect(page.locator('#settingsPane .set-section-title', { hasText: 'AI Provider' })).toBeVisible();
+  await expect(page.locator('#settingsPane .set-section-title', { hasText: 'AI 提供商' })).toBeVisible();
   await expect(page.locator('.ai-provider-card')).toHaveCount(0);
-  await expect(page.locator('.ai-provider-empty')).toContainText('尚未配置 AI Provider');
+  await expect(page.locator('.ai-provider-empty')).toContainText('尚未配置 AI 提供商');
   await page.locator('#btnAiProviderAdd').click();
   await page.locator('[data-provider-preset="openai-compatible"]').click();
-  await expect(page.locator('.provider-form-grid')).toContainText('Temperature');
+  await expect(page.locator('.provider-form-grid')).toContainText('随机性（Temperature）');
   await expect(page.locator('[data-ai-provider-field="name"]')).toHaveValue('');
   await expect(page.locator('[data-ai-provider-field="name"]')).toHaveAttribute('placeholder', /本地别名/);
   await page.locator('[data-ai-provider-field="name"]').fill('Primary Provider');
@@ -5855,15 +5855,15 @@ test('guides to AI Provider settings before running AI without a configured prov
     await page.locator('#btnAiSummary').click();
     await expect(page.locator('#settingsModal')).toHaveClass(/open/);
     await expect(page.locator('[data-settings-tab="aiProviders"]')).toHaveClass(/active/);
-    await expect(page.locator('#settingsPane .set-section-title', { hasText: 'AI Provider' })).toBeVisible();
-    await expect(page.locator('#toast')).toContainText('请先配置 AI Provider');
+    await expect(page.locator('#settingsPane .set-section-title', { hasText: 'AI 提供商' })).toBeVisible();
+    await expect(page.locator('#toast')).toContainText('请先配置 AI 提供商');
 
     await page.locator('#settingsClose').click();
     await page.locator('#btnMore').click();
     await page.locator('.context-menu button', { hasText: /导出 Obsidian/ }).click();
     await expect(page.locator('#settingsModal')).toHaveClass(/open/);
     await expect(page.locator('[data-settings-tab="aiProviders"]')).toHaveClass(/active/);
-    await expect(page.locator('#toast')).toContainText('请先配置 AI Provider');
+    await expect(page.locator('#toast')).toContainText('请先配置 AI 提供商');
   } finally {
     await app.close();
   }
@@ -5916,14 +5916,14 @@ test('shows actionable AI provider errors with bounded safe details', async () =
     await page.locator('[data-ai-consent-accept]').click();
     await expect(page.locator('#aiTestResult')).toHaveClass(/success/);
     await expect(page.locator('#aiTestResult')).toContainText('连接成功');
-    await expect(page.locator('#toast')).toContainText('AI 联通性测试通过');
+    await expect(page.locator('#toast')).toContainText('AI 连接测试通过');
 
     await page.locator('[data-ai-provider-field="model"]').fill('fail-model');
     await page.locator('#btnAiProviderTest').click();
     await expect(page.locator('#aiTestResult')).toHaveClass(/error/);
-    await expect(page.locator('#aiTestResult')).toContainText('AI Provider 请求失败');
+    await expect(page.locator('#aiTestResult')).toContainText('AI 提供商请求失败');
     await expect(page.locator('#aiTestResult')).toContainText('invalid provider model fail-model');
-    await expect(page.locator('#toast')).toContainText('AI Provider 请求失败');
+    await expect(page.locator('#toast')).toContainText('AI 提供商请求失败');
   } finally {
     await app.close();
     await new Promise((resolve) => aiServer.close(resolve));

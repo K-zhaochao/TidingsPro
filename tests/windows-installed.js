@@ -39,6 +39,10 @@ async function verifyInstalledFeed(page) {
       return detail.body.map((block) => block.zh).join('');
     }, feed.id);
     assert.match(body, /这是安装后读取的\s*Windows\s*富文本正文/);
+    const pinyin = await page.evaluate(() => window.tidings.searchLibrary({
+      type: 'articles', query: 'dabaoHouDingYue', pinyin: true
+    }));
+    assert.ok(pinyin.items.some((item) => item.title === '打包后订阅测试'), 'Pinyin dictionary missing in installed app');
     const move = await page.evaluate((id) => window.tidings.moveFeeds([id], { type: 'x' }), feed.id);
     assert.deepEqual(move, { updatedFeeds: 1, updatedEntries: 1 });
     await expect.poll(() => page.evaluate(async (id) => {
@@ -130,6 +134,11 @@ async function main() {
       }, { entryId, thought });
     } else {
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      const search = await page.evaluate(() => window.tidings.searchLibrary({
+        type: 'articles', query: 'ban ben yan zheng', pinyin: true
+      }));
+      assert.ok(search.items.some((item) => item.id === entryId), 'Installed worker cannot search Chinese titles');
+      assert.equal((await page.evaluate(() => window.tidings.windowsUpdate('status'))).status, 'idle');
       const data = await page.evaluate(async (id) => ({
         star: (await window.tidings.getEntryDetail(id)).starred,
         notes: (await window.tidings.listNotes({ entryId: id })).items.map((note) => note.thought)
@@ -166,11 +175,32 @@ async function main() {
         await page.locator('#btnSettings').click();
         await expect(page.locator('#settingsModal')).toBeVisible();
         await expect(page.locator('#assistantBall')).toBeHidden();
+        await page.locator('[data-settings-tab="about"]').click();
+        await expect(page.locator('[data-setting="windowsUpdates.mode"]')).toHaveValue('manual');
+        await expect(page.locator('[data-setting="windowsUpdates.route"]')).toHaveValue('official');
+        await expect(page.locator('[data-win-update="check"]')).toBeEnabled();
+        if (process.env.UPGRADE_FROM && process.env.GITHUB_REPOSITORY === 'K-zhaochao/TidingsPro') {
+          const checked = await page.evaluate(() => window.tidings.windowsUpdate('check'));
+          assert.ok(['current', 'available'].includes(checked.status), 'Official release check failed: ' + checked.code);
+          console.log('Verified packaged GitHub update check', checked.status);
+        }
+        await page.locator('[data-settings-tab="appearance"]').click();
+        await page.locator('[data-setting="appearance.readingFont"]').selectOption('serif');
+        await expect(page.locator('html')).toHaveAttribute('data-reading-font', 'serif');
+        await page.locator('[data-setting="appearance.readingSize"]').selectOption('18');
+        await expect(page.locator('.reading-type-preview')).toHaveCSS('font-size', '18px');
         await page.keyboard.press('Escape');
         await page.locator('#btnAdd').click();
         await expect(page.locator('#addInput')).toBeFocused();
         await page.locator('#importOpmlTool').scrollIntoViewIfNeeded();
         await expect(page.locator('#importOpmlTool')).toBeInViewport({ ratio: 0.95 });
+        await page.locator('#addByCatalog').click();
+        await page.locator('#chinaFilter').fill('少数派');
+        await expect(page.locator('#chinaFeeds .china-source')).toHaveCount(1);
+        await expect(page.locator('#chinaFeeds')).toContainText('sspai.com');
+        await page.locator('#chinaFeeds input').press('Space');
+        await expect(page.locator('#addSearch')).toBeEnabled();
+        console.log('Verified Chinese catalog, typography, Pinyin search and updater defaults');
         await page.keyboard.press('Escape');
         console.log('Verified native compact window and dialog layout');
         const pdf = path.join(dir, '导出 测试.pdf');
@@ -188,6 +218,8 @@ async function main() {
         });
         fs.writeFileSync(path.join(dir, 'expected-size.json'), JSON.stringify(size));
       } else {
+        await expect(page.locator('html')).toHaveAttribute('data-reading-font', 'serif');
+        await expect(page.locator('[data-article-body] p').first()).toHaveCSS('font-size', '18px');
         const size = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getNormalBounds());
         const expected = JSON.parse(fs.readFileSync(path.join(dir, 'expected-size.json')));
         assert.ok(Math.abs(size.width - expected.width) <= 1 && Math.abs(size.height - expected.height) <= 1);

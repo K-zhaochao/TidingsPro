@@ -1,4 +1,5 @@
 const fs = require('fs');
+const path = require('node:path');
 const { XMLParser, XMLBuilder } = require('fast-xml-parser');
 const { decodeTextBuffer } = require('./text-encoding');
 
@@ -68,8 +69,33 @@ function parseOpmlString(text) {
   return { title: typeof title === 'string' && title ? title : 'OPML', categories, feeds };
 }
 
-function parseOpmlFile(filePath) {
-  return parseOpmlString(decodeTextBuffer(fs.readFileSync(filePath)).text);
+// Only the bundled starter directory has localized labels. Preserve user
+// OPML and existing category names even when the display language changes.
+const STARTER_LABELS = new Map([
+  ['🤖 Artificial Intelligence', '🤖 人工智能'],
+  ['🛠️ Engineering & Technology', '🛠️ 工程与技术'],
+  ['🛡️ Security', '🛡️ 网络安全'],
+  ['📰 Technology Media', '📰 科技媒体'],
+  ['📮 Tech Newsletters & Weeklies', '📮 技术通讯与周刊'],
+  ['🔬 Research & Science', '🔬 科研与科学'],
+  ['🗞️ News', '🗞️ 新闻'],
+  ['🎨 Product & Design', '🎨 产品与设计'],
+  ['💼 Business & Startups', '💼 商业与创业'],
+  ['✍️ Personal Blogs', '✍️ 个人博客'],
+  ['👥 Communities', '👥 社区'],
+  ['📚 Culture & Ideas', '📚 文化与思想'],
+  ['🎬 Videos', '🎬 视频'],
+  ['🎧 Podcasts', '🎧 播客']
+]);
+
+function parseOpmlFile(filePath, locale = '') {
+  const parsed = parseOpmlString(decodeTextBuffer(fs.readFileSync(filePath)).text);
+  if (locale === 'zh-CN' && path.resolve(filePath) === path.join(__dirname, 'assets', 'tidings-top200.opml')) {
+    const label = (name) => STARTER_LABELS.get(name) || name;
+    parsed.categories = parsed.categories.map(label);
+    for (const feed of parsed.feeds) feed.category = label(feed.category);
+  }
+  return parsed;
 }
 
 function xmlValue(value) {

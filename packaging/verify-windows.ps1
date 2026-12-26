@@ -34,6 +34,7 @@ if ($Stage -in 'all', 'seed') {
         $digests = @{
             '2.0.0' = 'aaed06d1bcb1977cb8951952017495407686d0f3c620b30bae70c28c044e4d25'
             '2.1.0' = '684b0d77fa05bef7eaf91ee5297bbb7ab60308a7be9853bfccf9c470e00907b8'
+            '2.1.1' = '5eb587d0887e4f8b0c97fb935ca98387976ba0b6cc0bfbcf573b6424d3db6aab'
         }
         if (!$digests.ContainsKey($env:UPGRADE_FROM)) { throw 'No checksum for upgrade fixture' }
         $previous = Get-Item "TidingsPro-$env:UPGRADE_FROM-Windows-x64-Setup.exe"
@@ -48,7 +49,15 @@ if ($Stage -in 'all', 'seed') {
 }
 
 if ($Stage -in 'all', 'upgrade') {
-    Install-TidingsPackage $setup.FullName
+    if ($env:UPGRADE_FROM -and $env:GITHUB_ACTIONS -eq 'true') {
+        # Seed has already closed the previous reader and saved the library.
+        # Feed our locally built candidate through the real updater and Inno.
+        node tests/windows-update-install.js
+        if ($LASTEXITCODE -ne 0) { throw 'Staged automatic installation failed' }
+        if (!(Test-Path "$dest/resources/app.asar")) { throw 'Missing installed app.asar' }
+    } else {
+        Install-TidingsPackage $setup.FullName
+    }
     $info = (Get-Item $exe).VersionInfo
     if ($info.ProductName -ne 'TidingsPro' -or $info.ProductVersion -ne $env:VERSION) { throw 'Incorrect executable metadata' }
     Test-InstalledReader 'upgrade'

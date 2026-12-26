@@ -117,7 +117,7 @@ async function build() {
   const archive = path.join(resources, 'app.asar');
   installApp(resources, app);
   await createPackageWithOptions(app, archive, { dot: false });
-  for (const name of [...appFiles, 'node_modules/rss-parser/package.json', 'node_modules/markdown-it/package.json']) {
+  for (const name of [...appFiles, 'node_modules/rss-parser/package.json', 'node_modules/markdown-it/package.json', 'node_modules/pinyin-pro/package.json']) {
     const entry = statFile(archive, path.normalize(name));
     if (!entry?.size || !entry.integrity?.hash) throw Error(`Missing or unverified archive entry: ${name}`);
   }

@@ -11,8 +11,10 @@
   </p>
   <p><strong>Free &amp; Open Source Forever (Apache 2.0)</strong> · <strong>AI-Native</strong> · <strong>Local-First</strong> · <strong>No Account</strong> · <strong>Unlimited Feeds</strong></p>
   <p>
-    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.1/TidingsPro-2.1.1-Windows-x64-Setup.exe"><strong>Download for Windows x64</strong></a> ·
-    <a href="docs/releases/2.1.1.md">2.1.1 release notes (中文)</a> ·
+    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.2.0/TidingsPro-2.2.0-Windows-x64-Setup.exe"><strong>Download for Windows x64</strong></a> ·
+    <a href="https://gh-proxy.com/https://github.com/K-zhaochao/TidingsPro/releases/download/v2.2.0/TidingsPro-2.2.0-Windows-x64-Setup.exe">Optional third-party mirror</a> ·
+    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.2.0/SHA256SUMS.txt">GitHub checksums</a> ·
+    <a href="docs/releases/2.2.0.md">2.2.0 release notes (中文)</a> ·
     <a href="https://github.com/K-zhaochao/TidingsPro/releases/latest"><strong>GitHub Releases</strong></a>
   </p>
   <p>
@@ -28,6 +30,10 @@
 </div>
 
 TidingsPro is based on [Tidings](https://github.com/fuxiaoai/tidings) 2.0.0. This repository provides the Windows installer and cross-platform source code. The Mac downloads below come from upstream.
+
+**[Mainland China guide (中文)](docs/mainland.md)** · Discover 43 Chinese feeds, paste public WeChat, Bilibili, Zhihu, Xiaohongshu and Weibo links, choose a trusted RSSHub instance, configure mainland AI providers, adjust Chinese typography and search titles by offline Pinyin.
+
+Check for updates under **Settings → About** on Windows. The defaults are manual checks and direct GitHub downloads. The optional download relay is operated by gh-proxy.com. The installer is unsigned. Check the [official SHA-256](docs/releases/2.2.0.md) before running a manual download.
 
 [Benchmarks (中文)](docs/performance-2.1.md) · [Build instructions](BUILDING.md#english) · [Report an issue](https://github.com/K-zhaochao/TidingsPro/issues)
 
@@ -105,7 +111,7 @@ Press `T` to read foreign-language blogs, papers, or announcements with source a
 
 [![Original and translated paragraphs in Tidings](docs/screenshots/bilingual-en.webp)](docs/screenshots/bilingual-en.webp)
 
-> **Bring your own AI, keep your privacy**: AI is completely optional. Tidings ships with presets for 20+ providers (OpenAI, Anthropic, Gemini, DeepSeek, Alibaba Bailian, Moonshot, SiliconFlow, OpenRouter, etc.) plus generic OpenAI/Anthropic-compatible endpoints and local runtimes like **Ollama** and **LM Studio**. Once configured in **Settings → AI Provider** and authorized, requests go directly from your device to your chosen service with no Tidings proxy in between. Turn off **Generate daily** if you prefer manual briefs only. Subscribing, reading, highlighting, and exporting work 100% without AI.
+> **Bring your own AI, keep your privacy**: AI is completely optional. Tidings ships with presets for 20+ providers (OpenAI, Anthropic, Gemini, Doubao, Zhipu GLM, Tencent Hunyuan, DeepSeek, Alibaba Bailian, Moonshot, SiliconFlow, OpenRouter, etc.) plus generic OpenAI/Anthropic-compatible endpoints and local runtimes like **Ollama** and **LM Studio**. Once configured in **Settings → AI Provider** and authorized, requests go directly from your device to your chosen service with no Tidings proxy in between. Turn off **Generate daily** if you prefer manual briefs only. Subscribing, reading, highlighting, and exporting work 100% without AI.
 
 ---
 
@@ -147,8 +153,8 @@ For supported communities such as V2EX and LINUX DO, Tidings fetches and display
 
 ### Installation
 
-- **Windows x64** — Download [TidingsPro 2.1.1 Setup](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.1/TidingsPro-2.1.1-Windows-x64-Setup.exe). Choose English or Simplified Chinese. The installer defaults to `%LOCALAPPDATA%\Programs\TidingsPro` for the current user. To upgrade, exit the app, back up your library and install over the previous version. Uninstalling keeps your library.
-  - The installer is unsigned and may trigger a SmartScreen warning. Run `Get-FileHash .\TidingsPro-2.1.1-Windows-x64-Setup.exe -Algorithm SHA256` in PowerShell and compare the result with [SHA256SUMS.txt](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.1/SHA256SUMS.txt).
+- **Windows x64** — Download [TidingsPro 2.2.0 Setup](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.2.0/TidingsPro-2.2.0-Windows-x64-Setup.exe). Choose English or Simplified Chinese. The installer defaults to `%LOCALAPPDATA%\Programs\TidingsPro` for the current user. To upgrade, exit the app, back up your library and install over the previous version. Uninstalling keeps your library.
+  - The installer is unsigned and may trigger a SmartScreen warning. Run `Get-FileHash .\TidingsPro-2.2.0-Windows-x64-Setup.exe -Algorithm SHA256` in PowerShell and compare the result with [SHA256SUMS.txt](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.2.0/SHA256SUMS.txt).
 - **Upstream macOS (12 or later)**: Open **Apple menu → About This Mac**. Download [Apple Silicon (arm64)](https://tidings.info/download/macos?arch=arm64) for M-series chips or [Intel (x64)](https://tidings.info/download/macos?arch=x64) for Intel processors. Unzip the archive and drag `Tidings.app` into **Applications**.
   - **Upstream Mac downloads** are signed with Developer ID and notarized by Apple. Verify checksums against [GitHub Releases & SHA256SUMS](https://github.com/fuxiaoai/tidings/releases/latest), or build locally from source below.
 
@@ -159,7 +165,7 @@ For supported communities such as V2EX and LINUX DO, Tidings fetches and display
   - Windows: `%APPDATA%\TidingsReader`
 - **Migration & backups**: Back up your existing library before upgrading from earlier editions. OPML transfers subscriptions only (highlights and read state are stored separately). Treat exported OPML and config packages as private—they may include personal feed URLs, local paths, or optional credentials.
 - **Cross-device sync**: Connect your own **FreshRSS** server in **Settings → Sync accounts** for two-way sync of subscriptions, categories, read state, and starred articles.
-- **Network behavior**: Starter feeds are added only when you explicitly import them. Refreshing, full-text fetching, and media loading contact the relevant sites directly. If adding an `rsshub.app` feed fails, Tidings may fall back to public mirrors—use a trusted private instance for private feeds.
+- Browsing the built-in directory works offline. Resolving links, subscribing, refreshing and loading articles or media can contact the sites involved. In normal mode, failed RSSHub additions may trigger checks of public alternatives. Mainland mode routes eligible public paths in the local library to the selected operator only. A manual connectivity check reads IT Home and Weibo trending via your instance. Windows update checks use GitHub. Only installer downloads can use the optional gh-proxy.com relay.
 
 ### Keyboard Shortcuts
 

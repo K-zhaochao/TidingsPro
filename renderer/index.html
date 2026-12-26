@@ -126,10 +126,31 @@
       <h1 id="addModalTitle" data-i18n="add.title">Discover</h1>
       <button class="modal-close" id="addClose" type="button">✕</button>
       <p class="modal-sub" id="addModalDescription" data-i18n="add.subtitle">Paste RSS, Atom, or JSON Feed URLs. Batch paste is supported.</p>
+      <div class="feed-entry-modes" role="group" aria-labelledby="addModalTitle">
+        <button type="button" id="addByAddress" aria-pressed="true" data-i18n="china.address">Paste links</button>
+        <button type="button" id="addByCatalog" aria-pressed="false" data-i18n="china.title">Chinese feeds</button>
+      </div>
       <div class="modal-inner">
-        <label data-i18n="add.address">Feed URL</label>
+        <div id="addAddressPanel">
+        <label for="addInput" data-i18n="add.address">Feed URL</label>
         <textarea class="modal-input modal-textarea" id="addInput" rows="4" placeholder="One feed URL per line; YouTube, Bilibili, and Zhihu page URLs are also supported"></textarea>
         <div class="modal-hint">Paste one URL or put each batch URL on a separate line. Page URLs are resolved when possible; unavailable sources remain visible as abnormal feeds.</div>
+        <details class="add-platform-help">
+          <summary data-i18n="china.help">Supported platforms</summary>
+          <p data-i18n="china.platforms"></p>
+          <p data-i18n="china.limits"></p>
+        </details>
+        </div>
+        <section id="chinaCatalog" hidden aria-labelledby="addByCatalog">
+          <input type="search" id="chinaFilter" class="set-input wide" autocomplete="off">
+          <div id="chinaGroups" class="china-groups"></div>
+          <div class="china-actions">
+            <span id="chinaCount" role="status"></span>
+            <button type="button" id="chinaSelect" data-i18n="china.select">Select visible</button>
+            <button type="button" id="chinaClear" data-i18n="china.clear">Clear</button>
+          </div>
+          <div id="chinaFeeds" class="china-feeds"></div>
+        </section>
         <div class="add-destination">
           <label for="addDestination" id="addDestinationLabel" data-i18n="add.destination.label">Save to</label>
           <select class="set-select" id="addDestination" aria-describedby="addDestinationHint"><option value="">Local</option></select>
@@ -140,7 +161,7 @@
           <span>YouTube / Bilibili / Zhihu page URL</span>
           <span>Batch: one URL per line</span>
         </div>
-        <button class="modal-search" id="addSearch" type="button" data-i18n="add.submit">Add feeds</button>
+        <button class="modal-search" id="addSearch" type="button">Add feeds</button>
         <div class="add-progress" id="addProgress" hidden></div>
         <div class="modal-tools">
           <button class="modal-opml-btn" type="button" id="importOpmlTool" data-i18n="add.importOpml">Import OPML</button>
@@ -165,6 +186,8 @@
 
   <script src="i18n.js"></script>
   <script src="provider-catalog.js"></script>
+  <script src="../src/shared/china-feeds.js"></script>
+  <script src="../src/shared/feed-input.js"></script>
   <script src="../src/shared/ai-endpoint-policy.js"></script>
   <script src="../src/shared/shortcut-utils.js"></script>
   <script src="data.js"></script>
@@ -172,6 +195,8 @@
   <script src="../src/shared/playback-history.js"></script>
   <script src="article-find.js"></script>
   <script src="entry-detail-cache.js"></script>
+  <script src="china-directory.js"></script>
+  <script src="windows-update.js"></script>
   <script src="app.js"></script>
   <script src="notes.js"></script>
 </body>

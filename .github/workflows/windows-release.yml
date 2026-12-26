@@ -7,8 +7,8 @@ on:
       upgrade_from:
         description: Installed release to upgrade in this repository
         type: choice
-        options: ['2.1.0', '2.0.0']
-        default: '2.1.0'
+        options: ['2.1.1', '2.1.0', '2.0.0']
+        default: '2.1.1'
       benchmark:
         description: Compare installed reader and media performance without publishing
         type: boolean
@@ -50,6 +50,7 @@ jobs:
           tests/unit/html-fragment.test.js tests/unit/forum-comments.test.js
           tests/unit/entry-translation.test.js tests/unit/freshrss-client.test.js
           tests/unit/windows-packaging.test.js
+          tests/unit/windows-updater.test.js tests/unit/mainland.test.js
       - name: Verify bulk storage and Unicode handling on Windows
         run: >-
           node --test --test-concurrency=1
@@ -61,9 +62,9 @@ jobs:
         if: github.repository == 'K-zhaochao/TidingsPro' && github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE_VERSION: ${{ inputs.upgrade_from || '2.1.0' }}
+          BASE_VERSION: ${{ inputs.upgrade_from || '2.1.1' }}
         run: |
-          if ($env:BASE_VERSION -notin '2.0.0', '2.1.0') { throw 'Unsupported upgrade fixture' }
+          if ($env:BASE_VERSION -notin '2.0.0', '2.1.0', '2.1.1') { throw 'Unsupported upgrade fixture' }
           gh release download "v$env:BASE_VERSION" --pattern "TidingsPro-$env:BASE_VERSION-Windows-x64-Setup.exe"
           if ($LASTEXITCODE) { throw 'Previous release unavailable' }
           "UPGRADE_FROM=$env:BASE_VERSION" >> $env:GITHUB_ENV
