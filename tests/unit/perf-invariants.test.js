@@ -403,7 +403,10 @@ test('cancelled proxied image tasks retain their active slot until the loader se
   assert.doesNotMatch(cancelBody, /releaseProxiedImageTask\(task\)/);
   assert.match(staleBody, /if \(stale\) \{[\s\S]*task\.cancelled = true;/);
   assert.doesNotMatch(staleBody, /releaseProxiedImageTask\(task\)/);
-  assert.match(cancelBody, /querySelectorAll\?\.\('\*'\)/);
+  assert.match(source, /target\.dataset\.proxyObserved = '1';\s+proxiedImageObserver\.observe\(target\)/);
+  assert.match(source, /delete entry\.target\.dataset\.proxyObserved/);
+  assert.match(cancelBody, /querySelectorAll\?\.\('\[data-proxy-observed\]'\)/);
+  assert.match(cancelBody, /delete target\.dataset\.proxyObserved/);
   assert.match(cancelBody, /proxiedImageObserver\?\.unobserve\?\.\(target\)/);
   assert.match(cancelBody, /delete target\._tidingsImageLoader/);
   assert.match(cancelBody, /delete target\._tidingsImageElement/);

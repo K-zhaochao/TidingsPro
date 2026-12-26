@@ -1110,9 +1110,10 @@ function releaseProxiedImageTask(task) {
 
 function cancelProxiedImageTasksWithin(root) {
   if (!root?.contains) return;
-  for (const target of [root, ...(root.querySelectorAll?.('*') || [])]) {
+  for (const target of [root, ...(root.querySelectorAll?.('[data-proxy-observed]') || [])]) {
     if (!target?._tidingsImageLoader && !target?._tidingsImageElement) continue;
     proxiedImageObserver?.unobserve?.(target);
+    delete target.dataset.proxyObserved;
     delete target._tidingsImageLoader;
     delete target._tidingsImageElement;
   }
@@ -1265,6 +1266,7 @@ function observeProxiedImage(img, load) {
         proxiedImageObserver.unobserve(entry.target);
         const loader = entry.target._tidingsImageLoader;
         const element = entry.target._tidingsImageElement || entry.target;
+        delete entry.target.dataset.proxyObserved;
         delete entry.target._tidingsImageLoader;
         delete entry.target._tidingsImageElement;
         if (loader) enqueueProxiedImage(element, loader);
@@ -1276,6 +1278,7 @@ function observeProxiedImage(img, load) {
     : img;
   target._tidingsImageLoader = load;
   target._tidingsImageElement = img;
+  target.dataset.proxyObserved = '1';
   proxiedImageObserver.observe(target);
 }
 
