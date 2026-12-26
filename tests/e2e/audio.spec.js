@@ -34,8 +34,7 @@ function silentWav(seconds = 45, sampleRate = 8000) {
   return buffer;
 }
 
-test('customizes audio view tabs and keeps one global podcast player across views', async () => {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-e2e-audio-'));
+async function seedAudioLibrary(dataDir) {
   const wav = silentWav();
   const server = http.createServer((request, response) => {
     if (request.url === '/episode.wav') {
@@ -79,7 +78,59 @@ test('customizes audio view tabs and keeps one global podcast player across view
     publishedAt: '2026-08-30T08:00:00.000Z',
     body: [{ t: 'p', zh: 'Episode notes' }]
   }]);
+  store.entryStateDb.close();
+  return server;
+}
 
+test('restores a podcast position and speed on demand across restarts and clears finished episodes', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-audio-resume-'));
+  const server = await seedAudioLibrary(dir);
+  let app;
+  try {
+    const open = async () => {
+      app = await electron.launch({ args: ['.'], env: launchEnv(dir) });
+      const page = await app.firstWindow();
+      await page.locator('#viewTabs [data-view-key="audio"]').click();
+      await expect(page.locator('.audio-detail-player')).toBeVisible();
+      return page;
+    };
+    let page = await open();
+    await page.locator('.audio-detail-player [data-audio-toggle]').click();
+    await expect.poll(() => page.locator('#audioEngine').evaluate((audio) => audio.duration)).toBe(45);
+    await page.locator('#audioDock').hover();
+    await page.locator('[data-audio-rate]').selectOption('1.5');
+    await page.locator('#audioEngine').evaluate((engine) => {
+      engine.pause();
+      engine.currentTime = 19;
+    });
+    await expect.poll(() => page.evaluate(() =>
+      JSON.parse(localStorage.getItem('tidings.playback.v1'))?.entries?.[0]?.time)).toBe(19);
+    await app.close();
+    page = await open();
+    await expect(page.locator('#audioDock')).toBeHidden();
+    await expect(page.locator('.audio-detail-player [data-audio-toggle]')).toHaveAttribute('aria-label', '从 0:19 继续播放');
+    expect(await page.locator('#audioEngine').evaluate((engine) => engine.currentSrc)).toBe('');
+    await page.locator('.audio-detail-player [data-audio-toggle]').click();
+    await expect.poll(() => page.locator('#audioEngine').evaluate((engine) => engine.currentTime)).toBeGreaterThanOrEqual(19);
+    expect(await page.locator('#audioEngine').evaluate((engine) => engine.playbackRate)).toBe(1.5);
+    await page.locator('#audioEngine').evaluate((engine) => { engine.currentTime = 44.9; });
+    await expect.poll(() => page.locator('#audioEngine').evaluate((engine) => engine.ended)).toBe(true);
+    await expect.poll(() => page.evaluate(() =>
+      JSON.parse(localStorage.getItem('tidings.playback.v1')).entries)).toEqual([]);
+    await page.locator('#audioDock').hover();
+    await page.locator('[data-audio-close]').click();
+    await expect(page.locator('.audio-detail-player [data-audio-current]')).toHaveText('0:00');
+  } finally {
+    await app?.close();
+    server.closeAllConnections();
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('customizes audio view tabs and keeps one global podcast player across views', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-e2e-audio-'));
+  const server = await seedAudioLibrary(dataDir);
   const app = await electron.launch({ args: ['.'], env: launchEnv(dataDir) });
   try {
     const page = await app.firstWindow();

@@ -122,6 +122,7 @@ let backgroundImageScopeKey = '';
 let imageViewerSession = null;
 let imageViewerController = null;
 let audioSession = null;
+const playbackHistory = window.TIDINGS_PLAYBACK.createHistory();
 let audioDownloadBusy = false;
 const PROXIED_IMAGE_FOREGROUND_CONCURRENCY = 3;
 const PROXIED_IMAGE_SCOPE_CONCURRENCY = 4;
@@ -6507,6 +6508,7 @@ function audioEngine() {
 function renderAudioDock() {
   const dock = $('#audioDock');
   if (!dock) return;
+  cancelProxiedImageTasksWithin(dock);
   if (!audioSession) {
     dock.hidden = true;
     dock.innerHTML = '';
@@ -6526,7 +6528,7 @@ function renderAudioDock() {
   <div class="audio-dock-advanced">
     <button class="audio-skip" type="button" data-audio-seek="-15" aria-label="${esc(t('audio.back15'))}">${ICONS.audioBack15}</button>
     <button class="audio-skip" type="button" data-audio-seek="15" aria-label="${esc(t('audio.forward15'))}">${ICONS.audioForward15}</button>
-    <label><span>${esc(t('audio.speed'))}</span><select data-audio-rate aria-label="${esc(t('audio.speed'))}">${[0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => `<option value="${rate}"${rate === (audioEngine()?.playbackRate || 1) ? ' selected' : ''}>${rate}×</option>`).join('')}</select></label>
+    <label><span>${esc(t('audio.speed'))}</span><select data-audio-rate aria-label="${esc(t('audio.speed'))}">${window.TIDINGS_PLAYBACK.RATES.map((rate) => `<option value="${rate}"${rate === (audioEngine()?.playbackRate || 1) ? ' selected' : ''}>${rate}×</option>`).join('')}</select></label>
     <button class="audio-mute" type="button" data-audio-mute aria-label="${esc(t('audio.mute'))}">${ICONS.audioVolume}</button>
     <input class="audio-volume" type="range" min="0" max="1" value="${audioEngine()?.volume ?? 1}" step="0.05" data-audio-volume aria-label="${esc(t('audio.volume'))}">
     <button type="button" data-audio-download aria-label="${esc(t('audio.download'))}">⇩</button>
@@ -6546,12 +6548,17 @@ function syncAudioControls() {
   document.querySelectorAll('[data-audio-player]').forEach((player) => {
     const active = player.dataset.audioEntry === audioSession?.entryId;
     const playerDuration = active ? duration : audioDurationSeconds(appData.content?.[player.dataset.audioEntry]?.duration);
-    const playerCurrent = active ? current : 0;
+    const playerCurrent = active ? current : playbackHistory.position(player.dataset.episodeKey, playerDuration);
     player.querySelectorAll('[data-audio-toggle]').forEach((button) => {
       const playing = active && !engine.paused && !engine.ended;
-      button.textContent = playing ? '❚❚' : '▶';
-      button.title = t(playing ? 'audio.pause' : 'audio.play');
-      button.setAttribute('aria-label', t(playing ? 'audio.pause' : 'audio.play'));
+      const icon = playing ? '❚❚' : '▶';
+      const title = playing ? t('audio.pause') : (playerCurrent > 0
+        ? t('audio.resume', { time: formatAudioTime(playerCurrent) }) : t('audio.play'));
+      if (button.textContent !== icon) button.textContent = icon;
+      if (button.title !== title) {
+        button.title = title;
+        button.setAttribute('aria-label', title);
+      }
     });
     player.querySelectorAll('[data-audio-progress]').forEach((range) => {
       range.max = String(Math.max(1, playerDuration || 0));
@@ -6565,35 +6572,74 @@ function syncAudioControls() {
   document.querySelectorAll('[data-audio-volume]').forEach((range) => { range.value = String(engine.volume); });
   document.querySelectorAll('[data-audio-mute]').forEach((button) => {
     const muted = engine.muted || engine.volume === 0;
+    if (button.dataset.muted === String(muted)) return;
+    button.dataset.muted = String(muted);
     button.innerHTML = muted ? ICONS.audioMuted : ICONS.audioVolume;
     button.setAttribute('aria-label', t(muted ? 'audio.unmute' : 'audio.mute'));
   });
+}
+
+function isCurrentEpisode(content) {
+  return audioSession?.entryId === content?.id && audioSession?.audioUrl === content?.audioUrl;
+}
+
+function saveAudioProgress() {
+  const engine = audioEngine();
+  if (!audioSession?.initialized || !engine || engine.error) return;
+  playbackHistory.save(audioSession.key, engine.ended ? 0 : engine.currentTime, engine.duration);
+  audioSession.lastSavedAt = performance.now();
+}
+
+function initializeAudioPosition() {
+  const session = audioSession;
+  const engine = audioEngine();
+  if (!session || session.initialized || session.key === null
+      || engine.readyState < HTMLMediaElement.HAVE_METADATA) return;
+  session.initialized = true;
+  const position = session.seekTo ?? playbackHistory.position(session.key, engine.duration);
+  if (position || session.offset) {
+    const end = Number.isFinite(engine.duration) ? engine.duration : Infinity;
+    engine.currentTime = Math.max(0, Math.min(end, position + session.offset));
+  }
+  syncAudioControls();
 }
 
 async function activateAudio(content, { play = true } = {}) {
   const engine = audioEngine();
   const streamUrl = audioStreamUrl(content);
   if (!engine || !streamUrl) return;
-  if (audioSession?.entryId !== content.id) {
+  if (!isCurrentEpisode(content)) {
+    saveAudioProgress();
     engine.pause();
-    audioSession = {
+    const session = {
       entryId: content.id,
       id: content.id,
       title: content.title || viewLabel('audio'),
       link: content.link || '',
       imageUrl: content.imageUrl || '',
       audioUrl: content.audioUrl,
-      duration: content.duration || ''
+      duration: content.duration || '',
+      initialized: false,
+      key: null,
+      seekTo: null,
+      offset: 0,
+      lastSavedAt: performance.now()
     };
+    audioSession = session;
     engine.src = streamUrl;
     engine.load();
+    engine.playbackRate = playbackHistory.rate;
     renderAudioDock();
+    window.TIDINGS_PLAYBACK.episodeKey(session.id, session.audioUrl).then((key) => {
+      if (audioSession !== session) return;
+      session.key = key;
+      initializeAudioPosition();
+    });
   }
+  const session = audioSession;
   if (play) {
-    try {
-      await engine.play();
-    } catch {
-      toast(t('audio.loadFailed'), 'error');
+    try { await engine.play(); } catch (error) {
+      if (audioSession === session && error.name !== 'AbortError' && !engine.error) toast(t('audio.loadFailed'), 'error');
     }
   }
   syncAudioControls();
@@ -6601,27 +6647,27 @@ async function activateAudio(content, { play = true } = {}) {
 
 async function toggleAudio(content) {
   const engine = audioEngine();
-  if (audioSession?.entryId !== content.id) return activateAudio(content);
-  if (engine.paused) {
-    try { await engine.play(); } catch { toast(t('audio.loadFailed'), 'error'); }
-  } else engine.pause();
+  if (!isCurrentEpisode(content) || engine.paused) return activateAudio(content);
+  engine.pause();
 }
 
-async function seekAudio(content, offsetSeconds) {
+async function seekAudio(content, offsetSeconds, absolute = null) {
   if (!content) return;
-  if (audioSession?.entryId !== content.id) await activateAudio(content, { play: false });
+  if (!isCurrentEpisode(content)) await activateAudio(content, { play: false });
   const engine = audioEngine();
-  if (!engine) return;
-  if (engine.readyState < HTMLMediaElement.HAVE_METADATA) {
-    await new Promise((resolve) => {
-      const finish = () => resolve();
-      engine.addEventListener('loadedmetadata', finish, { once: true });
-      engine.addEventListener('error', finish, { once: true });
-    });
+  if (!engine || !isCurrentEpisode(content)) return;
+  // One queued seek per episode instead of listeners which could apply an
+  // old episode's offset to a subsequent source after a slow metadata load.
+  if (!audioSession.initialized) {
+    if (absolute !== null) {
+      audioSession.seekTo = absolute;
+      audioSession.offset = 0;
+    }
+    audioSession.offset += offsetSeconds;
+    return;
   }
   const duration = Number.isFinite(engine.duration) ? engine.duration : audioDurationSeconds(content.duration);
-  const target = Math.max(0, Math.min(duration || Infinity, (Number(engine.currentTime) || 0) + Number(offsetSeconds || 0)));
-  engine.currentTime = target;
+  engine.currentTime = Math.max(0, Math.min(duration || Infinity, (absolute ?? engine.currentTime) + offsetSeconds));
   syncAudioControls();
 }
 
@@ -6644,18 +6690,27 @@ function wireAudioControls(root) {
     || (audioSession?.entryId === rootEntryId ? audioSession : null);
   root.querySelectorAll('[data-audio-player]').forEach((player) => {
     const content = appData.content?.[player.dataset.audioEntry] || (audioSession?.entryId === player.dataset.audioEntry ? audioSession : null);
+    if (content) {
+      window.TIDINGS_PLAYBACK.episodeKey(content.id, content.audioUrl).then((key) => {
+        if (!player.isConnected) return;
+        player.dataset.episodeKey = key;
+        syncAudioControls();
+      });
+    }
     player.querySelector('[data-audio-toggle]')?.addEventListener('click', () => content && toggleAudio(content));
-    player.querySelectorAll('[data-audio-progress]').forEach((range) => range.addEventListener('input', async () => {
-      if (!content) return;
-      if (audioSession?.entryId !== content.id) await activateAudio(content, { play: false });
-      audioEngine().currentTime = Number(range.value) || 0;
+    player.querySelectorAll('[data-audio-progress]').forEach((range) => range.addEventListener('input', () => {
+      seekAudio(content, 0, Number(range.value) || 0).catch(() => toast(t('audio.loadFailed'), 'error'));
     }));
   });
   root.querySelectorAll('[data-audio-seek]').forEach((button) => button.addEventListener('click', () => {
     seekAudio(rootContent, Number(button.dataset.audioSeek)).catch(() => toast(t('audio.loadFailed'), 'error'));
   }));
   root.querySelectorAll('[data-audio-download]').forEach((button) => button.addEventListener('click', () => downloadAudio(root.querySelector('[data-audio-entry]')?.dataset.audioEntry || audioSession?.entryId)));
-  root.querySelectorAll('[data-audio-rate]').forEach((select) => select.addEventListener('change', () => { audioEngine().playbackRate = Number(select.value) || 1; }));
+  root.querySelectorAll('[data-audio-rate]').forEach((select) => select.addEventListener('change', () => {
+    playbackHistory.setRate(Number(select.value));
+    audioEngine().defaultPlaybackRate = playbackHistory.rate;
+    audioEngine().playbackRate = playbackHistory.rate;
+  }));
   root.querySelectorAll('[data-audio-volume]').forEach((range) => range.addEventListener('input', () => {
     audioEngine().volume = Number(range.value);
     if (audioEngine().volume > 0) audioEngine().muted = false;
@@ -6667,11 +6722,13 @@ function wireAudioControls(root) {
   });
   root.querySelector('[data-audio-close]')?.addEventListener('click', () => {
     const engine = audioEngine();
+    saveAudioProgress();
     engine.pause();
     engine.removeAttribute('src');
     engine.load();
     audioSession = null;
     renderAudioDock();
+    syncAudioControls();
   });
 }
 
@@ -6679,7 +6736,20 @@ function wireAudioEngine() {
   const engine = audioEngine();
   if (!engine || engine.dataset.wired === '1') return;
   engine.dataset.wired = '1';
-  ['loadedmetadata', 'durationchange', 'timeupdate', 'play', 'pause', 'ratechange', 'volumechange', 'ended'].forEach((eventName) => {
+  engine.defaultPlaybackRate = playbackHistory.rate;
+  engine.playbackRate = playbackHistory.rate;
+  engine.addEventListener('loadedmetadata', initializeAudioPosition);
+  engine.addEventListener('timeupdate', () => {
+    if (!audioSession || engine.readyState < HTMLMediaElement.HAVE_METADATA) return;
+    if (performance.now() - audioSession.lastSavedAt >= 10000) saveAudioProgress();
+    const second = Math.floor(engine.currentTime);
+    if (second === audioSession.lastSecond) return;
+    audioSession.lastSecond = second;
+    syncAudioControls();
+  });
+  for (const event of ['pause', 'seeked', 'ended']) engine.addEventListener(event, saveAudioProgress);
+  window.addEventListener('pagehide', saveAudioProgress);
+  ['loadedmetadata', 'durationchange', 'play', 'pause', 'ratechange', 'volumechange', 'ended'].forEach((eventName) => {
     engine.addEventListener(eventName, syncAudioControls);
   });
   engine.addEventListener('error', () => {

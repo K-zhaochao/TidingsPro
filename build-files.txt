@@ -91,5 +91,6 @@ src/main/window-state.js
 src/shared/ai-endpoint-policy.js
 src/shared/note-anchor.js
 src/shared/platform-capabilities.js
+src/shared/playback-history.js
 src/shared/shortcut-utils.js
 src/shared/types.js
