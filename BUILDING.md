@@ -67,6 +67,8 @@ Get-Content .\dist\SHA256SUMS.txt
 
 这条构建命令会自动生成应用目录和 `resources\app.asar`，把本次构建的文件编译成中英文安装程序，并写入 SHA-256 校验值。两行摘要应一致，大小写可以不同。安装到当前用户的 `%LOCALAPPDATA%\Programs\TidingsPro`，可选桌面快捷方式。应用默认使用 `%APPDATA%\TidingsReader` 阅读库。升级前退出程序并备份该目录。卸载保留阅读库。
 
+Windows 版只从 `resources\app.asar` 启动。构建时会把归档头的 SHA-256 摘要嵌入 `Tidings.exe`，Electron 在读取应用文件时校验完整性。修改源代码后请重新构建并同时更新主程序和归档文件。从 2.0.0 升级后，即使保留了 `resources\app` 旧目录，新版也不会加载它。安装包未做代码签名。
+
 [Windows installer 工作流](.github/workflows/windows-release.yml)使用相同的构建命令。手动选择非 main 分支时只生成工作流附件，适合发布前验证。本仓库的手动构建会核对 2.0.0 安装包的固定摘要，测试旧版升级。推送与 `package.json` 版本匹配的 `vX.Y.Z` 标签时，工作流验证全新安装、同版覆盖、重启和卸载，随后发布安装程序和摘要。手动运行 main 也会尝试发布，已存在的 Release 会保留。发布说明取自 `docs/releases/X.Y.Z.md`。
 
 ## 4. 校验构建结果
@@ -100,5 +102,5 @@ Windows 在第 2 步设置了临时目录的 PowerShell 中进入打包后的 `T
 2. Run `npm start` for the default library. For development on Mac use `TIDINGS_DATA_DIR="$(mktemp -d)" npm start`. In a fresh Windows PowerShell session set `$env:TIDINGS_DATA_DIR = Join-Path $env:TEMP ([guid]::NewGuid().ToString())` and run `npm.cmd start`. Reuse the same directory to check persistence.
 3. Run `npm run test:unit` and `npm run test:smoke`. See [development and tests](CONTRIBUTING.md#english) for the full matrix. Keep the runtime file list in [build-files.txt](build-files.txt) current.
 4. On Mac, run `npm run build:mac:arm64` for Apple Silicon, `npm run build:mac:x64` for Intel or `npm run build` for both ZIPs. Local builds are ad hoc signed and unnotarized. For a dual build, substitute the printed output directory in `node tests/mac-packages.js dist/reader-XXXXXX` to check signatures, payloads and architectures.
-5. On Windows, run `npm run build` and keep the entire generated `Tidings` folder together. Start `Tidings.exe` from it. On either platform, test the matching build with an isolated profile and verify a subscription survives restart.
+5. On Windows, run `npm run build` and keep the entire generated `Tidings` folder together. Start `Tidings.exe` from it. The executable checks the integrity of `resources\app.asar` and loads only this archive. Rebuild both files together after changes. The installer is unsigned. On either platform, test the matching build with an isolated profile and verify a subscription survives restart.
 6. To build the Windows x64 installer locally, use x64 Node.js, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run `npm.cmd run build:win`. If needed, set `ISCC_PATH` to the full path to `ISCC.exe`. The [PowerShell commands above](#windows-setup) build the installer and check its SHA-256 digest. The Windows workflow also tests the installed app and verifies the digest before publishing.

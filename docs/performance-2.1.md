@@ -50,4 +50,4 @@ node tests/perf/reader-perf.js > after.json
 
 Windows 安装验证使用 GitHub Actions 的 Windows Server 2025 x64 运行器，直接打开已安装的应用。手动验证先安装已校验的 2.0.0，再覆盖安装 2.1.0。标签发布时测试新装和同版覆盖。启动至文章可见的时间记录在工作流日志中的 `time to article (ms)`，受运行器负载和文件缓存影响。上述 Linux 测量不能直接推算为 Windows 启动速度。
 
-在[一次已安装版本的升级测试](https://github.com/K-zhaochao/TidingsPro/actions/runs/51904310361)中，2.0.0 第一次显示测试文章用了 2,135 ms，2.1.0 覆盖安装后用了 1,034 ms，重启用了 1,003 ms。两次启动共享系统缓存，且初始库只有一篇文章。[另一台运行器](https://github.com/K-zhaochao/TidingsPro/actions/runs/51905129107)上的对应值为 5,358 ms、1,030 ms 和 1,035 ms。实际体验还取决于磁盘、实时扫描和阅读库大小。
+在[一次已安装版本的升级测试](https://github.com/K-zhaochao/TidingsPro/actions/runs/51904310361)中，2.0.0 第一次显示测试文章用了 2,135 ms，2.1.0 覆盖安装后用了 1,034 ms，重启用了 1,003 ms。两次启动共享系统缓存，且初始库只有一篇文章。[另一台运行器](https://github.com/K-zhaochao/TidingsPro/actions/runs/51905129107)上的对应值为 5,358 ms、1,030 ms 和 1,035 ms。[启用应用包完整性校验后的一轮测试](https://github.com/K-zhaochao/TidingsPro/actions/runs/51908961995)测得 1,544 ms、665 ms 和 623 ms。实际体验还取决于磁盘、实时扫描和阅读库大小。
