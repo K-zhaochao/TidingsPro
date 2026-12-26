@@ -181,17 +181,37 @@ function isEscapedImagePlaceholder(value = '') {
   return /^<\s*img\b[^>]*\bsrc=(?:"[^"]+"|'[^']+')[^>]*>$/i.test(decoded);
 }
 
+const TEXT_EXCLUDED = new Set(['script', 'style', 'img', 'iframe', 'video', 'source']);
+const TEXT_BLOCKS = new Set(['p', 'div', 'section', 'article', 'blockquote', 'li', 'pre', 'h1', 'h2', 'h3']);
+
 function readableTextFromNode(node) {
   if (!node) return '';
-  const clone = node.cloneNode(true);
-  clone.querySelectorAll?.('script, style, img, iframe, video, source').forEach((item) => item.remove());
-  clone.querySelectorAll?.('br').forEach((br) => br.replaceWith(clone.ownerDocument.createTextNode('\n')));
-  clone.querySelectorAll?.('p, div, section, article, blockquote, li, pre, h1, h2, h3').forEach((item) => {
-    if (item === clone) return;
-    item.insertAdjacentText('beforebegin', '\n');
-    item.insertAdjacentText('afterend', '\n');
-  });
-  return normalizeReadableText(clone.textContent || '');
+  if (!node.firstElementChild) return normalizeReadableText(node.textContent);
+  // Read the original subtree once. Keep the markup intact for rich output,
+  // and avoid a recursive walk for deeply nested feed content.
+  const parts = [];
+  let child = node.firstChild;
+  while (child && child !== node) {
+    const tag = child.localName;
+    if (child.nodeType === 3) parts.push(child.data);
+    else if (tag === 'br') parts.push('\n');
+    else if (child.nodeType === 1 && !TEXT_EXCLUDED.has(tag)) {
+      if (TEXT_BLOCKS.has(tag)) parts.push('\n');
+      if (child.firstChild) {
+        child = child.firstChild;
+        continue;
+      }
+    }
+    while (child !== node) {
+      if (TEXT_BLOCKS.has(child.localName)) parts.push('\n');
+      if (child.nextSibling) {
+        child = child.nextSibling;
+        break;
+      }
+      child = child.parentNode;
+    }
+  }
+  return normalizeReadableText(parts.join(''));
 }
 
 function readableCodeFromNode(node) {
@@ -242,7 +262,11 @@ function codeBlockTextFromNode(node) {
 
 function readableTextFromHtml(html = '') {
   if (!html) return '';
-  return readableTextFromNode(articleRoot(sanitizeContent(html)));
+  if (typeof html === 'string' && !/[<&\0]/.test(html)) return normalizeReadableText(html);
+  const clean = sanitizeContent(html);
+  return /[<\0]/.test(clean)
+    ? readableTextFromNode(articleRoot(clean))
+    : normalizeReadableText(decodeHTMLStrict(clean));
 }
 
 function sanitizeContent(html = '') {
@@ -254,12 +278,8 @@ function textExcerpt(text, len = 140) {
   return clean.length > len ? `${clean.slice(0, len - 1)}…` : clean;
 }
 
-// Cheap plain-text extraction for list snippets. readableTextFromHtml() builds
-// a full JSDOM per call, which is fine for one article's body but catastrophic
-// when projecting a 200-row list on every category/feed switch (200 JSDOMs per
-// switch). For a short truncated snippet we only need tags removed, entities
-// decoded and whitespace collapsed, which a regex strip does in microseconds.
-// The renderer HTML-escapes the excerpt, so no sanitization is required here.
+// List snippets only need a short, escaped text projection. Avoid building
+// a DOM for each row while searching or scrolling through large pages.
 function plainTextExcerptFromHtml(html = '') {
   if (!html) return '';
   const withoutTags = String(html)
@@ -659,11 +679,15 @@ function articleImageSource(image, baseUrl = '') {
   return lazy || responsive || pictureResponsive || (/^https?:\/\//i.test(fallback) ? fallback : '');
 }
 
-function extractImages(html = '', item = {}, baseUrl = '') {
+function extractImages(html = '', item = {}, baseUrl = '', parsedRoot = null) {
   const out = [];
+  const seen = new Set();
   const push = (url) => {
     const normalized = normalizeAssetUrl(url, baseUrl);
-    if (normalized && /^https?:\/\//i.test(normalized) && !out.includes(normalized)) out.push(normalized);
+    if (normalized && /^https?:\/\//i.test(normalized) && !seen.has(normalized)) {
+      seen.add(normalized);
+      out.push(normalized);
+    }
   };
   for (const media of asArray(item.mediaThumbnail)) push(attrValue(media, 'url'));
   for (const media of itemMediaContentCandidates(item, baseUrl)) {
@@ -674,7 +698,7 @@ function extractImages(html = '', item = {}, baseUrl = '') {
   }
   if (!/<(?:img|source)\b/i.test(html)) return out;
   try {
-    const root = articleRoot(html);
+    const root = parsedRoot || articleRoot(html);
     root.querySelectorAll('img').forEach((image) => {
       if (isInlineEmojiImage(image)) return;
       push(articleImageSource(image, baseUrl));
@@ -692,18 +716,17 @@ function extractImages(html = '', item = {}, baseUrl = '') {
   return out;
 }
 
-function normalizeArticleImageHtml(html = '', baseUrl = '') {
-  if (!html) return '';
-  if (!/<img\b/i.test(html)) return html;
+function normalizeArticleImages(html = '', baseUrl = '') {
+  if (!html || !/<img\b/i.test(html)) return { html: html || '', root: null };
   try {
     const root = articleRoot(html);
     root.querySelectorAll('img').forEach((image) => {
       const source = articleImageSource(image, baseUrl);
       if (source) image.setAttribute('src', source);
     });
-    return root.innerHTML;
+    return { html: root.innerHTML, root };
   } catch {
-    return absolutizeHtml(html, baseUrl);
+    return { html: absolutizeHtml(html, baseUrl), root: null };
   }
 }
 
@@ -1452,6 +1475,7 @@ function detectType(feedUrl, item, html, images) {
 
 function richHtmlFromNode(node, mode = 'inner') {
   if (!node?.cloneNode) return '';
+  if (!node.firstElementChild) return sanitizeContent(mode === 'outer' ? node.outerHTML : node.innerHTML).trim();
   const clone = node.cloneNode(true);
   clone.querySelectorAll?.('script, style, iframe, video, source').forEach((item) => item.remove());
   clone.querySelectorAll?.('img').forEach((item) => {
@@ -1578,8 +1602,12 @@ function extractArticleActionLinks(document, baseUrl = '') {
 }
 
 function contentBlocks(html, text, images, translation, actionLinks = []) {
+  return sanitizedContentBlocks(sanitizeContent(html), text, images, translation, actionLinks);
+}
+
+// Private to this file. Only accept output from sanitizeContent().
+function sanitizedContentBlocks(cleanHtml, text, images, translation, actionLinks = []) {
   const blocks = [];
-  const cleanHtml = sanitizeContent(html);
   const seenImages = new Set();
 
   const pushText = (type, value) => {
@@ -1667,27 +1695,17 @@ function contentBlocks(html, text, images, translation, actionLinks = []) {
     return /\b(?:color|background-color|text-align|font-weight|font-style|font-size|line-height|letter-spacing|padding|margin|border-left|border-radius)\s*:/i.test(style);
   };
 
-  if (cleanHtml) {
+  if (cleanHtml && !/[<\0]/.test(cleanHtml)) {
+    pushBufferedFallback(decodeHTMLStrict(cleanHtml));
+  } else if (cleanHtml) {
     const root = articleRoot(cleanHtml);
     const blockSelector = 'p, blockquote, h1, h2, h3, h4, h5, h6, pre, li, ul, ol, table, section, div';
     const blockTags = new Set(['p', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'li']);
 
-    const pushBufferedText = (value) => {
-      const zh = normalizeReadableText(value);
-      if (!zh) return;
-      if (isEscapedImagePlaceholder(zh)) return;
-      blocks.push({
-        t: 'p',
-        lead: blocks.length === 0,
-        zh,
-        en: translation?.paragraphs?.[blocks.length] || ''
-      });
-    };
-
     const walkChildren = (parent) => {
       let buffer = '';
       const flush = () => {
-        pushBufferedText(buffer);
+        pushBufferedFallback(buffer);
         buffer = '';
       };
       Array.from(parent.childNodes || []).forEach((node) => {
@@ -1822,8 +1840,8 @@ function parseReadableArticleSource(source = {}) {
     if (!article?.textContent || article.textContent.trim().length < 80) {
       throw new Error('全文提取结果过短');
     }
-    const contentHtml = normalizeArticleImageHtml(article.content || '', fetchedUrl);
-    const images = extractImages(contentHtml, {}, fetchedUrl);
+    const { html: contentHtml, root } = normalizeArticleImages(article.content || '', fetchedUrl);
+    const images = extractImages(contentHtml, {}, fetchedUrl, root);
     return {
       title: article.title || '',
       byline: article.byline || '',
@@ -2323,10 +2341,10 @@ async function parseFetchedFeedContent(fetched, options = {}) {
       throw error;
     }
     const feedContentWasEscaped = hasEscapedFeedHtmlStructure(sourceHtml);
-    const rawHtml = normalizeArticleImageHtml(normalizeFeedHtml(sourceHtml), item.link || htmlUrl || fetched.url);
+    const { html: rawHtml, root } = normalizeArticleImages(normalizeFeedHtml(sourceHtml), item.link || htmlUrl || fetched.url);
     const html = sanitizeContent(rawHtml);
     const text = stripHtml(rawHtml || item.contentSnippet || item.title || '');
-    const images = extractImages(rawHtml, item, item.link || htmlUrl || fetched.url);
+    const images = extractImages(rawHtml, item, item.link || htmlUrl || fetched.url, root);
     const videoId = getYoutubeVideoId(item);
     const type = detectType(identityFeedUrl, item, rawHtml, images);
     const media = [];
@@ -2382,7 +2400,7 @@ async function parseFetchedFeedContent(fetched, options = {}) {
       subtitleStatus: type === 'videos' ? 'missing' : '',
       feedContentWasEscaped,
       fullTextStatus: 'feed',
-      body: contentBlocks(rawHtml, text, images)
+      body: sanitizedContentBlocks(html, text, images)
     };
     if (isIntentionallyBodylessEntry(entry)) entry.bodyExpected = false;
     const entryBytes = Buffer.byteLength(JSON.stringify(entry));

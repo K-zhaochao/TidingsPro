@@ -4,7 +4,7 @@ const http = require('node:http');
 const Module = require('node:module');
 const iconv = require('iconv-lite');
 const { JSDOM } = require('jsdom');
-const { stripHtml, contentBlocks, fetchReadableArticle, fetchText, parseReadableArticleSource, parseFeedUrl, parseFetchedFeedContent, discoverFeedCandidates, decodeTextBuffer, parseFoloShareUrl, resolveFeedInput, resolveFeedIcon, extractImages, normalizeAssetUrl, isIntentionallyBodylessEntry } = require('../../src/main/feed-service');
+const { stripHtml, readableTextFromHtml, contentBlocks, fetchReadableArticle, fetchText, parseReadableArticleSource, parseFeedUrl, parseFetchedFeedContent, discoverFeedCandidates, decodeTextBuffer, parseFoloShareUrl, resolveFeedInput, resolveFeedIcon, extractImages, normalizeAssetUrl, isIntentionallyBodylessEntry } = require('../../src/main/feed-service');
 const { explicitFeedRootPolicy, derivedPublicPolicy } = require('../../src/main/network-policy');
 const {
   RSSHUB_INSTANCES_DOCS_URL,
@@ -71,6 +71,35 @@ function loadFeedServiceWithParser(parseFeedInWorker, acquireFeedParserAdmission
     delete require.cache[modulePath];
   }
 }
+
+test('plain text feed entries preserve escaped characters, code-like text and translation slots without a DOM', async () => {
+  const original = JSDOM.fragment;
+  JSDOM.fragment = () => { throw new Error('plain text should not build a DOM'); };
+  try {
+    const parsed = await parseFetchedFeedContent({
+      url: 'https://example.test/rss', contentType: 'application/rss+xml',
+      text: '<rss version="2.0"><channel><title>Plain</title><item><title>日刊</title><description>Plain text only</description></item></channel></rss>'
+    });
+    assert.equal(parsed.entries[0].summary, 'Plain text only');
+    assert.equal(parsed.entries[0].body[0].zh, 'Plain text only');
+    assert.deepEqual(contentBlocks('  简报 &amp; a &lt; b\r\n\n\n More  ', '', [], { paragraphs: ['translation'] }), [
+      { t: 'p', lead: true, zh: '简报 & a < b\n\nMore', en: 'translation' }
+    ]);
+    assert.equal(readableTextFromHtml('  A &amp; B&nbsp;C  '), 'A & B C');
+    assert.equal(readableTextFromHtml('Hello　Ｗorld'), 'Hello　Ｗorld');
+  } finally {
+    JSDOM.fragment = original;
+  }
+});
+
+test('nested text preserves block boundaries, inline spacing, line breaks and ignores hidden media', () => {
+  const source = '<section><p>开<strong>头</strong><br>新行</p><div>左<span>中</span>右</div></section>'
+    + '<style>.test{}</style><script>ignored</script><video>hidden</video><p>末尾</p>';
+  assert.equal(readableTextFromHtml(source), '开头\n新行\n\n左中右\n\n末尾');
+  const blocks = contentBlocks('<p>A <a href="https://example.test/">link</a><br>line 2</p>', '', []);
+  assert.equal(blocks[0].zh, 'A link\nline 2');
+  assert.match(blocks[0].html, /href="https:\/\/example.test\//);
+});
 
 test('strips unsafe HTML text for excerpts', () => {
   assert.equal(stripHtml('<p>Hello <b>Tidings</b></p><script>x()</script>'), 'Hello Tidings');
