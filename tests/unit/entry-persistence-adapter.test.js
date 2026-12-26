@@ -645,3 +645,19 @@ test('removes SQLite entries whose feeds disappeared from JSON metadata before s
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('ordinary upserts enter the worker queue immediately and isolate mutable nested fields', async () => {
+  const submitted = [];
+  const adapter = new EntryPersistenceAdapter({
+    async applyEntryCommands(commands) { submitted.push(...commands); },
+    async flush() {}
+  });
+  const entry = { id: 'a', body: [{ t: 'p', zh: 'first' }], translations: { en: ['first'] } };
+  const before = structuredClone(entry);
+  adapter.upsertEntries([entry]);
+  assert.equal(submitted.length, 1);
+  entry.body[0].zh = 'second';
+  entry.translations.en[0] = 'second';
+  await adapter.flush();
+  assert.deepEqual(submitted[0].args, [[before]]);
+});

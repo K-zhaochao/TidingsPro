@@ -83,11 +83,13 @@ class EntryPersistenceAdapter {
 
   enqueue(method, args, options = {}) {
     this.assertWritable();
+    // Upserts carry plain JSON entry records. Copy their containers now,
+    // sharing immutable strings until the worker serializes each bounded frame.
+    // Ordinary writes must still enter the worker queue before the next read.
+    const snapshot = options.prepared === true || method === 'upsertEntries';
     const command = {
       method,
-      args: options.preparedSnapshot === true
-        ? args
-        : (options.prepared === true ? snapshotValue(args) : structuredClone(args))
+      args: options.preparedSnapshot === true ? args : (snapshot ? snapshotValue(args) : structuredClone(args))
     };
     const batch = this.batchStorage.getStore();
     if (batch) {
