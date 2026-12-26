@@ -36,11 +36,19 @@ test('uses the host locale only for a fresh store and preserves an existing choi
   t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
 
   const first = new JsonStore(dataDir, { initialLocale: 'fr-CA' });
-  assert.equal(first.load().settings.general.language, 'fr-FR');
-  first.updateSettings({ general: { language: 'ko-KR' } });
+  try {
+    assert.equal(first.load().settings.general.language, 'fr-FR');
+    first.updateSettings({ general: { language: 'ko-KR' } });
+  } finally {
+    first.entryStateDb?.close();
+  }
 
   const reopened = new JsonStore(dataDir, { initialLocale: 'en-US' });
-  assert.equal(reopened.load().settings.general.language, 'ko-KR');
+  try {
+    assert.equal(reopened.load().settings.general.language, 'ko-KR');
+  } finally {
+    reopened.entryStateDb?.close();
+  }
 });
 
 test('migration commit errors have localized copy and English fallback', () => {
