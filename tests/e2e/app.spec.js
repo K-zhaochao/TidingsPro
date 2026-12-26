@@ -6481,6 +6481,49 @@ test('opens an exact private original in the built-in view and keeps formatted r
   }
 });
 
+test('single read changes patch feed and group counts without replacing the list, controls or icons', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-e2e-read-counts-'));
+  const store = new JsonStore(dataDir);
+  store.load();
+  store.updateSettings({ general: { hideRead: false, markReadRule: 'manual' } });
+  const feed = store.upsertFeed({ category: '阅读计数', title: 'Source', xmlUrl: 'https://example.com/counts.xml' });
+  store.upsertEntries(feed.id, [1, 2].map((index) => ({
+    id: `count-${index}`, title: `计数文章 ${index}`, type: 'articles', link: `https://example.com/${index}`,
+    text: `正文 ${index}`, body: [{ t: 'p', zh: `正文 ${index}` }],
+    fullTextStatus: 'full', fullTextVersion: ARTICLE_EXTRACT_VERSION
+  })));
+  store.entryStateDb.close();
+  const app = await electron.launch({ args: ['.'], env: launchEnv(dataDir) });
+  try {
+    const page = await app.firstWindow();
+    const source = page.locator(`.feed-item[data-feed-id="${feed.id}"]`);
+    const group = page.locator('.feed-group', { hasText: '阅读计数' });
+    await expect(source.locator('.feed-num')).toHaveText('2');
+    const original = await page.evaluateHandle(() => [
+      document.querySelector('#feedsBody .feed-item'),
+      document.querySelector('#feedsBody .feed-item').firstElementChild,
+      document.querySelector('#feedsBody .feed-group-toggle'),
+      ...document.querySelectorAll('#listBody .art-item')
+    ]);
+    for (const [index, unread] of [[1, 1], [2, 0], [2, 1]]) {
+      const row = page.locator(`.art-item[data-entry-id="count-${index}"]`);
+      await row.click();
+      await expect(page.locator('#contentBody')).toContainText(`正文 ${index}`);
+      await page.keyboard.press('m');
+      await expect(group.locator('.fg-num')).toHaveText(String(unread));
+      if (unread) await expect(source.locator('.feed-num')).toHaveText(String(unread));
+      else await expect(source.locator('.feed-check')).toHaveText('✓');
+      await expect(page.locator('#listBody .art-dot')).toHaveCount(unread);
+      await expect.poll(() => page.evaluate(async (id) => (await window.tidings.getEntryDetail(id)).read,
+        `count-${index}`)).toBe(index === 1 || unread === 0);
+      expect(await original.evaluate((nodes) => nodes.every((node) => node?.isConnected))).toBe(true);
+    }
+  } finally {
+    await app.close();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
 test('unread-only keeps opened articles visible until the list scope changes', async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-e2e-read-state-'));
   const store = new JsonStore(dataDir);

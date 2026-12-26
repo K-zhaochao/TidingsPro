@@ -327,6 +327,7 @@ const readerNavigationState = {
   frame: 0,
   layoutFrame: 0,
   railFrame: 0,
+  railMetrics: null,
   headings: [],
   headingTops: [],
   activeIndex: -1,
@@ -3385,12 +3386,15 @@ async function reloadTruncatedCopyProjection({ silent = false } = {}) {
   }
 }
 
-function refreshLocalFeedGroupCounts(view) {
+function refreshLocalFeedGroupCounts(view, changedRows) {
   const rows = appData.feeds?.[view] || [];
   let group = null;
   let sum = 0;
   const flush = () => {
-    if (group) group.num = sum;
+    if (group && group.num !== sum) {
+      group.num = sum;
+      changedRows?.add(group);
+    }
   };
   rows.forEach((row) => {
     if (row.type === 'group') {
@@ -3421,13 +3425,37 @@ function refreshReadChrome() {
   updateBriefActionButton($('#btnUnreadBriefMedia'));
 }
 
-function reconcileReadProjection() {
+function reconcileReadProjection(changedRows) {
+  // For a single read in an unfiltered list, the article row has been
+  // patched already. The local tree shares its feed and group objects with
+  // the index, so offscreen rows will also see these counts when mounted.
+  const tree = $('#feedsBody');
+  if (changedRows && tree && state.feedTreeSource === appData && state.feedTreeView === state.view
+      && !tree.classList.contains('has-account-tree') && !settings().general?.hideRead
+      && !isMedia(state.view) && !state.showNotes && !state.showRadar
+      && state.listScopeKey === currentListScopeKey()) {
+    for (const row of changedRows) {
+      const id = CSS.escape(row.id);
+      if (row.type === 'group') {
+        const label = tree.querySelector(`[data-category-id="${id}"] .fg-num`);
+        if (label) label.textContent = row.num;
+        continue;
+      }
+      const item = tree.querySelector(`.feed-item[data-feed-id="${id}"]`);
+      if (!item || item.classList.contains('feed-error')) continue;
+      const label = item.querySelector('.feed-num, .feed-check') || document.createElement('span');
+      label.className = row.read ? 'feed-check' : 'feed-num';
+      label.textContent = row.read ? '✓' : row.num;
+      if (!label.parentNode) item.appendChild(label);
+    }
+    return;
+  }
   renderViewMeta();
   renderFeeds({ stable: true });
   if (!isMedia(state.view)) renderList({ stable: true });
 }
 
-function setLocalReadStates(ids, read) {
+function setLocalReadStates(ids, read, changedRows) {
   ensureRuntimeIndex();
   const nextRead = !!read;
   const delta = nextRead ? -1 : 1;
@@ -3464,10 +3492,11 @@ function setLocalReadStates(ids, read) {
         if (!row) continue;
         row.num = Math.max(0, (Number(row.num) || 0) + delta);
         row.read = row.num === 0;
+        if (view === state.view) changedRows?.add(row);
       }
     }
   }
-  changedViews.forEach(refreshLocalFeedGroupCounts);
+  changedViews.forEach((view) => refreshLocalFeedGroupCounts(view, view === state.view ? changedRows : null));
   updateLocalViewBadges();
   return changed;
 }
@@ -5446,8 +5475,9 @@ function scheduleVirtualListRender() {
   if (!state.listVirtualActive || state.listVirtualFrame) return;
   state.listVirtualFrame = requestAnimationFrame(() => {
     state.listVirtualFrame = 0;
-    renderVirtualListWindow();
+    // Read scroll geometry before rotating the row pool dirties layout.
     maybeLoadNextArticlePage();
+    renderVirtualListWindow();
   });
 }
 
@@ -5976,11 +6006,12 @@ async function markRead(id, read = true, options = {}) {
   const retain = read && (options.retainInUnreadList || appliesUnreadFilter());
   if (retain) retainReadInCurrentUnreadList(id);
   else state.unreadRetainedReadIds.delete(id);
-  const changed = setLocalReadStates([id], read);
+  const changedRows = new Set();
+  const changed = setLocalReadStates([id], read, changedRows);
   updateRenderedArticleReadState(id, read);
   if (state.activeArticle === id) updateArticleToolbarState(appData.content?.[id]);
   refreshReadChrome();
-  reconcileReadProjection();
+  reconcileReadProjection(changedRows);
   if (api) {
     try {
       const updated = await api.markRead(id, read);
@@ -6348,24 +6379,36 @@ function applyReaderRailLayout() {
   const article = body?.querySelector('.cb-wrap');
   if (!rail?.classList.contains('visible') || !body || !article) return;
 
-  body.classList.remove('reader-rail-reserved');
   const preference = ['auto', 'compact', 'full'].includes(settings().appearance?.readerProgressMode)
     ? settings().appearance.readerProgressMode
     : 'auto';
-  const contentRect = body.getBoundingClientRect();
-  const articleRect = article.getBoundingClientRect();
-  const naturalClearance = contentRect.right - articleRect.right;
-  const canReserveFullRail = body.clientWidth >= (state.reading ? 920 : 800);
-  const mode = preference === 'compact'
-    ? 'compact'
-    : (naturalClearance >= 84 || (preference === 'full' && canReserveFullRail) ? 'full' : 'compact');
-  if (mode === 'full' && naturalClearance < 84) body.classList.add('reader-rail-reserved');
+  // Articles share a fixed maximum width and stable scrollbar gutter. Only
+  // the pane dimensions and reading mode affect the available side margin.
+  let full = false;
+  let reserve = false;
+  if (preference !== 'compact') {
+    let metrics = readerNavigationState.railMetrics;
+    if (!metrics || metrics.reading !== state.reading || !state.contentResizeObserver) {
+      body.classList.remove('reader-rail-reserved');
+      metrics = {
+        reading: state.reading,
+        clearance: body.getBoundingClientRect().right - article.getBoundingClientRect().right,
+        width: body.clientWidth
+      };
+      readerNavigationState.railMetrics = metrics;
+    }
+    reserve = metrics.clearance < 84 && preference === 'full' && metrics.width >= (state.reading ? 920 : 800);
+    full = metrics.clearance >= 84 || reserve;
+  }
+  body.classList.toggle('reader-rail-reserved', reserve);
+  const mode = full ? 'full' : 'compact';
   rail.classList.toggle('compact', mode === 'compact');
   rail.classList.toggle('full', mode === 'full');
   if (rail.dataset.mode !== mode) rail.dataset.mode = mode;
 }
 
 function scheduleReaderRailLayout() {
+  readerNavigationState.railMetrics = null;
   if (readerNavigationState.railFrame) return;
   readerNavigationState.railFrame = requestAnimationFrame(() => {
     readerNavigationState.railFrame = 0;
