@@ -725,42 +725,45 @@ function clearEntryCache(entry = {}, knownBytes) {
 
 function cacheSortTime(entry = {}) {
   const value = entry.fullTextFetchedAt || entry.publishedAt || entry.createdAt || 0;
-  const time = new Date(value).getTime();
-  return Number.isNaN(time) ? 0 : time;
+  const time = typeof value === 'number' ? value : Date.parse(value);
+  return Number.isFinite(time) && Math.abs(time) <= 8.64e15 ? Math.trunc(time) : 0;
 }
 
-function cacheCandidateBefore(left, right) {
-  return left.sortTime < right.sortTime
-    || (left.sortTime === right.sortTime && left.order < right.order);
+// Keep only array indexes on the heap. Object-per-entry heaps can force a
+// long GC pause even when the scanner itself yields every few milliseconds.
+function cacheCandidateBefore(times, left, right) {
+  return times[left] < times[right] || (times[left] === times[right] && left < right);
 }
 
-function pushCacheCandidate(heap, candidate) {
-  let index = heap.length;
-  heap.push(candidate);
+function pushCacheCandidate(state, order) {
+  const { heap, times } = state;
+  times[order] = cacheSortTime(state.entries[order]);
+  let index = state.heapSize++;
   while (index > 0) {
     const parentIndex = Math.floor((index - 1) / 2);
     const parent = heap[parentIndex];
-    if (!cacheCandidateBefore(candidate, parent)) break;
+    if (!cacheCandidateBefore(times, order, parent)) break;
     heap[index] = parent;
     index = parentIndex;
   }
-  heap[index] = candidate;
+  heap[index] = order;
 }
 
-function popCacheCandidate(heap) {
+function popCacheCandidate(state) {
+  const { heap, times } = state;
   const first = heap[0];
-  const last = heap.pop();
-  if (!heap.length) return first;
+  const last = heap[--state.heapSize];
+  if (!state.heapSize) return first;
   let index = 0;
   while (true) {
     const leftIndex = index * 2 + 1;
-    if (leftIndex >= heap.length) break;
+    if (leftIndex >= state.heapSize) break;
     const rightIndex = leftIndex + 1;
-    const childIndex = rightIndex < heap.length
-      && cacheCandidateBefore(heap[rightIndex], heap[leftIndex])
+    const childIndex = rightIndex < state.heapSize
+      && cacheCandidateBefore(times, heap[rightIndex], heap[leftIndex])
       ? rightIndex
       : leftIndex;
-    if (!cacheCandidateBefore(heap[childIndex], last)) break;
+    if (!cacheCandidateBefore(times, heap[childIndex], last)) break;
     heap[index] = heap[childIndex];
     index = childIndex;
   }
@@ -779,7 +782,8 @@ function createCacheEnforcementState(data = {}, options = {}) {
     data,
     protectDurableEntries: options.protectDurableEntries === true,
     index: 0,
-    cachedEntries: [],
+    sizes: null,
+    heapSize: 0,
     total: smokeReportBytes,
     smokeReportBytes,
     phase: 'scan',
@@ -804,7 +808,7 @@ function advanceCacheEnforcement(state, options = {}) {
   const startedAt = performance.now();
   let processed = 0;
   const clearedEntries = [];
-  const shouldYield = () => processed >= maxItems || performance.now() - startedAt >= maxMs;
+  const shouldYield = () => processed >= maxItems || (options.maxMs && performance.now() - startedAt >= maxMs);
 
   while (state.phase === 'scan' && state.index < state.entryCount && !shouldYield()) {
     const order = state.index;
@@ -815,7 +819,8 @@ function advanceCacheEnforcement(state, options = {}) {
       ? 0 : entryCacheBytes(entry);
     state.total += bytes;
     if (bytes > 0) {
-      pushCacheCandidate(state.cachedEntries, { entry, bytes, sortTime: cacheSortTime(entry), order });
+      state.sizes ??= new Float64Array(state.entryCount);
+      state.sizes[order] = bytes;
     }
     processed += 1;
   }
@@ -831,24 +836,40 @@ function advanceCacheEnforcement(state, options = {}) {
         state.data.smokeReports = [];
         state.dirty = true;
       }
-      state.phase = 'clear';
+      // Most scans finish under budget. Only parse timestamps and build
+      // the eviction queue when dropping old reports was insufficient.
+      if (state.total <= state.result.limit) {
+        state.phase = 'done';
+      } else {
+        state.phase = 'order';
+        state.index = 0;
+        state.heap = new Uint32Array(state.entryCount);
+        state.times = new Float64Array(state.entryCount);
+      }
     }
   }
+  while (state.phase === 'order' && state.index < state.entryCount && !shouldYield()) {
+    const order = state.index++;
+    if (state.sizes[order]) pushCacheCandidate(state, order);
+    processed += 1;
+  }
+  if (state.phase === 'order' && state.index >= state.entryCount) state.phase = 'clear';
   while (state.phase === 'clear'
     && state.total > state.result.limit
-    && state.cachedEntries.length
+    && state.heapSize
     && clearedEntries.length < maxClears
     && !shouldYield()) {
-    const candidate = popCacheCandidate(state.cachedEntries);
-    state.total -= clearEntryCache(candidate.entry, candidate.bytes);
+    const order = popCacheCandidate(state);
+    const entry = state.entries[order];
+    state.total -= clearEntryCache(entry, state.sizes[order]);
     state.result.entries += 1;
-    state.result.clearedEntries.push(candidate.entry);
-    clearedEntries.push(candidate.entry);
+    state.result.clearedEntries.push(entry);
+    clearedEntries.push(entry);
     state.dirty = true;
     processed += 1;
   }
   if (state.phase === 'clear'
-    && (state.total <= state.result.limit || !state.cachedEntries.length)) {
+    && (state.total <= state.result.limit || !state.heapSize)) {
     state.phase = 'done';
   }
   state.result.bytesAfter = Math.max(0, state.total);

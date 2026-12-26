@@ -2570,3 +2570,17 @@ test('persists bounded custom radar instructions and clears them back to default
     assert.equal(reopened.getData().settings.brief.customPrompt, '');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('cache scans below budget never sort and sparse eviction respects timestamp ties', () => {
+  const entries = [{ id: 'empty' }, { id: 'old', contentHtml: 'a', get publishedAt() { throw Error('unnecessary sort'); } }];
+  const data = { settings: { data: { cacheLimitMb: 50 } }, entries };
+  assert.equal(enforceCacheLimit(data).bytesAfter, 1);
+  const payload = 'x'.repeat(20 * 1024 * 1024);
+  data.entries = [
+    { id: 'recent', publishedAt: 100, contentHtml: payload },
+    { id: 'empty' },
+    { id: 'older-first', publishedAt: 1, contentHtml: payload },
+    { id: 'older-second', publishedAt: 1, contentHtml: payload }
+  ];
+  assert.deepEqual(enforceCacheLimit(data).clearedEntries.map((entry) => entry.id), ['older-first']);
+});
