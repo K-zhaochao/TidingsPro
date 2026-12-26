@@ -23,3 +23,26 @@ test('Windows installer requires x64 and a known absolute Inno Setup path', (t) 
     assert.throws(() => findCompiler({ ...env, ISCC_PATH: invalid }, 'x64'), /ISCC_PATH/);
   }
 });
+
+test('installer compiles the current staged app and checksums only that version', async (t) => {
+  const { compileInstaller } = require('../../packaging/windows-resources');
+  const { version } = require('../../package.json');
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'Tidings 发布 '));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  const bundle = path.join(out, 'reader-current', 'Tidings');
+  const old = path.join(out, 'reader-old', 'Tidings');
+  for (const dir of [bundle, old]) fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(out, 'previous-Setup.exe'), 'old');
+  const name = 'TidingsPro-' + version + '-Windows-x64-Setup.exe';
+  const expected = path.join(out, name);
+  const compiler = path.join(out, 'Inno Setup 6', 'ISCC.exe');
+  t.mock.method(require('node:child_process'), 'execFileSync', (program, args) => {
+    assert.equal(program, compiler);
+    assert.deepEqual(args, ['/Qp', '/O' + out, '/DAppVersion=' + version, '/DBundle=' + bundle,
+      path.resolve(__dirname, '../../packaging/windows.iss')]);
+    fs.writeFileSync(expected, 'abc');
+  });
+  assert.equal(await compileInstaller(compiler, bundle, out), expected);
+  const manifest = fs.readFileSync(path.join(out, 'SHA256SUMS.txt'), 'ascii');
+  assert.equal(manifest, 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  ' + name + '\n');
+});

@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const childProcess = require('node:child_process');
 const { createHash } = require('node:crypto');
 const { Data, NtExecutable, NtExecutableResource, Resource } = require('resedit');
 const { version } = require('../package.json');
@@ -54,7 +54,7 @@ function findCompiler(env = process.env, arch = process.arch) {
 
 async function compileInstaller(compiler, bundle, out) {
   // Use this specific staging directory, even if dist contains older builds.
-  execFileSync(compiler, ['/Qp', '/O' + out, '/DAppVersion=' + version, '/DBundle=' + bundle,
+  childProcess.execFileSync(compiler, ['/Qp', '/O' + out, '/DAppVersion=' + version, '/DBundle=' + bundle,
     path.join(__dirname, 'windows.iss')], { stdio: 'inherit' });
   const name = 'TidingsPro-' + version + '-Windows-x64-Setup.exe';
   const file = path.join(out, name);
