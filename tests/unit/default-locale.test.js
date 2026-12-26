@@ -53,3 +53,32 @@ test('migration commit errors have localized copy and English fallback', () => {
   assert.match(fs.readFileSync(path.join(__dirname, '../../renderer/app.js'), 'utf8'),
     /ENTRY_MIGRATION_BUSY: 'error\.entryMigrationBusy'/);
 });
+
+test('paged article, reader, video and search dates agree with the full snapshot in each supported locale', (t) => {
+  const { TidingsService } = require('../../src/main/app-service');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-dates-'));
+  const service = new TidingsService(dir);
+  service.init();
+  t.after(() => {
+    clearTimeout(service.store.cacheEnforcementTimer);
+    service.store.entryStateDb?.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const feed = service.addFeed({ title: 'Dates', xmlUrl: 'https://example.org/news' });
+  const entry = {
+    id: 'date-sample', feedId: feed.id, title: 'Calendar', type: 'articles', link: 'https://example.org/date',
+    publishedAt: '2026-04-22T12:30:00.000Z', body: [{ t: 'p', zh: 'Sample' }]
+  };
+  service.store.upsertEntries(feed.id, [entry]);
+  for (const language of ['en-US', 'zh-CN', 'ja-JP', 'ko-KR', 'fr-FR', 'de-DE', 'es-ES', 'pt-BR', 'invalid_locale']) {
+    service.data.settings.general.language = language;
+    const expected = new Intl.DateTimeFormat(normalizeUiLocale(language), {
+      year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+    }).format(new Date(entry.publishedAt));
+    assert.equal(service.buildSnapshot().articles.articles.items[0].date, expected);
+    assert.equal(service.toArticleItem(entry).date, expected);
+    assert.equal(service.getEntryDetail(entry.id).date, expected);
+    assert.equal(service.toVideo(entry).time, expected);
+    assert.equal(service.searchLibrary({ type: 'articles', query: 'calendar' }).items[0].date, expected);
+  }
+});

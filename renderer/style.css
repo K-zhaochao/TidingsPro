@@ -5,7 +5,7 @@
   --border-soft: #f0f0f0;
   --text: #1f1f1f;
   --text-2: #6b6b6b;
-  --text-3: #9a9a9a;
+  --text-3: #747478;
   --hover: #ececec;
   --bg-muted: #f6f6f6;
   --bg-elevated: #ffffff;
@@ -95,6 +95,11 @@ html, body {
 .titlebar { height: 30px; -webkit-app-region: drag; flex: none; }
 [data-platform="darwin"] .titlebar { height: 44px; }
 [data-platform="win32"] .titlebar { display: none; }
+[data-platform="win32"] .view-tabs { padding-top: 10px; padding-bottom: 6px; }
+[data-platform="win32"] .view-tab { min-width: 0; padding-top: 4px; }
+[data-platform="win32"] .vt-badge { top: -5px; right: 0; }
+[data-platform="win32"] .vt-badge.is-empty { visibility: hidden; }
+[data-platform="win32"] .view-tab:not(.active) { color: var(--text-2); }
 [data-platform="win32"] .list-head,
 [data-platform="win32"] .content-head { -webkit-app-region: no-drag; }
 
@@ -126,17 +131,18 @@ html, body {
 .view-tab.view-videos.active .video-play { fill: #fff; }
 .vt-badge {
   position: absolute; top: -3px; right: 4px;
-  background: #d0d0d0; color: #fff;
+  background: #e1e3e7; color: #474b53;
   font-size: 9px; line-height: 1; padding: 2px 4px;
   border-radius: 8px; font-weight: 700; min-width: 15px; text-align: center;
 }
-.view-tab.active .vt-badge { background: var(--view-color, var(--brand)); }
+.view-tab.active .vt-badge { background: var(--view-color, var(--brand)); color: #fff; }
 
 .feeds-head {
-  height: 36px; display: flex; align-items: center; justify-content: space-between;
+  height: 36px; flex: none; display: flex; align-items: center; justify-content: space-between;
   padding: 0 14px;
 }
 .feeds-title {
+  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -151,8 +157,21 @@ html, body {
 }
 .feeds-title:hover { background: var(--hover); }
 .feeds-title.active { background: var(--brand-soft); color: var(--brand); }
-.feeds-head-right { display: flex; align-items: center; gap: 6px; }
-.feeds-count { font-size: 11px; color: var(--text-3); }
+.feeds-head-right { flex: none; display: flex; align-items: center; gap: 6px; }
+.feeds-count { white-space: nowrap; font-size: 11px; color: var(--text-3); }
+@media (max-width: 1230px) {
+  .feeds-count { display: none; }
+  .feeds-head { padding-inline: 12px 8px; }
+  .feeds-head-right { gap: 2px; }
+  .view-tabs { padding-inline: 7px; }
+  .view-tab .view-icon-all { width: 24px; }
+}
+@media (max-width: 940px) {
+  :root { --list-w: clamp(205px, 26vw, 244px); }
+  .list .list-head { padding-inline: 10px 6px; }
+  .list .list-actions { gap: 1px; }
+  .list .list-actions .icon-btn { width: 29px; }
+}
 .global-search-btn { color: var(--text-2); }
 .feeds-body { flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
 .feeds-body.is-virtual { position: relative; padding: 4px 8px 12px; }
@@ -501,6 +520,8 @@ button[data-tooltip]:not(.read-exit):not(.modal-close) { position: relative; }
 .read-exit[data-tooltip]:focus-visible::after {
   opacity: 1; transform: translate(-50%, 0);
 }
+.view-tab[data-tooltip]:first-child::after { left: 0; transform: none; }
+.view-tab[data-tooltip]:last-child::after { left: auto; right: 0; transform: none; }
 .list-actions .icon-btn[data-tooltip]:hover::after,
 .content-actions .icon-btn[data-tooltip]:hover::after,
 .feeds-head-right .icon-btn[data-tooltip]:hover::after,
@@ -624,6 +645,21 @@ button[data-tooltip]:not(.read-exit):not(.modal-close) { position: relative; }
 }
 .content-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
 .content-actions { flex: none; display: flex; gap: 2px; -webkit-app-region: no-drag; }
+/* Actions that no longer fit are available in the More menu. */
+@container (max-width: 530px) {
+  .content-actions [data-article-action]:nth-child(n+10) { display: none; }
+  .content .article-find { right: 12px; width: calc(100% - 24px); }
+}
+@container (max-width: 420px) {
+  .content-head { padding-inline: 12px 8px; }
+  .content-actions [data-article-action]:nth-child(n+8) { display: none; }
+}
+@container (max-width: 360px) {
+  .content-actions [data-article-action]:nth-child(n+6) { display: none; }
+}
+@container (max-width: 290px) {
+  .content-actions [data-article-action]:nth-child(n+4) { display: none; }
+}
 .content-body { min-width: 0; flex: 1; overflow: hidden auto; padding: 28px clamp(18px, 4%, 48px) 80px; user-select: text; scrollbar-gutter: stable; }
 
 .cb-wrap { width: 100%; min-width: 0; max-width: 680px; margin: 0 auto; user-select: text; }
@@ -1786,11 +1822,11 @@ button[data-tooltip]:not(.read-exit):not(.modal-close) { position: relative; }
 .modal-mask {
   position: fixed; inset: 0; background: rgba(0,0,0,.28);
   display: none; align-items: flex-start; justify-content: center; z-index: 100;
-  backdrop-filter: blur(3px); padding-top: 90px;
+  backdrop-filter: blur(3px); padding: clamp(12px, 6vh, 60px) 0 12px;
 }
 .modal-mask.open { display: flex; }
 .modal {
-  position: relative; width: 560px; max-width: 90vw;
+  position: relative; width: 560px; max-width: 90vw; max-height: 100%; overflow-y: auto; overscroll-behavior: contain;
   background: var(--bg-panel); border: 1px solid var(--border);
   border-radius: 18px; padding: 34px 36px;
   box-shadow: 0 20px 60px rgba(0,0,0,.18);
@@ -2829,6 +2865,10 @@ button[data-tooltip]:not(.read-exit):not(.modal-close) { position: relative; }
 .about-identity p { color: var(--text-2); line-height: 1.7; font-size: 13px; margin: 12px auto 0; max-width: 620px; }
 .about-logo { width: 48px; height: 48px; border-radius: 14px; background: var(--brand); color: #fff; display: grid; place-items: center; margin: 0 auto 10px; font-weight: 800; }
 .about-app-name { font-size: 18px; font-weight: 800; margin-bottom: 6px; }
+/* Preserve the chat draft without obscuring dialog controls. */
+body:has(> .settings-mask.open, > .modal-mask.open, > .global-search-mask.open, > .confirm-mask.open, > .image-viewer.open) #assistantRoot {
+  display: none;
+}
 .assistant-ball {
   position: fixed; right: 18px; bottom: 16px; z-index: 170;
   width: 44px; height: 44px; border: none; border-radius: 14px;
@@ -2856,6 +2896,18 @@ button[data-tooltip]:not(.read-exit):not(.modal-close) { position: relative; }
   box-shadow: 0 8px 20px rgba(0,0,0,.16);
 }
 .assistant-ball:hover .assistant-ball-tip { opacity: 1; transform: translateY(0); }
+/* On compact windows keep the reading column clear when the sidebar
+   footer has space. Leave the account status and reading mode untouched. */
+@media (max-width: 1024px) {
+  #app:not(.reading):has(#remoteAccountStatus[hidden]) ~ #assistantRoot .assistant-ball {
+    left: calc(var(--feeds-w) - 50px); right: auto; bottom: 8px;
+    width: 36px; height: 36px; border-radius: 11px;
+    box-shadow: 0 3px 9px rgba(255,92,0,.18);
+  }
+  #app:not(.reading):has(#remoteAccountStatus[hidden]) ~ #assistantRoot .assistant-ball-tip {
+    left: 0; right: auto;
+  }
+}
 .assistant-panel {
   position: fixed; right: 20px; bottom: 18px; z-index: 180;
   width: 440px; max-width: calc(100vw - 40px); height: 640px; max-height: calc(100vh - 44px);
@@ -3379,6 +3431,18 @@ button[data-tooltip]:not(.read-exit):not(.modal-close) { position: relative; }
   color: #fff;
 }
 
+@media (max-height: 650px) {
+  .global-search-mask { place-items: center; padding: 12px; }
+  .global-search-dialog { height: min(92vh, 540px); min-height: 0; grid-template-rows: 58px minmax(0, 1fr) 52px; }
+  .modal-mask { padding-block: 12px; }
+  .modal { padding: 20px 24px; }
+  .modal-inner { padding: 14px 18px; }
+  .modal h1 { font-size: 20px; }
+  .modal-sub { margin: 6px 0 12px; }
+  .modal-input.modal-textarea { min-height: 70px; height: 76px; }
+  .modal-search { margin-top: 10px; }
+  .settings-nav { overflow-y: auto; }
+}
 @media (max-width: 900px) {
   .settings { width: 96vw; }
   .settings-nav { width: 160px; }
@@ -3606,8 +3670,8 @@ button[data-tooltip]:not(.read-exit):not(.modal-close) { position: relative; }
 .note-editor-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .note-editor-footer [data-note-save] { background: var(--brand); color: #fff; }
 .app.notes-mode { --list-w: clamp(280px, 27vw, 350px); }
-.notes-mode .feeds-title { white-space: nowrap; }
-@media (max-width: 1120px) { .notes-mode .feeds-count { display: none; } }
+.notes-mode .list-body { contain: layout paint style; overscroll-behavior: contain; }
+@media (max-width: 900px) { .app.notes-mode { --list-w: clamp(236px, 30vw, 268px); } }
 .notes-tools {
   flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
   gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border-soft);

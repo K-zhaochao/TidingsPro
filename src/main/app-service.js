@@ -52,7 +52,7 @@ const {
 const { createErrorDiagnostic, formatErrorDiagnostic, normalizeError } = require('./error-diagnostics');
 const aiService = require('./ai-service');
 const { AI_DISCLOSURE_VERSION, INSECURE_HTTP_CONSENT_VERSION, disclosureFor, endpointOrigin } = require('./ai-consent');
-const { DEFAULT_SETTINGS, SETTINGS_NAV, VIEW_DEFS } = require('./defaults');
+const { DEFAULT_SETTINGS, SETTINGS_NAV, VIEW_DEFS, normalizeUiLocale } = require('./defaults');
 const APP_VERSION = require('../../package.json').version;
 const {
   SUPPORTED_BRIEF_VIEWS,
@@ -6116,7 +6116,7 @@ class TidingsService {
     }
     const visibleEntriesByView = new Map(VIEW_DEFS.map((view) => [view.key, []]));
     const displayDateByEntryId = new Map();
-    const displayLocale = data.settings.general?.language || uiLocale(data.settings);
+    const displayLocale = normalizeUiLocale(data.settings.general?.language);
     for (const entry of visibleEntries) {
       displayDateByEntryId.set(entry.id, displayDate(entryTimelineAt(entry), displayLocale));
       for (const view of VIEW_DEFS) {
@@ -6611,7 +6611,7 @@ class TidingsService {
         feedIds: entry.feedIds || [entry.feedId],
         title: entry.title,
         source: entry.sourceTitle || entry.author || 'RSS',
-        date: displayDate(entryTimelineAt(entry), uiLocale(this.data.settings)),
+        date: displayDate(entryTimelineAt(entry), normalizeUiLocale(this.data.settings.general?.language)),
         unread: !entry.read,
         starred: !!entry.starred,
         viewType: entry.type || 'articles'
@@ -6832,7 +6832,7 @@ class TidingsService {
     }
   }
 
-  toArticleItem(entry, formattedDate = displayDate(entryTimelineAt(entry))) {
+  toArticleItem(entry, formattedDate = displayDate(entryTimelineAt(entry), normalizeUiLocale(this.data.settings.general?.language))) {
     const bodyExpected = entryExpectsBody(entry);
     const remoteAuthoritative = !!entry.accountId;
     const hasListExcerpt = Object.hasOwn(entry, 'listExcerpt');
@@ -6915,7 +6915,7 @@ class TidingsService {
     };
   }
 
-  toContent(entry, formattedDate = displayDate(entryTimelineAt(entry))) {
+  toContent(entry, formattedDate = displayDate(entryTimelineAt(entry), normalizeUiLocale(this.data.settings.general?.language))) {
     const bodyExpected = entryExpectsBody(entry);
     const remoteAuthoritative = !!entry.accountId;
     const language = translationLanguage(this.data.settings);
@@ -7028,7 +7028,7 @@ class TidingsService {
     };
   }
 
-  toVideo(entry, formattedDate = displayDate(entryTimelineAt(entry))) {
+  toVideo(entry, formattedDate = displayDate(entryTimelineAt(entry), normalizeUiLocale(this.data.settings.general?.language))) {
     return {
       id: entry.id,
       feedId: entry.feedId,
@@ -7087,7 +7087,7 @@ class TidingsService {
       iconUrl: feed.iconUrl || faviconCandidate(feed),
       categoryName: resolvedCategoryName,
       latestAt: latestEntryIso,
-      latestLabel: displayShortDateTime(latestEntryIso, uiLocale(this.data.settings)),
+      latestLabel: displayShortDateTime(latestEntryIso, normalizeUiLocale(this.data.settings.general?.language)),
       tags: feed.tags || []
     };
   }

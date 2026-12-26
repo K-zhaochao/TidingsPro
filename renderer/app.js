@@ -4451,7 +4451,10 @@ function renderTabs(options = {}) {
         const active = view.key === state.view;
         button.className = `view-tab view-${view.key}${active ? ' active' : ''}`;
         const badge = button.querySelector('.vt-badge');
-        if (badge) badge.textContent = view.badge || '';
+        if (badge) {
+          badge.textContent = view.badge || '';
+          badge.classList.toggle('is-empty', !Number(view.unreadCount) && !Number.parseInt(view.badge, 10));
+        }
         button.setAttribute('aria-selected', active ? 'true' : 'false');
         if (active) button.setAttribute('aria-current', 'page');
         else button.removeAttribute('aria-current');
@@ -4465,7 +4468,7 @@ function renderTabs(options = {}) {
     const b = document.createElement('button');
     const label = viewLabel(view.key);
     b.className = `view-tab view-${view.key}` + (view.key === state.view ? ' active' : '');
-    b.innerHTML = `${ICONS[view.key] || ''}<span class="vt-badge">${esc(view.badge)}</span>`;
+    b.innerHTML = `${ICONS[view.key] || ''}<span class="vt-badge${!Number(view.unreadCount) && !Number.parseInt(view.badge, 10) ? ' is-empty' : ''}">${esc(view.badge)}</span>`;
     b.dataset.tooltip = label;
     b.dataset.viewKey = view.key;
     b.setAttribute('role', 'tab');
@@ -4661,7 +4664,7 @@ function feedTreeRowMarkup(row) {
   if (row.kind === 'favorite' || row.kind === 'radar' || row.kind === 'notes') {
     const active = row.kind === 'notes' ? state.showNotes : (row.kind === 'favorite' ? state.showFavorites : state.showRadar);
     const icon = row.kind === 'notes' ? '✎' : (row.kind === 'favorite' ? '★' : 'AI');
-    const label = t(row.kind === 'notes' ? 'notes.title' : (row.kind === 'favorite' ? 'actions.star' : 'list.radar'));
+    const label = t(row.kind === 'notes' ? 'notes.title' : (row.kind === 'favorite' ? 'list.saved' : 'list.radar'));
     return `<button type="button" class="feed-fav-entry${active ? ' active' : ''}" data-feed-action="${row.kind}" aria-current="${active ? 'page' : 'false'}"><span class="ffe-icon">${icon}</span><span>${esc(label)}</span><span class="ffe-num">${row.count || ''}</span></button>`;
   }
   if (row.kind === 'account') {
@@ -5093,6 +5096,7 @@ function renderViewMeta() {
     title.textContent = viewLabel(state.view) || meta.title;
     title.title = t('feeds.scope.openAll');
     title.setAttribute('aria-label', t('feeds.scope.openAll'));
+    title.setAttribute('aria-description', meta.count || '');
     title.classList.toggle('active', !state.showFavorites && !state.showRadar && !state.activeFeedId && !state.activeCategoryId && state.activeAccountId === null);
   }
   $('#feedsCount').textContent = meta.count;
@@ -8760,7 +8764,11 @@ function showArticleMoreMenu(event) {
   if (!content || content.isBrief) return;
   const rect = event.currentTarget.getBoundingClientRect();
   const layout = normalizeArticleToolbarLayout();
-  const moreItems = layout.more.map((actionId) => articleMenuItem(actionId, content));
+  const overflow = layout.quick.filter((actionId) => {
+    const button = document.getElementById(ARTICLE_TOOLBAR_META[actionId].buttonId);
+    return button && !button.hidden && !button.getClientRects().length;
+  });
+  const moreItems = [...overflow, ...layout.more].map((actionId) => articleMenuItem(actionId, content));
   showContextMenu([
     { section: t('article.actions') },
     ...moreItems,
@@ -11916,7 +11924,7 @@ function wireGlobalEvents() {
   $('#feedsBody').addEventListener('scroll', scheduleFeedTreeRender, { passive: true });
   $('#listBody').addEventListener('scroll', () => {
     noteInteraction();
-    scheduleVirtualListRender();
+    if (!state.showNotes) scheduleVirtualListRender();
   }, { passive: true });
   $('#contentBody').addEventListener('scroll', () => {
     noteInteraction();

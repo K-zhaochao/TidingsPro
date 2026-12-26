@@ -77,6 +77,28 @@ async function main() {
       await page.keyboard.press('Escape');
       await expect(page.locator('#globalSearchModal')).toBeHidden();
       if (stage === 'upgrade') {
+        await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(900, 600));
+        await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(900);
+        const layout = await page.evaluate(() => {
+          const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+          return {
+            platform: document.documentElement.dataset.platform,
+            oneLine: rect('#feedsTitle').height <= rect('.feeds-head').height,
+            toolbar: rect('#btnMore').right <= innerWidth,
+            sidebar: rect('#assistantBall').right <= rect('#list').left
+          };
+        });
+        assert.deepEqual(layout, { platform: 'win32', oneLine: true, toolbar: true, sidebar: true });
+        await page.locator('#btnSettings').click();
+        await expect(page.locator('#settingsModal')).toBeVisible();
+        await expect(page.locator('#assistantBall')).toBeHidden();
+        await page.keyboard.press('Escape');
+        await page.locator('#btnAdd').click();
+        await expect(page.locator('#addInput')).toBeFocused();
+        await page.locator('#importOpmlTool').scrollIntoViewIfNeeded();
+        await expect(page.locator('#importOpmlTool')).toBeInViewport({ ratio: 0.95 });
+        await page.keyboard.press('Escape');
+        console.log('Verified native compact window and dialog layout');
         const pdf = path.join(dir, '导出 测试.pdf');
         await app.evaluate(({ dialog }, filePath) => {
           dialog.showSaveDialog = async () => ({ canceled: false, filePath });

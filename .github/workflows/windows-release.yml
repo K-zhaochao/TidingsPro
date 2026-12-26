@@ -29,6 +29,13 @@ jobs:
           "VERSION=$version" >> $env:GITHUB_ENV
           "tag=v$version" >> $env:GITHUB_OUTPUT
       - run: npm ci
+      - name: Test reader and Windows regressions
+        run: >-
+          node --test --test-concurrency=1
+          tests/unit/window-state.test.js tests/unit/shortcut-utils.test.js
+          tests/unit/opml.test.js tests/unit/article-find.test.js
+          tests/unit/entry-detail-cache.test.js tests/unit/playback-history.test.js
+          tests/unit/article-export.test.js tests/unit/default-locale.test.js
       - run: npm run build
       - name: Compile installer
         run: |
