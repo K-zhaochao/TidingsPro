@@ -3679,7 +3679,7 @@ body:has(> .settings-mask.open, > .modal-mask.open, > .global-search-mask.open, 
 .note-color.selected svg { display: block; }
 .note-color.selected { outline: 1px solid var(--text-2); outline-offset: 2px; }
 .note-popover button:focus-visible, .note-row button:focus-visible, .notes-tools button:focus-visible, .note-context button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.note-editor { width: 460px; padding: 20px; overflow-y: auto; }
+.note-editor { will-change: auto; width: 460px; padding: 20px; overflow-y: auto; }
 .note-editor strong { font-size: 14px; }
 .note-editor blockquote { max-height: 90px; overflow: auto; font-size: 13px; line-height: 1.7; color: var(--text-2); margin: 14px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note-editor textarea { display: block; box-sizing: border-box; width: 100%; min-height: min(180px, 30vh); max-height: 45vh; margin: 16px 0; padding: 12px; resize: vertical; border: 1px solid var(--border); border-radius: 7px; background: var(--input-bg); color: var(--text); font: inherit; font-size: 14px; line-height: 1.8; }

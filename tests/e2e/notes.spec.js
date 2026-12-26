@@ -4,10 +4,20 @@ const os = require('node:os');
 const path = require('node:path');
 const { ARTICLE_EXTRACT_VERSION } = require('../../src/main/app-service');
 const { JsonStore } = require('../../src/main/store');
+const { withDesktop } = require('../perf/desktop-app');
 
 const sentence = 'A thoughtful reader keeps a passage worth revisiting.';
 function seed(dir) {
-  const store = new JsonStore(dir); store.load();
+  const store = new JsonStore(dir);
+  try {
+    store.load();
+    seedArticle(store);
+  } finally {
+    clearTimeout(store.cacheEnforcementTimer);
+    store.entryStateDb?.close();
+  }
+}
+function seedArticle(store) {
   store.updateSettings({ general: { language: 'en-US', markReadRule: 'manual' }, brief: { autoGenerateEnabled: false }, ai: { autoSummary: false } });
   const feed = store.upsertFeed({ title: 'Reading journal', xmlUrl: 'https://example.com/notes.xml', type: 'articles' });
   store.upsertEntries(feed.id, [{ id: 'note-article', title: 'A little room for thought', type: 'articles',
@@ -111,17 +121,17 @@ test('Highlights, thoughts, colors, AI context and restart recovery in both them
 for (const count of [10, 50, 200, 2000]) {
   test(`notes render a bounded page and remain responsive at ${count} annotations`, async () => {
     test.setTimeout(60000);
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-notes-perf-')); seed(dir);
-    const { NoteStore } = require('../../src/main/note-store');
-    const notes = new NoteStore(dir);
-    for (let i = 0; i < count; i += 1) await notes.request('save', {
-      entryId: 'note-article', title: `Thought ${i}`, link: 'https://example.com/thought',
-      color: 'yellow', thought: `My thought ${i}`, anchor: { exact: sentence, prefix: '', suffix: '', start: 0 }
-    });
-    await notes.close();
-    const app = await launch(dir);
-    try {
-      const page = await app.firstWindow();
+    await withDesktop('tidings-notes-perf-', async (store) => {
+      seedArticle(store);
+      const { NoteStore } = require('../../src/main/note-store');
+      const notes = new NoteStore(store.dataDir);
+      try {
+        for (let i = 0; i < count; i += 1) await notes.request('save', {
+          entryId: 'note-article', title: `Thought ${i}`, link: 'https://example.com/thought',
+          color: 'yellow', thought: `My thought ${i}`, anchor: { exact: sentence, prefix: '', suffix: '', start: 0 }
+        });
+      } finally { await notes.close(); }
+    }, async (page) => {
       await page.locator('#listBody .art-item').first().click();
       await expect.poll(() => page.evaluate(() => noteUi.notes.length), { timeout: 20000 }).toBe(count);
       const originalArticle = await page.locator('[data-article-body]').elementHandle();
@@ -167,7 +177,7 @@ for (const count of [10, 50, 200, 2000]) {
         await expect(page.locator('.note-row')).toHaveCount(10);
         await expect(page.locator('.note-source').first()).toHaveText(`Thought ${count - 11}`);
       }
-    } finally { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+    }, process.env.TIDINGS_NOTES_INSTALLED, 'en-US');
   });
 }
 

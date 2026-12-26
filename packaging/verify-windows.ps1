@@ -82,6 +82,15 @@ if ($Stage -eq 'benchmark') {
             $failed = $true
         }
     }
+    if ($Label -eq 'current') {
+        # Reuse the existing Playwright assertions for 10, 50, 200 and 2,000 notes.
+        $env:TIDINGS_NOTES_INSTALLED = $exe
+        $env:PLAYWRIGHT_JSON_OUTPUT_FILE = Join-Path $reportDir 'notes.json'
+        node node_modules/@playwright/test/cli.js test tests/e2e/notes.spec.js --workers=1 --grep 'notes render a bounded page' '--reporter=list,json'
+        if ($LASTEXITCODE) { $failed = $true }
+        $notes = Get-Content $env:PLAYWRIGHT_JSON_OUTPUT_FILE -Raw | ConvertFrom-Json
+        if ($notes.stats.expected -ne 4) { $failed = $true }
+    }
     # Keep the old release as a reference. Save both reports and verify
     # uninstall before failing the optional comparison for a slow candidate.
     if ($failed -and $Label -eq 'current') {

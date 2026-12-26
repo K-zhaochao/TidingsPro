@@ -12,20 +12,22 @@ function fromCommandLine() {
   return (prefix, seed, measure) => withDesktop(prefix, seed, measure, args[1]);
 }
 
-async function withDesktop(prefix, seed, measure, executablePath) {
+async function withDesktop(prefix, seed, measure, executablePath, locale) {
+  if (executablePath && !path.isAbsolute(executablePath)) throw new Error('Expected an absolute application path');
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   let app;
   try {
-    const store = new JsonStore(dataDir, { initialLocale: 'zh-CN' });
+    const store = new JsonStore(dataDir, { initialLocale: locale || 'zh-CN' });
     try {
       store.load();
-      seed(store);
+      await seed(store);
     } finally {
       // An open SQLite file can prevent cleanup on Windows.
       clearTimeout(store.cacheEnforcementTimer);
       store.entryStateDb?.close();
     }
     const env = { ...process.env, TIDINGS_DATA_DIR: dataDir, TIDINGS_DISABLE_AUTO_REFRESH: '1' };
+    if (locale) env.TIDINGS_UI_LOCALE = locale;
     if (executablePath) {
       delete env.TIDINGS_ENABLE_TEST_API;
       app = await electron.launch({ executablePath, cwd: path.dirname(executablePath), env, timeout: 45000 });

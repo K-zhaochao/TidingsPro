@@ -155,7 +155,7 @@ function selectedNoteAnchor() {
   const rect = range.getBoundingClientRect();
   return { anchor: { exact, start, prefix: index.text.slice(Math.max(0, start - 64), start), suffix: index.text.slice(end, end + 64) }, rect };
 }
-function notePopover(rect) {
+function notePopover(rect, { deferMount = false } = {}) {
   dismissNotePopover();
   const element = document.createElement('section');
   element.id = 'notePopover';
@@ -163,7 +163,7 @@ function notePopover(rect) {
   element.setAttribute('aria-label', t('notes.selectionActions'));
   element.style.left = `${Math.max(12, rect?.left || $('#contentBody').getBoundingClientRect().left + 24)}px`;
   element.style.top = `${Math.max(12, (rect?.bottom || 130) + 8)}px`;
-  document.body.append(element);
+  if (!deferMount) document.body.append(element);
   requestAnimationFrame(() => {
     if (!element.isConnected) return;
     const bounds = element.getBoundingClientRect();
@@ -314,7 +314,9 @@ function noteEditorFields() {
 }
 
 function editNote(note, rect) {
-  const element = notePopover(rect);
+  // Mount the fully populated editor once. Keep focus synchronous so the
+  // first keystroke or composition goes directly into this note's textarea.
+  const element = notePopover(rect, { deferMount: true });
   element.classList.add('note-editor');
   element.setAttribute('role', 'dialog');
   element.setAttribute('aria-label', t('notes.write'));
@@ -344,6 +346,7 @@ function editNote(note, rect) {
   fields.querySelector('[data-note-save]').onclick = () => saveArticleNote({ ...note, color, thought: input.value }, element);
   applyFastTooltips(fields);
   element.append(fields);
+  document.body.append(element);
   input.focus({ preventScroll: true });
 }
 function restoreNoteSource() {
