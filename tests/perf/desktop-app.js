@@ -4,13 +4,15 @@ const os = require('node:os');
 const path = require('node:path');
 const { JsonStore } = require('../../src/main/store');
 
-const args = process.argv.slice(2);
-if (args.length && (args.length !== 2 || args[0] !== '--installed' || !path.isAbsolute(args[1]))) {
-  throw new Error('Use --installed with the absolute path to the installed application executable');
+function fromCommandLine() {
+  const args = process.argv.slice(2);
+  if (args.length && (args.length !== 2 || args[0] !== '--installed' || !path.isAbsolute(args[1]))) {
+    throw new Error('Use --installed with the absolute path to the installed application executable');
+  }
+  return (prefix, seed, measure) => withDesktop(prefix, seed, measure, args[1]);
 }
-const executablePath = args[1];
 
-async function withDesktop(prefix, seed, measure) {
+async function withDesktop(prefix, seed, measure, executablePath) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   let app;
   try {
@@ -46,4 +48,4 @@ async function withDesktop(prefix, seed, measure) {
   }
 }
 
-module.exports = { withDesktop };
+module.exports = { withDesktop, fromCommandLine };

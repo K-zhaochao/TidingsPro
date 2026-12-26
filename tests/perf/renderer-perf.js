@@ -1,4 +1,4 @@
-const { withDesktop } = require('./desktop-app');
+const withDesktop = require('./desktop-app').fromCommandLine();
 const { ARTICLE_EXTRACT_VERSION } = require('../../src/main/app-service');
 
 const counts = String(process.env.TIDINGS_PERF_COUNTS || '10,50,200,2000')

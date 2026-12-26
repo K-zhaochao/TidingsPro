@@ -1410,7 +1410,7 @@ button[data-tooltip]:not(.read-exit):not(.modal-close) { position: relative; }
   overflow-anchor: none;
 }
 .media-virtual-spacer { width: 1px; opacity: 0; pointer-events: none; }
-.media-virtual-window {
+.is-media-virtual .media-virtual-window {
   position: absolute;
   top: 0;
   left: 24px;

@@ -8031,6 +8031,10 @@ test('keeps full media counts and marks only the selected query across pages wit
   }
 });
 
+test('fills large video grids, pages without a scrollbar and releases extra cards on resize', async () => {
+  await require('../large-media-grid').verifyLargeMediaGrid();
+});
+
 test('keeps paged media DOM bounded and reaches entries after the first 200', async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-e2e-media-window-'));
   const store = new JsonStore(dataDir);

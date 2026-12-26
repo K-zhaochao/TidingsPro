@@ -283,7 +283,6 @@ const state = {
   mediaVirtualRange: '',
   mediaVirtualVisibleRange: '',
   mediaVirtualPool: [],
-  mediaVirtualMetrics: null,
   mediaVirtualStart: -1,
   mediaVirtualLayout: '',
   feedTreeRows: [],
@@ -7561,7 +7560,6 @@ function resetMediaVirtualState(body) {
   state.mediaVirtualRange = '';
   state.mediaVirtualVisibleRange = '';
   state.mediaVirtualPool = [];
-  state.mediaVirtualMetrics = null;
   state.mediaVirtualStart = -1;
   state.mediaVirtualLayout = '';
   body?.classList.remove('is-media-virtual');
@@ -7761,13 +7759,18 @@ function renderMediaVirtualWindow(force = false) {
   const type = state.view;
   const metrics = mediaVirtualMetrics(body, type, items.length);
   const scrollTop = body.scrollTop;
+  const viewportHeight = Math.max(1, body.clientHeight);
+  const totalHeight = metrics.paddingTop + metrics.totalRows * metrics.rowHeight + metrics.paddingBottom;
+  const nearEnd = scrollTop + viewportHeight >= totalHeight - metrics.rowHeight * 3;
   const firstVisibleRow = Math.max(0, Math.floor((scrollTop - metrics.paddingTop) / metrics.rowHeight));
-  const poolSize = Math.min(MEDIA_VIRTUAL_POOL_SIZE, items.length);
+  // A partially scrolled row and both overscan margins must fit even at 4K.
+  const poolRows = Math.ceil(viewportHeight / metrics.rowHeight) + 1 + MEDIA_VIRTUAL_OVERSCAN_ROWS * 2;
+  const poolSize = Math.min(items.length, Math.max(MEDIA_VIRTUAL_POOL_SIZE, poolRows * metrics.columns));
   const maxStart = Math.max(0, Math.ceil((items.length - poolSize) / metrics.columns) * metrics.columns);
   const layout = `${type}:${metrics.columns}:${metrics.rowHeight}`;
   const visibleStart = Math.max(0, (firstVisibleRow - MEDIA_VIRTUAL_OVERSCAN_ROWS) * metrics.columns);
   const visibleEndRow = Math.ceil(
-    (scrollTop + Math.max(1, body.clientHeight) - metrics.paddingTop) / metrics.rowHeight
+    (scrollTop + viewportHeight - metrics.paddingTop) / metrics.rowHeight
   ) + MEDIA_VIRTUAL_OVERSCAN_ROWS;
   const visibleEnd = Math.min(items.length, Math.max(0, visibleEndRow) * metrics.columns);
   const visibleRange = `${visibleStart}:${visibleEnd}`;
@@ -7781,25 +7784,29 @@ function renderMediaVirtualWindow(force = false) {
   const start = canKeepWindow
     ? currentStart
     : Math.min(Math.floor(visibleStart / metrics.columns) * metrics.columns, maxStart);
-  const end = Math.min(items.length, start + MEDIA_VIRTUAL_POOL_SIZE);
-  const range = `${type}:${metrics.columns}:${metrics.rowHeight}:${start}:${end}`;
-  state.mediaVirtualMetrics = metrics;
+  const end = Math.min(items.length, start + poolSize);
+  const range = `${layout}:${start}:${end}:${poolSize}`;
   state.mediaVirtualStart = start;
   state.mediaVirtualLayout = layout;
   const visibleRangeChanged = visibleRange !== state.mediaVirtualVisibleRange;
   state.mediaVirtualVisibleRange = visibleRange;
   if (!force && range === state.mediaVirtualRange) {
     if (visibleRangeChanged) scheduleVisibleFeedScopeSync(0);
-    return;
+    return nearEnd;
   }
   state.mediaVirtualRange = range;
-  spacer.style.height = `${metrics.paddingTop + metrics.totalRows * metrics.rowHeight + metrics.paddingBottom}px`;
+  spacer.style.height = `${totalHeight}px`;
   windowEl.style.setProperty('--media-columns', String(metrics.columns));
   windowEl.style.setProperty('--media-gap', `${metrics.gap}px`);
   windowEl.style.setProperty('--media-row-height', `${metrics.rowHeight}px`);
   windowEl.style.transform = `translateY(${metrics.paddingTop + Math.floor(start / metrics.columns) * metrics.rowHeight}px)`;
   if (!force && currentStart >= 0) {
     rotateVirtualPool(windowEl, state.mediaVirtualPool, start - currentStart, poolSize);
+  }
+  while (state.mediaVirtualPool.length > poolSize) {
+    const card = state.mediaVirtualPool.pop();
+    cancelProxiedImageTasksWithin(card);
+    card.remove();
   }
   while (state.mediaVirtualPool.length < poolSize) {
     const card = document.createElement(type === 'videos' ? 'article' : 'div');
@@ -7825,16 +7832,16 @@ function renderMediaVirtualWindow(force = false) {
   });
   wireMediaImages(windowEl);
   scheduleVisibleFeedScopeSync(0);
+  // On a very large display a whole page may fit without a scroll event.
+  if (force && totalHeight <= viewportHeight && state.mediaListPage.nextCursor != null) scheduleMediaVirtualRender();
+  return nearEnd;
 }
 
 async function maybeLoadNextMediaPage() {
   if (!state.mediaVirtualActive || state.mediaListPage.loading || state.mediaListPage.nextCursor === null) return;
-  const body = $('#contentBody');
-  const metrics = state.mediaVirtualMetrics;
-  if (!body || !metrics || body.scrollTop + body.clientHeight < body.scrollHeight - metrics.rowHeight * 3) return;
   const view = state.view;
   await loadMediaListPage();
-  if (state.view !== view) return;
+  if (state.view !== view || !state.mediaVirtualActive) return;
   state.mediaVirtualItems = visibleMediaItems(view === 'videos' ? (appData.videos || []) : (appData.pictures || []));
   state.mediaVirtualRange = '';
   renderMediaVirtualWindow(true);
@@ -7844,8 +7851,7 @@ function scheduleMediaVirtualRender() {
   if (!state.mediaVirtualActive || state.mediaVirtualFrame) return;
   state.mediaVirtualFrame = requestAnimationFrame(() => {
     state.mediaVirtualFrame = 0;
-    renderMediaVirtualWindow();
-    maybeLoadNextMediaPage().catch(() => {});
+    if (renderMediaVirtualWindow()) maybeLoadNextMediaPage().catch(() => {});
   });
 }
 

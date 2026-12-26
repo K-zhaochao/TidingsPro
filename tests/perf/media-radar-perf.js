@@ -1,4 +1,4 @@
-const { withDesktop } = require('./desktop-app');
+const withDesktop = require('./desktop-app').fromCommandLine();
 
 const counts = String(process.env.TIDINGS_MEDIA_PERF_COUNTS || '10,50,200,2000')
   .split(',').map(Number).filter((value) => Number.isFinite(value) && value > 0);

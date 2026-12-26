@@ -199,6 +199,10 @@ async function main() {
     await app.close();
   }
   if (!legacy) assert.ok(fs.existsSync(path.join(dir, 'window-state.json')));
+  if (stage === 'restart') {
+    await require('./large-media-grid').verifyLargeMediaGrid(executablePath);
+    console.log('Verified installed video grid pagination and resizing at 5K, 4K, QHD and HD');
+  }
   console.log('Verified', stage);
 }
 
