@@ -44,3 +44,43 @@ test('persists normal bounds separately from maximized state, tolerating corrupt
   assert.equal(restored.bounds.width, 980);
   assert.equal(restored.bounds.y, 100);
 });
+
+test('coalesces display changes, preserves maximized state and fits the restored window after undocking', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const laptop = { id: 1, workArea: { x: 0, y: 20, width: 800, height: 540 } };
+  const screen = Object.assign(new EventEmitter(), {
+    getAllDisplays: () => [laptop], getPrimaryDisplay: () => laptop
+  });
+  const changes = [];
+  let minimum = [900, 600];
+  let frame = { x: -1200, y: 100, width: 1100, height: 610 };
+  let maximized = true;
+  const win = Object.assign(new EventEmitter(), {
+    isDestroyed: () => false, isMaximized: () => maximized, isMinimized: () => false, isFullScreen: () => false,
+    getBounds: () => frame, getMinimumSize: () => minimum,
+    setMinimumSize: (...size) => { minimum = size; changes.push('min'); },
+    setBounds: (bounds) => { frame = bounds; changes.push('resize'); }
+  });
+  rememberWindowPlacement(win, '', screen);
+  screen.emit('display-removed', {}, left);
+  screen.emit('display-metrics-changed', {}, laptop, ['workArea', 'scaleFactor']);
+  t.mock.timers.tick(200);
+  assert.deepEqual(changes, []);
+  maximized = false;
+  win.emit('unmaximize');
+  t.mock.timers.tick(200);
+  assert.deepEqual(changes, ['min', 'resize']);
+  assert.deepEqual(minimum, [800, 540]);
+  assert.deepEqual(frame, laptop.workArea);
+  screen.emit('display-metrics-changed');
+  t.mock.timers.tick(200);
+  assert.equal(changes.length, 2);
+  screen.emit('display-removed');
+  win.emit('closed');
+  assert.equal(screen.listenerCount('display-removed'), 0);
+  assert.equal(screen.listenerCount('display-metrics-changed'), 0);
+  assert.equal(win.listenerCount('restore'), 0);
+  frame = { x: -1400, y: 30, width: 1024, height: 768 };
+  t.mock.timers.tick(300);
+  assert.equal(changes.length, 2);
+});

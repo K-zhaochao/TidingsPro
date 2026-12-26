@@ -220,7 +220,7 @@ function createWindow() {
     }
   });
   if (placement) {
-    rememberWindowPlacement(win, dataDir);
+    rememberWindowPlacement(win, dataDir, screen);
     if (placement.maximized) win.maximize();
   }
   win.on('focus', () => service?.signalForegroundActivity?.());

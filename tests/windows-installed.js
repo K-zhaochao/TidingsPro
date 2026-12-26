@@ -52,10 +52,31 @@ async function verifyInstalledFeed(page) {
   }
 }
 
+async function verifyDisplayChange(app) {
+  // Simulate losing an external monitor using the packaged window and the
+  // runner's actual available work area, without changing system settings.
+  await app.evaluate(({ BrowserWindow, screen }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    const left = Math.min(...screen.getAllDisplays().map(({ bounds }) => bounds.x));
+    win.setPosition(left - win.getBounds().width - 800, -2000);
+    screen.emit('display-metrics-changed', {}, screen.getPrimaryDisplay(), ['workArea', 'scaleFactor']);
+  });
+  await expect.poll(() => app.evaluate(({ BrowserWindow, screen }) => {
+    const frame = BrowserWindow.getAllWindows()[0].getBounds();
+    const area = screen.getDisplayMatching(frame).workArea;
+    // The invisible resize border can extend a few pixels past the work area.
+    return frame.x >= area.x - 10 && frame.y >= area.y - 10
+      && frame.x + frame.width <= area.x + area.width + 10
+      && frame.y + frame.height <= area.y + area.height + 10;
+  })).toBe(true);
+  console.log('Verified recovery from off-screen window after display change');
+}
+
 async function main() {
   assert.equal(process.platform, 'win32');
   assert.ok(['seed', 'upgrade', 'restart'].includes(stage));
   const legacy = stage === 'seed' && process.env.UPGRADE_FROM === '2.0.0';
+  console.log('Starting installed app test', stage, legacy ? '2.0.0' : version);
   if (stage === 'seed') {
     fs.mkdirSync(dir);
     const store = new JsonStore(dir);
@@ -160,10 +181,12 @@ async function main() {
         const size = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getNormalBounds());
         const expected = JSON.parse(fs.readFileSync(path.join(dir, 'expected-size.json')));
         assert.ok(Math.abs(size.width - expected.width) <= 1 && Math.abs(size.height - expected.height) <= 1);
+        await verifyDisplayChange(app);
         await verifyInstalledFeed(page);
       }
     }
   } finally {
+    console.log('Closing installed app', stage);
     await app.close();
   }
   if (!legacy) assert.ok(fs.existsSync(path.join(dir, 'window-state.json')));

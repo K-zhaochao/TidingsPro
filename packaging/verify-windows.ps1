@@ -8,6 +8,7 @@ $dest = Join-Path $env:RUNNER_TEMP 'Tidings 测试'
 $profileDir = Join-Path $env:RUNNER_TEMP ('测试阅读库 ' + [guid]::NewGuid())
 $exe = Join-Path $dest 'Tidings.exe'
 function Install-TidingsPackage($file, $legacy = $false) {
+    Write-Host "Installing $(Split-Path $file -Leaf)"
     $install = Start-Process $file -ArgumentList "/VERYSILENT /NORESTART /SUPPRESSMSGBOXES /DIR=`"$dest`" /LANG=chinesesimp" -Wait -PassThru
     if ($install.ExitCode -ne 0) { throw "Installation failed with code $($install.ExitCode)" }
     $appFile = if ($legacy) { 'resources/app/main.js' } else { 'resources/app.asar' }
@@ -34,6 +35,7 @@ $info = (Get-Item $exe).VersionInfo
 if ($info.ProductName -ne 'TidingsPro' -or $info.ProductVersion -ne $env:VERSION) { throw 'Incorrect executable metadata' }
 Test-InstalledReader 'upgrade'
 Test-InstalledReader 'restart'
+Write-Host 'Checking silent uninstall and retained reading data'
 $uninstall = Start-Process "$dest/unins000.exe" -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
 if ($uninstall.ExitCode -ne 0 -or (Test-Path $exe)) { throw 'Uninstall failed' }
 foreach ($file in 'tidings-data.json','tidings-entries.sqlite3','tidings-notes.sqlite3') {

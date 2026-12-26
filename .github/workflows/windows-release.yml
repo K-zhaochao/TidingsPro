@@ -50,6 +50,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Previous release unavailable' }
           "UPGRADE_FROM=2.0.0" >> $env:GITHUB_ENV
       - name: Verify installed app, upgrade, restart and uninstall
+        timeout-minutes: 5
         run: ./packaging/verify-windows.ps1
       - uses: actions/upload-artifact@v6
         with:
