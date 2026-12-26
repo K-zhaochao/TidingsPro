@@ -8097,6 +8097,44 @@ test('keeps paged media DOM bounded and reaches entries after the first 200', as
   }
 });
 
+test('keeps loaded media images across label edits and replaces only changed thumbnails', async () => {
+  const { withDesktop } = require('../perf/desktop-app');
+  await withDesktop('tidings-media-labels-', () => {}, async (page) => {
+    await expect(page.locator('#app')).toHaveAttribute('aria-busy', 'false');
+    for (const kind of ['video', 'picture']) {
+      const actual = await page.evaluate((kind) => {
+        const video = kind === 'video';
+        const patch = video ? patchVideoCard : patchPictureCard;
+        const source = video ? 'thumb' : 'src';
+        const card = document.createElement(video ? 'article' : 'div');
+        const item = { id: 'first', title: 'A', author: 'Jane', time: 'now', unread: true, [source]: 'https://example.com/a' };
+        patch(card, item);
+        const title = card.querySelector('.media-title-row').lastElementChild;
+        const first = card.querySelector('img');
+        first.dataset.proxyLoaded = '1';
+        const edited = { ...item, title: '<b>changed</b>', unread: false, author: 'John' };
+        patch(card, edited);
+        const retained = first === card.querySelector('img') && first.dataset.proxyLoaded === '1';
+        const metadata = title.textContent === edited.title && !title.children.length
+          && card.getAttribute('aria-label') === edited.title && card.textContent.includes('John')
+          && (video || first.alt === edited.title) && !card.querySelector('.media-unread-dot');
+        patch(card, { ...edited, [source]: 'https://example.com/b' });
+        const second = card.querySelector('img');
+        const changed = second !== first && !second.dataset.proxyLoaded && second.dataset.proxySrc.endsWith('/b');
+        patch(card, { ...item, id: 'second', [source]: 'https://example.com/b' });
+        const third = card.querySelector('img');
+        return {
+          retained, metadata, changed,
+          recycled: third !== second && third.dataset.entryId === 'second'
+            && title === card.querySelector('.media-title-row').lastElementChild
+            && !!card.querySelector('.media-unread-dot')
+        };
+      }, kind);
+      expect(actual).toEqual({ retained: true, metadata: true, changed: true, recycled: true });
+    }
+  });
+});
+
 test('rebinds virtual media cards when the same id keeps unread state but metadata and thumbnail change', async () => {
   test.setTimeout(30000);
   let currentImagePath = '/slow-before.jpg';

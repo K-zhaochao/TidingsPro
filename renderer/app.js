@@ -7601,6 +7601,45 @@ function mediaCardRenderKey(fields = []) {
   return fields.map((field) => String(field ?? '')).join('\u0001');
 }
 
+// A new thumbnail gets a new element so an older request cannot write to
+// the recycled card. Changes to labels or read state keep the loaded image.
+let mediaThumbnailTemplate;
+function makeMediaThumbnail(id, source, alt) {
+  if (!mediaThumbnailTemplate) {
+    const image = document.createElement('img');
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.fetchPriority = 'high';
+    image.dataset.proxyKind = 'thumbnail';
+    image.dataset.priority = 'scope';
+    mediaThumbnailTemplate = image;
+  }
+  const image = mediaThumbnailTemplate.cloneNode();
+  image.dataset.proxySrc = source || '';
+  image.dataset.entryId = id;
+  image.alt = alt || '';
+  return image;
+}
+
+function patchMediaLabel(card, item, renderKey) {
+  if (!card.dataset.renderKey) {
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+  }
+  card.dataset.renderKey = renderKey;
+  card.setAttribute('aria-label', item.title);
+  card.classList.toggle('unread', !!item.unread);
+  const row = card.querySelector('.media-title-row');
+  const dot = row.querySelector('.media-unread-dot');
+  if (item.unread && !dot) {
+    const badge = document.createElement('span');
+    badge.className = 'media-unread-dot';
+    badge.setAttribute('aria-label', t('article.unread'));
+    row.prepend(badge);
+  } else if (!item.unread) dot?.remove();
+  row.lastElementChild.textContent = item.title;
+}
+
 function patchVideoCard(card, video) {
   const renderKey = mediaCardRenderKey([
     video.id,
@@ -7612,18 +7651,23 @@ function patchVideoCard(card, video) {
     video.thumb
   ]);
   if (card.dataset.renderKey === renderKey) return;
-  if (card.dataset.renderKey) cancelProxiedImageTasksWithin(card);
-  card.className = `video-card ${video.unread ? 'unread' : ''}`;
-  card.tabIndex = 0;
-  card.setAttribute('role', 'button');
-  card.setAttribute('aria-label', video.title);
+  const image = card.querySelector('img');
+  if (!image || image.dataset.entryId !== video.id || image.dataset.proxySrc !== (video.thumb || '')) {
+    if (card.dataset.renderKey) cancelProxiedImageTasksWithin(card);
+    if (!image) {
+      card.className = 'video-card';
+      card.innerHTML = '<div class="video-thumb"><span class="video-dur"></span></div>'
+        + '<div class="video-meta"><div class="media-title-row"><div class="video-title"></div></div>'
+        + '<div class="video-sub"><span class="vfav">▶</span><span></span></div></div>';
+    }
+    const thumbnail = makeMediaThumbnail(video.id, video.thumb, '');
+    if (image) image.replaceWith(thumbnail);
+    else card.querySelector('.video-thumb').prepend(thumbnail);
+  }
   card.dataset.videoId = video.id;
-  card.dataset.renderKey = renderKey;
-  card.innerHTML = `${renderVideoThumb(video)}
-    <div class="video-meta">
-      <div class="media-title-row">${video.unread ? `<span class="media-unread-dot" aria-label="${esc(t('article.unread'))}"></span>` : ''}<div class="video-title">${esc(video.title)}</div></div>
-      <div class="video-sub"><span class="vfav">▶</span>${esc(video.author)} · ${esc(video.time)}</div>
-    </div>`;
+  patchMediaLabel(card, video, renderKey);
+  card.querySelector('.video-dur').textContent = video.dur || '▶';
+  card.querySelector('.video-sub').lastElementChild.textContent = `${video.author || ''} · ${video.time || ''}`;
 }
 
 function patchPictureCard(card, picture) {
@@ -7635,16 +7679,21 @@ function patchPictureCard(card, picture) {
     picture.src
   ]);
   if (card.dataset.renderKey === renderKey) return;
-  if (card.dataset.renderKey) cancelProxiedImageTasksWithin(card);
-  card.className = `pic-card ${picture.unread ? 'unread' : ''}`;
-  card.tabIndex = 0;
-  card.setAttribute('role', 'button');
-  card.setAttribute('aria-label', picture.title);
+  const image = card.querySelector('img');
+  if (!image || image.dataset.entryId !== picture.id || image.dataset.proxySrc !== (picture.src || '')) {
+    if (card.dataset.renderKey) cancelProxiedImageTasksWithin(card);
+    if (!image) {
+      card.className = 'pic-card';
+      card.innerHTML = '<div class="pic-meta"><div class="media-title-row"><div class="pic-title"></div></div>'
+        + '<div class="pic-author"></div></div>';
+    }
+    const thumbnail = makeMediaThumbnail(picture.id, picture.src, picture.title);
+    if (image) image.replaceWith(thumbnail);
+    else card.prepend(thumbnail);
+  } else image.alt = picture.title || '';
   card.dataset.pictureId = picture.id;
-  card.dataset.renderKey = renderKey;
-  card.innerHTML = `
-    <img data-proxy-src="${esc(picture.src)}" data-entry-id="${esc(picture.id)}" data-proxy-kind="thumbnail" data-priority="scope" alt="${esc(picture.title)}" loading="lazy" decoding="async" fetchpriority="high">
-    <div class="pic-meta"><div class="media-title-row">${picture.unread ? `<span class="media-unread-dot" aria-label="${esc(t('article.unread'))}"></span>` : ''}<div class="pic-title">${esc(picture.title)}</div></div><div class="pic-author">${esc(picture.author)}</div></div>`;
+  patchMediaLabel(card, picture, renderKey);
+  card.querySelector('.pic-author').textContent = picture.author || '';
 }
 
 async function loadMediaImage(element, signal) {
@@ -7891,10 +7940,17 @@ function renderMediaGrid(body, items, type) {
   wireMediaGridDelegation(body);
   if (items.length <= MEDIA_VIRTUAL_THRESHOLD) {
     resetMediaVirtualState(body);
-    body.innerHTML = type === 'videos'
-      ? `<div class="video-grid">${items.map((item) => renderVideoCard(item)).join('')}</div>`
-      : `<div class="pic-grid">${items.map((item) => renderPictureCard(item)).join('')}</div>`;
-    wireMediaImages(body);
+    const videos = type === 'videos';
+    const grid = document.createElement('div');
+    grid.className = videos ? 'video-grid' : 'pic-grid';
+    for (const item of items) {
+      const card = document.createElement(videos ? 'article' : 'div');
+      if (videos) patchVideoCard(card, item);
+      else patchPictureCard(card, item);
+      grid.appendChild(card);
+    }
+    body.replaceChildren(grid);
+    wireMediaImages(grid);
     scheduleVisibleFeedScopeSync(0);
     return;
   }
@@ -8003,21 +8059,6 @@ function renderVideoWatch(video) {
     </section>`;
 }
 
-function renderVideoCard(video) {
-  return `
-    <article class="video-card ${video.unread ? 'unread' : ''}" data-video-id="${esc(video.id)}" tabindex="0" role="button" aria-label="${esc(video.title)}">
-      ${renderVideoThumb(video)}
-      <div class="video-meta">
-        <div class="media-title-row">${video.unread ? `<span class="media-unread-dot" aria-label="${esc(t('article.unread'))}"></span>` : ''}<div class="video-title">${esc(video.title)}</div></div>
-        <div class="video-sub"><span class="vfav">▶</span>${esc(video.author)} · ${esc(video.time)}</div>
-      </div>
-    </article>`;
-}
-
-function renderVideoThumb(video) {
-  return `<div class="video-thumb"><img data-proxy-src="${esc(video.thumb)}" data-entry-id="${esc(video.id)}" data-proxy-kind="thumbnail" data-priority="scope" alt="" loading="lazy" decoding="async" fetchpriority="high"><span class="video-dur">${esc(video.dur || '▶')}</span></div>`;
-}
-
 function renderVideoFrame(video) {
   const directVideo = /\.(mp4|webm|ogg|ogv|m4v)(\?|#|$)/i.test(video.url || '');
   const frame = video.embedUrl
@@ -8117,14 +8158,6 @@ function renderPictures(body) {
     return;
   }
   renderMediaGrid(body, pictures, 'pictures');
-}
-
-function renderPictureCard(picture) {
-  return `
-    <div class="pic-card ${picture.unread ? 'unread' : ''}" data-picture-id="${esc(picture.id)}" tabindex="0" role="button" aria-label="${esc(picture.title)}">
-      <img data-proxy-src="${esc(picture.src)}" data-entry-id="${esc(picture.id)}" data-proxy-kind="thumbnail" data-priority="scope" alt="${esc(picture.title)}" loading="lazy" decoding="async" fetchpriority="high">
-      <div class="pic-meta"><div class="media-title-row">${picture.unread ? `<span class="media-unread-dot" aria-label="${esc(t('article.unread'))}"></span>` : ''}<div class="pic-title">${esc(picture.title)}</div></div><div class="pic-author">${esc(picture.author)}</div></div>
-    </div>`;
 }
 
 async function togglePictureStar(id) {

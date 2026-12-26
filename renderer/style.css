@@ -1418,6 +1418,7 @@ button[data-tooltip]:not(.read-exit):not(.modal-close) { position: relative; }
   display: grid;
   grid-template-columns: repeat(var(--media-columns), minmax(0, 1fr));
   gap: var(--media-gap);
+  grid-auto-rows: calc(var(--media-row-height) - var(--media-gap));
   will-change: transform;
   contain: layout paint style;
 }
@@ -1428,7 +1429,7 @@ button[data-tooltip]:not(.read-exit):not(.modal-close) { position: relative; }
   height: calc(var(--media-row-height) - var(--media-gap));
   margin: 0;
   overflow: hidden;
-  contain: layout paint style;
+  contain: strict;
   content-visibility: auto;
 }
 .media-virtual-window .pic-card img {
