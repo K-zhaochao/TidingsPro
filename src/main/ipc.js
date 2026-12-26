@@ -161,6 +161,11 @@ function registerIpc(service, hooks = {}) {
             await service.store?.flushEntryPersistence?.();
           }
         }
+        // Send only the mutated flags after persistence, never the full article body.
+        if (result && (name === 'markRead' || name === 'toggleStar')) {
+          const field = name === 'markRead' ? 'read' : 'starred';
+          result = { id: result.id, ...(field in result ? { [field]: !!result[field] } : {}) };
+        }
         return { ok: true, data: result };
       } catch (error) {
         hooks.logService?.error?.(error, { phase: `ipc:${name}`, appVersion: APP_VERSION });
@@ -412,15 +417,11 @@ function registerIpc(service, hooks = {}) {
   handle('markRead', async (_event, entryId, read) => {
     const delayMs = testDelayMs('MARK_READ', allowTestApi);
     if (delayMs) await wait(delayMs);
-    const updated = await service.markRead(entryId, read);
-    return updated && { id: updated.id, read: !!updated.read };
+    return service.markRead(entryId, read);
   });
   handle('markEntriesRead', (_event, entryIds, read) => service.markEntriesRead(entryIds, read));
   handle('markFeedRead', (_event, feedId, read) => service.markFeedRead(feedId, read));
-  handle('toggleStar', async (_event, entryId) => {
-    const updated = await service.toggleStar(entryId);
-    return updated && { id: updated.id, starred: !!updated.starred };
-  });
+  handle('toggleStar', (_event, entryId) => service.toggleStar(entryId));
   handle('openBriefReference', async (_event, briefId, referenceNumber) => {
     const target = resolveBriefReference(service, briefId, referenceNumber);
     return {

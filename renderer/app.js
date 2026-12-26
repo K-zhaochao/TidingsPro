@@ -11301,7 +11301,7 @@ async function updateSelectedFeeds(patch, label) {
     await run(label, () => api.moveFeeds(ids, patch));
   } catch {
     // run() has already displayed the error. Keep the selection for retry.
-    renderSettingsPane();
+    reconcileSettingsProjection({ pane: true });
     return;
   }
   await loadSnapshot();
