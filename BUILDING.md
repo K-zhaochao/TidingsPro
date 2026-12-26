@@ -1,4 +1,4 @@
-# 从源码运行和打包 Tidings
+# 从源码运行和打包 TidingsPro
 
 [English](#english) · [返回项目介绍](README.md) · [二次开发与测试](CONTRIBUTING.md)
 
@@ -6,9 +6,9 @@
 
 ## 1. 准备环境
 
-- **macOS** 安装 [Node.js 24](https://nodejs.org/)。打包还需要命令行开发工具，在「终端」执行 `xcode-select --install`，按系统提示安装。可用 `xcode-select -p` 确认已安装。
-- **Windows** 安装 [Node.js 24](https://nodejs.org/)，保留 npm 和加入 PATH 的选项，安装后重新打开 PowerShell。若脚本策略阻止运行 `npm.ps1`，可把下文的 `npm` 换成 `npm.cmd`。
-- 在[代码仓库](https://github.com/fuxiaoai/tidings)点 **Code → Download ZIP** 并解压。要保留版本历史，也可以用 Git 克隆自己的 Fork。进入能看到 `package.json`、`package-lock.json` 和 `build.js` 的那一层文件夹。
+- **macOS** 安装 [Node.js 24.15+ (24.x)](https://nodejs.org/)。打包还需要命令行开发工具，在「终端」执行 `xcode-select --install`，按系统提示安装。可用 `xcode-select -p` 确认已安装。
+- **Windows** 安装 [Node.js 24.15+ (24.x)](https://nodejs.org/)，保留 npm 和加入 PATH 的选项，安装后重新打开 PowerShell。若脚本策略阻止运行 `npm.ps1`，可把下文的 `npm` 换成 `npm.cmd`。
+- 在[代码仓库](https://github.com/K-zhaochao/TidingsPro)点 **Code → Download ZIP** 并解压。要保留版本历史，也可以用 Git 克隆自己的 Fork。进入能看到 `package.json`、`package-lock.json` 和 `build.js` 的那一层文件夹。
 
 在这个目录打开终端。Mac 可以输入 `cd` 和一个空格，把文件夹拖进终端后按回车。Windows 可以在文件夹空白处右键选择「在终端中打开」。逐行执行下列命令，第一行应显示 `v24` 开头的版本号。
 
@@ -52,6 +52,23 @@ npm.cmd start
 
 Mac 上可为两种芯片分别构建。只给自己用时，按「苹果菜单 → 关于本机」选择一行即可。Mac 本地包采用临时签名，没有经过 Apple 公证。Windows 请保留整个输出目录，单独拷贝 exe 会缺少运行文件。
 
+<a id="windows-setup"></a>
+### Windows x64 安装程序
+
+在 Windows x64 上安装 64 位 Node.js 和 [Inno Setup 6](https://jrsoftware.org/isinfo.php)，在项目根目录先执行第 1 步的 `npm ci`。默认会检查两个 Program Files 目录和当前用户的 Programs 目录。若安装到了其他位置，可在当前 PowerShell 中用 `$env:ISCC_PATH = 'D:\Tools\Inno Setup 6\ISCC.exe'` 指定编译器的完整路径。
+
+```powershell
+npm.cmd run build:win
+if ($LASTEXITCODE) { throw 'Build failed' }
+$version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+Get-FileHash ".\dist\TidingsPro-$version-Windows-x64-Setup.exe" -Algorithm SHA256
+Get-Content .\dist\SHA256SUMS.txt
+```
+
+这条构建命令会自动生成应用目录和 `resources\app.asar`，把本次构建的文件编译成中英文安装程序，并写入 SHA-256 校验值。两行摘要应一致，大小写可以不同。安装到当前用户的 `%LOCALAPPDATA%\Programs\TidingsPro`，可选桌面快捷方式。应用默认使用 `%APPDATA%\TidingsReader` 阅读库。升级前退出程序并备份该目录。卸载保留阅读库。
+
+[Windows installer 工作流](.github/workflows/windows-release.yml)使用相同的构建命令。手动选择非 main 分支时只生成工作流附件，适合发布前验证。本仓库的手动构建会核对 2.0.0 安装包的固定摘要，测试旧版升级。推送与 `package.json` 版本匹配的 `vX.Y.Z` 标签时，工作流验证全新安装、同版覆盖、重启和卸载，随后发布安装程序和摘要。手动运行 main 也会尝试发布，已存在的 Release 会保留。发布说明取自 `docs/releases/X.Y.Z.md`。
+
 ## 4. 校验构建结果
 
 1. 先运行 `npm run test:unit` 和 `npm run test:smoke`。后者会启动本机测试服务，用合成数据验证订阅流程。更多回归测试见[贡献指南](CONTRIBUTING.md)。
@@ -79,8 +96,9 @@ Windows 在第 2 步设置了临时目录的 PowerShell 中进入打包后的 `T
 
 ## English
 
-1. Install [Node.js 24](https://nodejs.org/) with npm on the target OS. Mac builds also require the command line tools (`xcode-select --install`). Extract **Code → Download ZIP** or clone your fork. Open a terminal beside `package.json` and run `node --version`, `npm --version` and `npm ci`. The first run needs network access for packages and Electron.
+1. Install [Node.js 24.15+ (24.x)](https://nodejs.org/) with npm on the target OS. Mac builds also require the command line tools (`xcode-select --install`). Extract **Code → Download ZIP** or clone your fork. Open a terminal beside `package.json` and run `node --version`, `npm --version` and `npm ci`. The first run needs network access for packages and Electron.
 2. Run `npm start` for the default library. For development on Mac use `TIDINGS_DATA_DIR="$(mktemp -d)" npm start`. In a fresh Windows PowerShell session set `$env:TIDINGS_DATA_DIR = Join-Path $env:TEMP ([guid]::NewGuid().ToString())` and run `npm.cmd start`. Reuse the same directory to check persistence.
 3. Run `npm run test:unit` and `npm run test:smoke`. See [development and tests](CONTRIBUTING.md#english) for the full matrix. Keep the runtime file list in [build-files.txt](build-files.txt) current.
 4. On Mac, run `npm run build:mac:arm64` for Apple Silicon, `npm run build:mac:x64` for Intel or `npm run build` for both ZIPs. Local builds are ad hoc signed and unnotarized. For a dual build, substitute the printed output directory in `node tests/mac-packages.js dist/reader-XXXXXX` to check signatures, payloads and architectures.
 5. On Windows, run `npm run build` and keep the entire generated `Tidings` folder together. Start `Tidings.exe` from it. On either platform, test the matching build with an isolated profile and verify a subscription survives restart.
+6. To build the Windows x64 installer locally, use x64 Node.js, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run `npm.cmd run build:win`. If needed, set `ISCC_PATH` to the full path to `ISCC.exe`. The [PowerShell commands above](#windows-setup) build the installer and check its SHA-256 digest. The Windows workflow also tests the installed app and verifies the digest before publishing.

@@ -1,0 +1,60 @@
+{
+  "version": "2.1.0",
+  "node": "v24.22.3",
+  "platform": "linux",
+  "arch": "x64",
+  "medians": {
+    "loadModulesMs": 153.47,
+    "richText100Ms": 148.19,
+    "forum60Ms": 139.19,
+    "parsePeakMiB": 193.11,
+    "coldSearchMs": 173.25,
+    "warmSearchMs": 0.92,
+    "import2000Ms": 88.25,
+    "move200Ms": 19.44,
+    "add2000Ms": 82.43,
+    "queueAndFlushMs": 36.69,
+    "syncRequests": 5
+  },
+  "samples": [
+    {
+      "loadModulesMs": 153.47020600000002,
+      "richText100Ms": 779.0464559999998,
+      "forum60Ms": 208.23458400000027,
+      "parsePeakMiB": 194.44921875,
+      "coldSearchMs": 312.4430619999998,
+      "warmSearchMs": 1.3228870000002644,
+      "import2000Ms": 251.57359600000018,
+      "move200Ms": 44.695164000000204,
+      "add2000Ms": 108.68932799999993,
+      "queueAndFlushMs": 52.03373199999987,
+      "syncRequests": 5
+    },
+    {
+      "loadModulesMs": 213.24677399999996,
+      "richText100Ms": 148.1912870000001,
+      "forum60Ms": 139.18630899999994,
+      "parsePeakMiB": 192.234375,
+      "coldSearchMs": 173.25375699999995,
+      "warmSearchMs": 0.9211569999997664,
+      "import2000Ms": 88.24807199999987,
+      "move200Ms": 16.77466800000002,
+      "add2000Ms": 81.04994199999965,
+      "queueAndFlushMs": 34.52825699999994,
+      "syncRequests": 5
+    },
+    {
+      "loadModulesMs": 124.330953,
+      "richText100Ms": 139.99071700000013,
+      "forum60Ms": 86.51142299999992,
+      "parsePeakMiB": 193.109375,
+      "coldSearchMs": 145.641163,
+      "warmSearchMs": 0.9036909999999807,
+      "import2000Ms": 82.54724800000008,
+      "move200Ms": 19.44135399999982,
+      "add2000Ms": 82.43167700000004,
+      "queueAndFlushMs": 36.68768699999987,
+      "syncRequests": 5
+    }
+  ]
+}

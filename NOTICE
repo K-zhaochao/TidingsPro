@@ -4,3 +4,8 @@ https://github.com/fuxiaoai/tidings
 
 Tidings is distributed under the Apache License, Version 2.0.
 See THIRD_PARTY_NOTICES.md for third-party components and catalog credits.
+
+TidingsPro is a modified distribution of Tidings 2.0.0.
+TidingsPro contributors modified the reader, storage, sync, AI, media,
+notes, exports, desktop UI and Windows packaging.
+https://github.com/K-zhaochao/TidingsPro

@@ -1,23 +1,23 @@
 <div align="center">
-  <img src="src/main/assets/icon.png" width="92" alt="Tidings">
-  <h1>Tidings</h1>
+  <img src="src/main/assets/icon.png" width="92" alt="TidingsPro">
+  <h1>TidingsPro</h1>
   <p><strong>In a faster world, slow down and read what matters.</strong></p>
   <p>Bring every high-signal source you care about into one calm window—blogs, news, newsletters, forums, podcasts, and videos, read at your own pace.<br>An <strong>AI-native, local-first</strong> open-source desktop RSS reader.</p>
   <p>
     <a href="LICENSE"><img alt="Apache-2.0 License" src="https://img.shields.io/badge/license-Apache%202.0-blue?style=flat-square"></a>
-    <a href="https://github.com/fuxiaoai/tidings/releases/latest"><img alt="Latest Release" src="https://img.shields.io/github/v/release/fuxiaoai/tidings?style=flat-square&color=ff5c00"></a>
+    <a href="https://github.com/K-zhaochao/TidingsPro/releases/latest"><img alt="Latest Release" src="https://img.shields.io/github/v/release/K-zhaochao/TidingsPro?style=flat-square&color=ff5c00"></a>
     <a href="https://tidings.info/"><img alt="Website" src="https://img.shields.io/badge/website-tidings.info-111827?style=flat-square"></a>
     <a href="https://github.com/fuxiaoai/tidings-rss"><img alt="Tidings RSS" src="https://img.shields.io/badge/Tidings%20RSS-718%2B%20Curated%20Feeds-16a34a?style=flat-square"></a>
   </p>
   <p><strong>Free &amp; Open Source Forever (Apache 2.0)</strong> · <strong>AI-Native</strong> · <strong>Local-First</strong> · <strong>No Account</strong> · <strong>Unlimited Feeds</strong></p>
   <p>
-    <a href="https://tidings.info/download/macos?arch=arm64"><strong>Download for Mac (Apple Silicon)</strong></a> ·
-    <a href="https://tidings.info/download/macos?arch=x64"><strong>Download for Mac (Intel)</strong></a> ·
-    <a href="https://github.com/fuxiaoai/tidings/releases/latest"><strong>GitHub Releases</strong></a>
+    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.0/TidingsPro-2.1.0-Windows-x64-Setup.exe"><strong>Download for Windows x64</strong></a> ·
+    <a href="docs/releases/2.1.0.md">2.1.0 release notes (中文)</a> ·
+    <a href="https://github.com/K-zhaochao/TidingsPro/releases/latest"><strong>GitHub Releases</strong></a>
   </p>
   <p>
     <a href="README.md">简体中文</a> ·
-    <a href="https://tidings.info/">Website</a> ·
+    <a href="https://tidings.info/">Upstream website</a> ·
     <a href="#start-reading-in-one-click-with-tidings-rss">Curated Feeds</a> ·
     <a href="#ai-native-reading-workflow">AI Features</a> ·
     <a href="#run-and-build-from-source">Build from Source</a> ·
@@ -26,6 +26,10 @@
     <a href="#homepage-and-friends">Friends</a>
   </p>
 </div>
+
+TidingsPro is based on [Tidings](https://github.com/fuxiaoai/tidings) 2.0.0. This repository provides the Windows installer and cross-platform source code. The Mac downloads below come from upstream.
+
+[Benchmarks (中文)](docs/performance-2.1.md) · [Build instructions](BUILDING.md#english) · [Report an issue](https://github.com/K-zhaochao/TidingsPro/issues)
 
 [![Tidings AI article summary and three-pane reading workspace](docs/screenshots/ai-summary-en.webp)](docs/screenshots/ai-summary-en.webp)
 
@@ -111,13 +115,15 @@ Press `T` to read foreign-language blogs, papers, or announcements with source a
 
 Select any passage to highlight it in five soft colors, jot down a note, or ask AI about that excerpt. Review everything in the **Notes** view and jump right back to the original paragraph. Export individual articles or your full notes library as Markdown or PDF, or save directly into your **Obsidian** vault under **Settings → Integrations**.
 
+Filter notes by color and search all pages for quoted text, article titles, and thoughts. Opening a different note on the same article reuses the loaded text and highlights.
+
 | Highlight, annotate, or ask AI | Jump from Notes back to the original context |
 | :---: | :---: |
 | [![Highlight toolbar](docs/screenshots/reading-highlights.webp)](docs/screenshots/reading-highlights.webp) | [![Notes beside the original passage](docs/screenshots/reading-notes.webp)](docs/screenshots/reading-notes.webp) |
 
 ### Built-In Podcast Player
 
-Listen to audio feeds directly inside Tidings with playback speed control, episode downloads, and 15-second skip buttons. Switch over to read an article and the sidebar mini player keeps going without interrupting your episode.
+Listen to audio feeds directly inside Tidings with playback speed control, episode downloads, and 15-second skip buttons. Switch over to read an article and the sidebar mini player keeps going without interrupting your episode. The player remembers your preferred speed and up to 100 unfinished episodes locally. Press Play to resume an episode.
 
 [![Podcast controls and sidebar mini player](docs/screenshots/podcast-player.webp)](docs/screenshots/podcast-player.webp)
 
@@ -141,9 +147,10 @@ For supported communities such as V2EX and LINUX DO, Tidings fetches and display
 
 ### Installation
 
-- **macOS (12 or later)**: Open **Apple menu → About This Mac**. Download [Apple Silicon (arm64)](https://tidings.info/download/macos?arch=arm64) for M-series chips or [Intel (x64)](https://tidings.info/download/macos?arch=x64) for Intel processors. Unzip the archive and drag `Tidings.app` into **Applications**.
-  - **Official Mac downloads** are signed with Developer ID and notarized by Apple. Verify checksums against [GitHub Releases & SHA256SUMS](https://github.com/fuxiaoai/tidings/releases/latest), or build locally from source below.
-- **Windows**: Run or build from source using the steps below. Keep the generated `Tidings` folder intact and launch `Tidings.exe`.
+- **Windows x64** — Download [TidingsPro 2.1.0 Setup](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.0/TidingsPro-2.1.0-Windows-x64-Setup.exe). Choose English or Simplified Chinese. The installer defaults to `%LOCALAPPDATA%\Programs\TidingsPro` for the current user. To upgrade, exit the app, back up your library and install over the previous version. Uninstalling keeps your library.
+  - The installer is unsigned and may trigger a SmartScreen warning. Run `Get-FileHash .\TidingsPro-2.1.0-Windows-x64-Setup.exe -Algorithm SHA256` in PowerShell and compare the result with [SHA256SUMS.txt](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.0/SHA256SUMS.txt).
+- **Upstream macOS (12 or later)**: Open **Apple menu → About This Mac**. Download [Apple Silicon (arm64)](https://tidings.info/download/macos?arch=arm64) for M-series chips or [Intel (x64)](https://tidings.info/download/macos?arch=x64) for Intel processors. Unzip the archive and drag `Tidings.app` into **Applications**.
+  - **Upstream Mac downloads** are signed with Developer ID and notarized by Apple. Verify checksums against [GitHub Releases & SHA256SUMS](https://github.com/fuxiaoai/tidings/releases/latest), or build locally from source below.
 
 ### Local Storage, Sync & Network Transparency
 
@@ -154,7 +161,7 @@ For supported communities such as V2EX and LINUX DO, Tidings fetches and display
 - **Cross-device sync**: Connect your own **FreshRSS** server in **Settings → Sync accounts** for two-way sync of subscriptions, categories, read state, and starred articles.
 - **Network behavior**: Starter feeds are added only when you explicitly import them. Refreshing, full-text fetching, and media loading contact the relevant sites directly. If adding an `rsshub.app` feed fails, Tidings may fall back to public mirrors—use a trusted private instance for private feeds.
 
-### Keyboard Shortcuts (Customizable in Settings → Shortcuts)
+### Keyboard Shortcuts
 
 | Shortcut | Action | Shortcut | Action |
 | --- | --- | --- | --- |
@@ -163,6 +170,9 @@ For supported communities such as V2EX and LINUX DO, Tidings fetches and display
 | `Cmd/Ctrl + D` | Save / unsave article | `Cmd/Ctrl + G` | Global search (feeds & articles) |
 | `B` | Open original in browser | `Cmd/Ctrl + J` | Jump to article's feed |
 | `Cmd/Ctrl + R` | Refresh current view | `Cmd/Ctrl + ,` | Open settings |
+| `Cmd/Ctrl + F` | Find in the current article | `Enter` / `Shift + Enter` | Next / previous match |
+
+Press `Esc` to close Find. Customize other shortcuts under **Settings → Shortcuts**. Find is reserved.
 
 ---
 
@@ -170,7 +180,7 @@ For supported communities such as V2EX and LINUX DO, Tidings fetches and display
 
 ### 1. Prerequisites
 
-- **Node.js 24+** (includes npm)
+- **Node.js 24.15+ (24.x)** (includes npm)
 - **macOS packaging**: Xcode Command Line Tools (`xcode-select --install`)
 
 ### 2. Clone and Launch with an Isolated Dev Library
@@ -178,8 +188,8 @@ For supported communities such as V2EX and LINUX DO, Tidings fetches and display
 Use `TIDINGS_DATA_DIR` to launch with a fresh temporary library so your everyday subscriptions remain untouched:
 
 ```bash
-git clone https://github.com/fuxiaoai/tidings.git
-cd tidings
+git clone https://github.com/K-zhaochao/TidingsPro.git
+cd TidingsPro
 npm ci
 
 # macOS: launch with an isolated temporary library
@@ -192,8 +202,8 @@ npm start
 Windows (PowerShell):
 
 ```powershell
-git clone https://github.com/fuxiaoai/tidings.git
-cd tidings
+git clone https://github.com/K-zhaochao/TidingsPro.git
+cd TidingsPro
 npm.cmd ci
 
 # Launch with an isolated temporary library
@@ -211,6 +221,7 @@ Builds are written into a fresh `dist/reader-XXXXXX/` directory and the output p
 | macOS (Intel) | `npm run build:mac:x64` | `Tidings-<version>-macOS-Intel-x64.zip` |
 | macOS (both architectures) | `npm run build` | Both separate ZIP archives in one directory |
 | Windows (host architecture) | `npm run build` | Complete `Tidings` folder containing `Tidings.exe` |
+| Windows x64 installer | `npm run build:win` [Build guide](BUILDING.md#windows-setup) | `TidingsPro-<version>-Windows-x64-Setup.exe` |
 
 For troubleshooting, dual-package verification (`tests/mac-packages.js`), and full verification steps, see **[BUILDING.md](BUILDING.md#english)**.
 
@@ -256,10 +267,11 @@ npm run test:unit           # Unit tests (store, parsing, network policy, shortc
 npm run test:smoke          # Local subscription import & refresh smoke test
 npm run test:subscriptions  # 149 / 150 / 151 / 200 / 2,000-feed scale & OPML round-trip tests
 npm run test:e2e            # Playwright real Electron window end-to-end tests
+npm run test:perf:reader    # Three fresh processes for parsing, search, import and sync benchmarks
 npm run test:perf           # Scrolling, article switching, and search performance checks
 ```
 
-See **[CONTRIBUTING.md](CONTRIBUTING.md#english)** for a guided first edit, testing matrix, and pull request checklist. Issues and PRs are welcome on [GitHub Issues](https://github.com/fuxiaoai/tidings/issues).
+See **[CONTRIBUTING.md](CONTRIBUTING.md#english)** for a guided first edit, testing matrix, and pull request checklist. Issues and PRs are welcome on [GitHub Issues](https://github.com/K-zhaochao/TidingsPro/issues).
 
 ---
 
@@ -278,7 +290,7 @@ See **[CONTRIBUTING.md](CONTRIBUTING.md#english)** for a guided first edit, test
 
 ## Homepage and Friends
 
-Tidings is built and maintained by **Fuxiao (拂晓 / [@fuxiaoai](https://github.com/fuxiaoai))**. For feedback, support, or inquiries, open a [GitHub Issue](https://github.com/fuxiaoai/tidings/issues) or email [fxapps@163.com](mailto:fxapps@163.com).
+Upstream Tidings was created by **Fuxiao (拂晓 / [@fuxiaoai](https://github.com/fuxiaoai))**. Report issues with this fork and its Windows installer on [TidingsPro Issues](https://github.com/K-zhaochao/TidingsPro/issues).
 
 | Project / Site | Description |
 | --- | --- |

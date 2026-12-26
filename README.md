@@ -1,23 +1,23 @@
 <div align="center">
-  <img src="src/main/assets/icon.png" width="92" alt="Tidings">
-  <h1>Tidings</h1>
+  <img src="src/main/assets/icon.png" width="92" alt="TidingsPro">
+  <h1>TidingsPro</h1>
   <p><strong>越是快的时代，越要慢下来阅读。</strong></p>
   <p>把你所有想看的优质内容源聚合在一起，一次看个够。<br>一款 <strong>AI 原生、本地优先</strong> 的开源桌面 RSS 阅读器，把博客、资讯、公众号、社区、播客与视频收进同一个安静的窗口。</p>
   <p>
     <a href="LICENSE"><img alt="Apache-2.0 License" src="https://img.shields.io/badge/license-Apache%202.0-blue?style=flat-square"></a>
-    <a href="https://github.com/fuxiaoai/tidings/releases/latest"><img alt="Latest Release" src="https://img.shields.io/github/v/release/fuxiaoai/tidings?style=flat-square&color=ff5c00"></a>
+    <a href="https://github.com/K-zhaochao/TidingsPro/releases/latest"><img alt="Latest Release" src="https://img.shields.io/github/v/release/K-zhaochao/TidingsPro?style=flat-square&color=ff5c00"></a>
     <a href="https://tidings.info/"><img alt="Website" src="https://img.shields.io/badge/website-tidings.info-111827?style=flat-square"></a>
     <a href="https://github.com/fuxiaoai/tidings-rss/blob/main/README.zh-CN.md"><img alt="Tidings RSS" src="https://img.shields.io/badge/Tidings%20RSS-718%2B%20精选源-16a34a?style=flat-square"></a>
   </p>
   <p><strong>永久开源免费（Apache 2.0）</strong> · <strong>AI 原生</strong> · <strong>本地优先</strong> · <strong>无需注册</strong> · <strong>不限订阅</strong></p>
   <p>
-    <a href="https://tidings.info/download/macos?arch=arm64"><strong>下载 Mac 版（Apple 芯片）</strong></a>　·　
-    <a href="https://tidings.info/download/macos?arch=x64"><strong>下载 Mac 版（Intel）</strong></a>　·　
-    <a href="https://github.com/fuxiaoai/tidings/releases/latest"><strong>GitHub Releases</strong></a>
+    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.0/TidingsPro-2.1.0-Windows-x64-Setup.exe"><strong>下载 Windows x64 安装程序</strong></a> ·
+    <a href="docs/releases/2.1.0.md">2.1.0 更新说明</a> ·
+    <a href="https://github.com/K-zhaochao/TidingsPro/releases/latest"><strong>GitHub Releases</strong></a>
   </p>
   <p>
     <a href="README.en.md">English</a> ·
-    <a href="https://tidings.info/">项目官网</a> ·
+    <a href="https://tidings.info/">上游官网</a> ·
     <a href="#开箱即读配套开源精选源目录-tidings-rss">精选订阅源</a> ·
     <a href="#ai-原生阅读体验">AI 能力</a> ·
     <a href="#本地运行与源码构建">源码构建</a> ·
@@ -26,6 +26,10 @@
     <a href="#项目主页与友链">友链</a>
   </p>
 </div>
+
+TidingsPro 基于 [Tidings](https://github.com/fuxiaoai/tidings) 2.0.0 开发。本仓库提供 Windows 安装程序与跨平台源码。下方的 Mac 下载链接来自上游项目。
+
+[性能对比与复测方法](docs/performance-2.1.md) · [从源码构建](BUILDING.md) · [反馈问题](https://github.com/K-zhaochao/TidingsPro/issues)
 
 [![Tidings 文章 AI 总结与三栏阅读界面](docs/screenshots/ai-summary-zh.webp)](docs/screenshots/ai-summary-zh.webp)
 
@@ -113,13 +117,15 @@ Tidings 不把 AI 做成脱离正文的聊天玩具，而是让它贴着你读�
 
 读到打动你的句子，拖选即可用五种柔和颜色划线、写下想法或直接问 AI。所有摘录集中保存在「笔记」视图中，点一下就能精准跳回原文所在段落；支持将单篇文章或全部笔记导出为 Markdown / PDF，也能在「设置 → 三方集成」里直接写入你的 **Obsidian** 仓库。
 
+可以按颜色筛选笔记，用关键词查找各页的原文、文章标题和想法。打开同一篇文章的另一条笔记时，阅读器会沿用已加载的正文和划线。
+
 | 选中文字划线、写想法或问 AI | 从笔记列表精准回到原文位置 |
 | :---: | :---: |
 | [![选中文字后划线、写想法或问 AI](docs/screenshots/reading-highlights.webp)](docs/screenshots/reading-highlights.webp) | [![笔记列表与原文中的划线位置](docs/screenshots/reading-notes.webp)](docs/screenshots/reading-notes.webp) |
 
 ### 音频播客，边听边读
 
-在 Tidings 里直接收听播客，支持倍速调节、单集下载与前后跳转 15 秒；切换到其他文章继续阅读时，侧栏迷你播放器会继续播放，不打断听感。
+可在侧栏迷你播放器里调节倍速、下载单集或前后跳转 15 秒，切换文章也能继续收听。应用在本机保存倍速和最近 100 集的有效进度。重新打开未听完的单集，点击播放即可续听。
 
 [![Tidings 播客播放界面和侧栏迷你播放器](docs/screenshots/podcast-player.webp)](docs/screenshots/podcast-player.webp)
 
@@ -143,9 +149,10 @@ YouTube、B 站等视频源自动以封面卡片呈现，视觉类与摄影订�
 
 ### 下载与安装
 
-- **macOS（12 及以上）**：点击左上角苹果菜单 →「关于本机」，M 系列芯片下载 [Apple 芯片版（arm64）](https://tidings.info/download/macos?arch=arm64)，Intel 处理器下载 [Intel 版（x64）](https://tidings.info/download/macos?arch=x64)。解压 ZIP 后将 `Tidings.app` 拖入「应用程序」即可。
-  - **官方安装包**已使用 Developer ID 签名并通过 Apple 公证。你可以通过 [GitHub Releases 与 SHA256SUMS](https://github.com/fuxiaoai/tidings/releases/latest) 核对文件校验值，或者按下方指南从源码自行构建。
-- **Windows**：目前提供源码运行与本地一键打包，按下方「本地运行与源码构建」执行 `npm run build` 后，保留整个 `Tidings` 输出目录并运行 `Tidings.exe` 即可。
+- **Windows x64** 可直接下载 [TidingsPro 2.1.0 安装程序](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.0/TidingsPro-2.1.0-Windows-x64-Setup.exe)。安装向导支持简体中文和英语，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\TidingsPro`。升级前请先退出程序并备份阅读库，然后覆盖安装。卸载会保留阅读库。
+  - 安装包未做代码签名，Windows SmartScreen 可能提示发布者未知。可用 PowerShell 的 `Get-FileHash .\TidingsPro-2.1.0-Windows-x64-Setup.exe -Algorithm SHA256` 与 [SHA256SUMS.txt](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.0/SHA256SUMS.txt) 核对。
+- **上游 macOS（12 及以上）**：点击左上角苹果菜单 →「关于本机」，M 系列芯片下载 [Apple 芯片版（arm64）](https://tidings.info/download/macos?arch=arm64)，Intel 处理器下载 [Intel 版（x64）](https://tidings.info/download/macos?arch=x64)。解压 ZIP 后将 `Tidings.app` 拖入「应用程序」即可。
+  - **上游 Mac 安装包**已使用 Developer ID 签名并通过 Apple 公证。你可以通过 [GitHub Releases 与 SHA256SUMS](https://github.com/fuxiaoai/tidings/releases/latest) 核对文件校验值，或者按下方指南从源码自行构建。
 
 ### 本地存储、同步与网络说明
 
@@ -156,7 +163,7 @@ YouTube、B 站等视频源自动以封面卡片呈现，视觉类与摄影订�
 - **跨设备同步**：在「设置 → 同步账户」中连接你自己部署的 **FreshRSS** 服务器，即可双向同步订阅、分类、文章、已读状态与收藏。
 - **网络请求说明**：只有当你主动导入订阅后，应用才会向对应源站请求刷新、全文和媒体。若添加的 `rsshub.app` 路由失败，应用可能会尝试公共备用实例；涉及私密内容请使用可信的自建实例。
 
-### 常用快捷键（可在「设置 → 快捷键」自定义）
+### 常用快捷键
 
 | 快捷键 | 操作 | 快捷键 | 操作 |
 | --- | --- | --- | --- |
@@ -165,6 +172,9 @@ YouTube、B 站等视频源自动以封面卡片呈现，视觉类与摄影订�
 | `⌘ / Ctrl + D` | 收藏 / 取消收藏 | `⌘ / Ctrl + G` | 全局搜索（订阅源与文章） |
 | `B` | 在浏览器中打开原文 | `⌘ / Ctrl + J` | 跳转到当前文章所属订阅源 |
 | `⌘ / Ctrl + R` | 刷新当前视图 | `⌘ / Ctrl + ,` | 打开设置 |
+| `⌘ / Ctrl + F` | 在当前正文中查找 | `Enter` / `Shift + Enter` | 查找下一处 / 上一处 |
+
+按 `Esc` 结束正文查找。除查找等保留组合外，可在「设置 → 快捷键」调整按键。
 
 ---
 
@@ -174,7 +184,7 @@ YouTube、B 站等视频源自动以封面卡片呈现，视觉类与摄影订�
 
 ### 1. 环境准备
 
-- **Node.js 24+**（随附 npm）
+- **Node.js 24.15+ (24.x)**（随附 npm）
 - **macOS 额外要求**：构建打包需要 Xcode 命令行工具，在终端执行 `xcode-select --install` 即可安装
 
 ### 2. 获取源码并用独立测试库启动
@@ -183,8 +193,8 @@ YouTube、B 站等视频源自动以封面卡片呈现，视觉类与摄影订�
 
 ```bash
 # 克隆仓库并按锁文件安装依赖
-git clone https://github.com/fuxiaoai/tidings.git
-cd tidings
+git clone https://github.com/K-zhaochao/TidingsPro.git
+cd TidingsPro
 npm ci
 
 # macOS：使用独立临时阅读库启动（不污染日常数据）
@@ -197,8 +207,8 @@ npm start
 Windows（PowerShell）：
 
 ```powershell
-git clone https://github.com/fuxiaoai/tidings.git
-cd tidings
+git clone https://github.com/K-zhaochao/TidingsPro.git
+cd TidingsPro
 npm.cmd ci
 
 # 使用独立临时阅读库启动
@@ -216,6 +226,7 @@ npm.cmd start
 | macOS（Intel） | `npm run build:mac:x64` | `Tidings-<版本>-macOS-Intel-x64.zip` |
 | macOS（双架构同时构建） | `npm run build` | 同目录下生成上述两个独立 ZIP |
 | Windows（本机架构） | `npm run build` | 完整的 `Tidings` 文件夹（内含 `Tidings.exe`） |
+| Windows x64 安装程序 | `npm run build:win` [构建说明](BUILDING.md#windows-setup) | `TidingsPro-<版本>-Windows-x64-Setup.exe` |
 
 更详细的环境排障、双包校验脚本与产物验收步骤，见 **[完整构建指南（BUILDING.md）](BUILDING.md)**。
 
@@ -261,10 +272,11 @@ npm run test:unit           # 单元测试（存储、解析、网络策略、�
 npm run test:smoke          # 本机订阅导入与刷新冒烟测试
 npm run test:subscriptions  # 149 / 150 / 151 / 200 / 2,000 订阅规模与 OPML 往返回归
 npm run test:e2e            # Playwright 真实 Electron 窗口端到端测试
+npm run test:perf:reader    # 三轮独立的解析、搜索、导入和同步基准
 npm run test:perf           # 滚动、切文与搜索性能测试
 ```
 
-完整的二次开发练习示例、代码规范与 PR 提交要求，请阅读 **[二次开发与贡献指南（CONTRIBUTING.md）](CONTRIBUTING.md)**。欢迎提交 [Issue](https://github.com/fuxiaoai/tidings/issues) 与 Pull Request。
+完整的二次开发练习示例、代码规范与 PR 提交要求，请阅读 **[二次开发与贡献指南（CONTRIBUTING.md）](CONTRIBUTING.md)**。欢迎提交 [Issue](https://github.com/K-zhaochao/TidingsPro/issues) 与 Pull Request。
 
 ---
 
@@ -283,7 +295,7 @@ npm run test:perf           # 滚动、切文与搜索性能测试
 
 ## 项目主页与友链
 
-Tidings 由 **拂晓（Fuxiao / [@fuxiaoai](https://github.com/fuxiaoai)）** 独立开发与维护。遇到问题或有合作建议，欢迎提交 [GitHub Issue](https://github.com/fuxiaoai/tidings/issues) 或发送邮件至 [fxapps@163.com](mailto:fxapps@163.com)。
+上游 Tidings 由 **拂晓（Fuxiao / [@fuxiaoai](https://github.com/fuxiaoai)）** 开发。请在 [TidingsPro Issues](https://github.com/K-zhaochao/TidingsPro/issues) 反馈本分支及 Windows 安装程序的问题。
 
 | 项目 / 站点 | 简介 |
 | --- | --- |

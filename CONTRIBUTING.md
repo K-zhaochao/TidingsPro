@@ -38,6 +38,7 @@ Tidings 使用 Electron 和 JavaScript。主进程管理阅读库、网络和系
 | `npm run test:subscriptions` | 149、150、151、200 和 2,000 个源，持久化与 OPML / Feed counts and OPML round trips |
 | `npm run test:e2e` | Electron 真实窗口，串行执行 / Desktop workflows, one worker |
 | `npm run test:perf` | 滚动、切文、搜索 / Scrolling, navigation and search |
+| `npm run test:perf:reader` | [解析、搜索、批量操作与同步](docs/performance-2.1.md) / Parsing, search, bulk updates and sync |
 | `npm run test:perf:media` | 媒体网格和雷达 / Media grids and Radar |
 | `npm run test:perf:switch` | 大库查询 / Large-library queries |
 | `npm run test:perf:refresh-soak` | 连续刷新 / Repeated refresh |
