@@ -318,6 +318,7 @@ const articleFindState = {
   matches: [],
   activeIndex: -1,
   composed: false,
+  highlighted: null,
   frame: 0
 };
 
@@ -5951,6 +5952,7 @@ function renderArticleBodyProgressively(root, content, blocks, options = {}) {
 }
 
 function clearArticleFindHighlights() {
+  articleFindState.highlighted = null;
   if (!window.CSS?.highlights) return;
   CSS.highlights.delete('article-find-match');
   CSS.highlights.delete('article-find-active');
@@ -5959,44 +5961,6 @@ function clearArticleFindHighlights() {
 function articleFindRoot() {
   if (isMedia(state.view) || state.originalView) return null;
   return $('#contentBody .cb-wrap');
-}
-
-function articleFindTextNodes(root) {
-  if (!root) return [];
-  const nodes = [];
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      if (!node.nodeValue?.trim()) return NodeFilter.FILTER_REJECT;
-      const parent = node.parentElement;
-      if (!parent) return NodeFilter.FILTER_REJECT;
-      if (parent.closest('.article-find, .reader-rail, button, input, textarea, select')) return NodeFilter.FILTER_REJECT;
-      return NodeFilter.FILTER_ACCEPT;
-    }
-  });
-  while (walker.nextNode()) nodes.push(walker.currentNode);
-  return nodes;
-}
-
-function collectArticleFindMatches(query) {
-  const root = articleFindRoot();
-  const needle = String(query || '').trim().toLocaleLowerCase();
-  if (!root || !needle) return [];
-  const matches = [];
-  for (const node of articleFindTextNodes(root)) {
-    const text = node.nodeValue || '';
-    const lower = text.toLocaleLowerCase();
-    let index = 0;
-    while (index < lower.length) {
-      const found = lower.indexOf(needle, index);
-      if (found < 0) break;
-      const range = document.createRange();
-      range.setStart(node, found);
-      range.setEnd(node, found + needle.length);
-      matches.push({ range });
-      index = found + Math.max(needle.length, 1);
-    }
-  }
-  return matches;
 }
 
 function selectedContentText() {
@@ -6027,7 +5991,7 @@ function renderArticleFindBar() {
   const input = bar.querySelector('.article-find-input');
   bar.onsubmit = (event) => {
     event.preventDefault();
-    moveArticleFind(1);
+    if (!articleFindState.composed) moveArticleFind(1);
   };
   input.addEventListener('input', () => {
     articleFindState.query = input.value;
@@ -6040,6 +6004,7 @@ function renderArticleFindBar() {
     scheduleArticleFindRefresh({ resetIndex: true, scroll: true });
   });
   input.addEventListener('keydown', (event) => {
+    if (event.isComposing || event.keyCode === 229 || articleFindState.composed) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       closeArticleFind();
@@ -6072,16 +6037,30 @@ function updateArticleFindCounter() {
 }
 
 function applyArticleFindHighlights() {
-  clearArticleFindHighlights();
-  const matches = articleFindState.matches;
-  if (!matches.length || !window.CSS?.highlights || typeof Highlight !== 'function') return;
-  CSS.highlights.set('article-find-match', new Highlight(...matches.map((item) => item.range)));
-  const active = matches[articleFindState.activeIndex]?.range;
+  const { matches, activeIndex, highlighted } = articleFindState;
+  if (!matches.length || !window.CSS?.highlights || typeof Highlight !== 'function') {
+    clearArticleFindHighlights();
+    return;
+  }
+  if (matches !== highlighted?.matches || activeIndex < highlighted.start || activeIndex >= highlighted.end) {
+    const limit = window.TIDINGS_ARTICLE_FIND.HIGHLIGHT_LIMIT;
+    const start = Math.max(0, Math.min(activeIndex - limit / 2, matches.length - limit));
+    const end = Math.min(matches.length, start + limit);
+    const visible = new Highlight();
+    for (let i = start; i < end; i++) {
+      const range = matches.rangeAt(i);
+      if (range) visible.add(range);
+    }
+    CSS.highlights.set('article-find-match', visible);
+    articleFindState.highlighted = { matches, start, end };
+  }
+  const active = matches.rangeAt(activeIndex);
   if (active) CSS.highlights.set('article-find-active', new Highlight(active));
+  else CSS.highlights.delete('article-find-active');
 }
 
 function scrollToArticleFindMatch() {
-  const active = articleFindState.matches[articleFindState.activeIndex]?.range;
+  const active = articleFindState.matches.rangeAt?.(articleFindState.activeIndex);
   if (!active) return;
   const rect = active.getBoundingClientRect();
   const body = $('#contentBody');
@@ -6099,7 +6078,7 @@ async function nativeArticleFindFallback(direction = 1) {
       forward: direction >= 0
     });
     if (!window.CSS?.highlights && result?.matches) {
-      articleFindState.matches = Array.from({ length: result.matches }, () => ({ range: null }));
+      articleFindState.matches = { length: result.matches };
       articleFindState.activeIndex = Math.max(0, (result.activeMatchOrdinal || 1) - 1);
       updateArticleFindCounter();
     }
@@ -6109,7 +6088,7 @@ async function nativeArticleFindFallback(direction = 1) {
 function refreshArticleFind(options = {}) {
   if (!articleFindState.open) return;
   const previous = articleFindState.activeIndex;
-  articleFindState.matches = collectArticleFindMatches(articleFindState.query);
+  articleFindState.matches = window.TIDINGS_ARTICLE_FIND.collect(articleFindRoot(), articleFindState.query);
   if (!articleFindState.matches.length) {
     articleFindState.activeIndex = -1;
   } else if (options.resetIndex || previous < 0) {
@@ -6147,6 +6126,7 @@ function moveArticleFind(direction = 1) {
 function openArticleFind() {
   if (!state.activeArticle || isMedia(state.view) || state.originalView || $('#settingsModal')?.classList.contains('open')) return false;
   articleFindState.open = true;
+  articleFindState.composed = false;
   articleFindState.query = selectedContentText() || articleFindState.query || '';
   const bar = renderArticleFindBar();
   bar.classList.add('open');
@@ -11944,7 +11924,7 @@ function wireGlobalEvents() {
       recordShortcut(event, state.shortcutRecordingKey);
       return;
     }
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
+    if (SHORTCUTS.matchesSpec(event, 'Mod+F')) {
       if (openArticleFind()) event.preventDefault();
       return;
     }

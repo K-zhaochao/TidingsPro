@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { performance } = require('node:perf_hooks');
 const { DEFAULT_SETTINGS, DEFAULT_AI_PROVIDER_ID, VIEW_DEFS, createDefaultSettings } = require('./defaults');
-const { findConflict, normalizeSpec } = require('../shared/shortcut-utils');
+const { findConflict, normalizeSpec, parseSpec, isReservedChord } = require('../shared/shortcut-utils');
 const { normalizeBriefSettings, dateKeyFor } = require('./brief-service');
 const { EntryStateDb } = require('./entry-state-db');
 const { hasUrlSecretParameters, isSecretKey, sanitizeUrl } = require('./config-package');
@@ -678,7 +678,7 @@ function normalizeShortcutSettings(settings = {}) {
   }
   for (const key of Object.keys(DEFAULT_SETTINGS.shortcuts)) {
     const normalized = normalizeSpec(settings.shortcuts[key]);
-    if (!normalized) settings.shortcuts[key] = DEFAULT_SETTINGS.shortcuts[key];
+    if (!normalized || parseSpec(normalized).some(isReservedChord)) settings.shortcuts[key] = DEFAULT_SETTINGS.shortcuts[key];
   }
   const conflicts = new Set();
   for (const key of Object.keys(DEFAULT_SETTINGS.shortcuts)) {

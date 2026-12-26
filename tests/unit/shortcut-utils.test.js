@@ -36,3 +36,18 @@ test('blocks reserved and duplicate shortcuts', () => {
   assert.equal(findConflict(DEFAULT_SHORTCUTS, 'star', 'J'), 'next');
   assert.equal(findConflict(DEFAULT_SHORTCUTS, 'star', 'Mod+Shift+S'), '');
 });
+
+test('explicit Windows control, punctuation and space chords match and conflict consistently', () => {
+  const event = { code: 'KeyK', key: 'k', ctrlKey: true };
+  assert.equal(matchesSpec(event, 'Ctrl+K'), true);
+  assert.equal(matchesSpec({ ...event, shiftKey: true }, 'Ctrl+K'), false);
+  assert.equal(matchesSpec({ ...event, metaKey: true, ctrlKey: false }, 'Ctrl+K'), false);
+  assert.equal(matchesSpec({ ...event, metaKey: true }, 'Mod+K'), false);
+  assert.equal(matchesSpec({ ...event, metaKey: true }, 'Mod+Ctrl+K'), true);
+  assert.equal(chordFromEvent({ key: ' ' }), 'Space');
+  assert.equal(matchesSpec({ code: 'Slash', ctrlKey: true }, 'Ctrl+/'), true);
+  assert.deepEqual(parseSpec('/'), ['Slash']);
+  assert.equal(isReservedChord('Ctrl+F'), true);
+  assert.equal(findConflict(DEFAULT_SHORTCUTS, 'next', 'Ctrl+D'), 'star');
+  assert.equal(findConflict({ ...DEFAULT_SHORTCUTS, open: 'Ctrl+K' }, 'next', 'Mod+K'), 'open');
+});

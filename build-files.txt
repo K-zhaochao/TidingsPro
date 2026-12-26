@@ -7,6 +7,7 @@ package.json
 package-lock.json
 preload.js
 renderer/app.js
+renderer/article-find.js
 renderer/data.js
 renderer/i18n.js
 renderer/icons/atlascloud.svg

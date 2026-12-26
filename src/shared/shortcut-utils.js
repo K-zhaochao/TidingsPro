@@ -57,6 +57,7 @@
   };
 
   function normalizeKey(value) {
+    if (value === ' ') return 'Space';
     const raw = String(value || '').trim();
     if (!raw) return '';
     const alias = KEY_ALIASES[raw.toLowerCase()] || KEY_ALIASES[raw];
@@ -88,7 +89,9 @@
   function parseSpec(value) {
     const prepared = String(value || '').trim().replace(/cmd\s*\/\s*ctrl/ig, 'Mod');
     if (!prepared) return [];
-    return prepared.split(/\s*\/\s*/).map(normalizeChord).filter(Boolean);
+    if (prepared === '/') return ['Slash'];
+    return prepared.replace(/\+\s*\/(?=\s*(?:$|\/))/g, '+Slash')
+      .split(/\s*\/\s*/).map(normalizeChord).filter(Boolean);
   }
 
   function normalizeSpec(value) {
@@ -108,6 +111,7 @@
     if (!key || ['Mod', 'Ctrl', 'Alt', 'Shift'].includes(key)) return '';
     const parts = [];
     if (event.metaKey || event.ctrlKey) parts.push('Mod');
+    if (event.metaKey && event.ctrlKey) parts.push('Ctrl');
     if (event.altKey) parts.push('Alt');
     if (event.shiftKey) parts.push('Shift');
     parts.push(key);
@@ -119,9 +123,11 @@
     const key = tokens.at(-1) || '';
     const modifiers = new Set(tokens.slice(0, -1));
     if (!key || keyFromEvent(event) !== key) return false;
-    const hasMod = !!(event.metaKey || event.ctrlKey);
-    if (modifiers.has('Mod') !== hasMod) return false;
-    if (!modifiers.has('Mod') && modifiers.has('Ctrl') !== !!event.ctrlKey) return false;
+    const ctrl = !!event.ctrlKey;
+    const meta = !!event.metaKey;
+    if (modifiers.has('Mod')) {
+      if (modifiers.has('Ctrl') ? !ctrl || !meta : ctrl === meta) return false;
+    } else if (meta || modifiers.has('Ctrl') !== ctrl) return false;
     if (modifiers.has('Alt') !== !!event.altKey) return false;
     if (modifiers.has('Shift') !== !!event.shiftKey) return false;
     return true;
@@ -143,15 +149,18 @@
 
   function isReservedChord(chord) {
     const normalized = normalizeChord(chord);
-    return normalized === 'Escape' || normalized === 'Mod+F';
+    return normalized === 'Escape' || normalized === 'Mod+F' || normalized === 'Ctrl+F';
   }
 
   function findConflict(shortcuts = {}, actionKey, chord) {
-    const candidates = parseSpec(chord);
+    // A portable Mod shortcut also responds to Ctrl. Treat the two
+    // spellings as conflicting when importing an existing keyboard map.
+    const comparable = (spec) => parseSpec(spec).map((item) => item.replace(/^Ctrl\+/, 'Mod+'));
+    const candidates = comparable(chord);
     if (!candidates.length) return '';
     return Object.keys(DEFAULT_SHORTCUTS).find((key) => {
       if (key === actionKey) return false;
-      const assigned = parseSpec(shortcuts[key]);
+      const assigned = comparable(shortcuts[key]);
       return candidates.some((candidate) => assigned.includes(candidate));
     }) || '';
   }
