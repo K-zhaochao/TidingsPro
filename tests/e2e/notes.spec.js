@@ -262,6 +262,7 @@ test('notes keep the article alongside the list, focus exact passages and expand
     await expect(page.locator('.note-row.active')).toHaveAttribute('data-note-id', String(ids[1]));
     await expect(page.locator('#contentBody')).toContainText('Paragraph 32.');
     await expect(page.locator('#noteContext')).toContainText('Highlight located');
+    expect((await page.locator('.note-thought').first().textContent()).length).toBeLessThanOrEqual(321);
     const initial = await page.evaluate(() => {
       window.notesReadingBody = document.querySelector('[data-article-body]');
       const range = [...CSS.highlights.get('note-focus')][0];
@@ -434,4 +435,35 @@ test('notes combine title, quote, thought and color filters and recover the prev
     await app.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a pending save keeps the next note editor, its draft and IME focus intact', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-notes-save-race-'));
+  seed(dir);
+  const app = await launch(dir);
+  try {
+    const page = await app.firstWindow();
+    await page.locator('#listBody .art-item').first().click();
+    await expect.poll(() => page.evaluate(() => noteUi.loaded)).toBe(true);
+    const saved = await page.evaluate(async () => {
+      const first = { entryId: state.activeArticle, color: 'yellow', thought: 'First saved note',
+        anchor: { exact: 'thoughtful reader', start: 2, prefix: '', suffix: '' } };
+      editNote(first);
+      // Both actions start in the same turn so the original IPC cannot finish
+      // before the second editor opens.
+      const pending = saveArticleNote(first, document.querySelector('#notePopover'));
+      editNote({ ...first, color: 'green', thought: '', anchor: { exact: 'passage', start: 28, prefix: '', suffix: '' } });
+      const input = document.querySelector('#notePopover textarea');
+      input.value = '第二条的草稿';
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }));
+      await pending;
+      return (await tidings.listNotes({ entryId: first.entryId })).items.map((note) => note.thought);
+    });
+    expect(saved).toEqual(['First saved note']);
+    const draft = page.locator('#notePopover textarea');
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue('第二条的草稿');
+    await page.keyboard.press('Escape');
+    await expect(draft).toHaveCount(0);
+  } finally { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

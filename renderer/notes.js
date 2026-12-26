@@ -5,7 +5,7 @@ const noteYield = () => window.scheduler?.yield?.() || new Promise((resolve) => 
 function noteErrorKey(error) { return /\b(NOTE_INVALID|NOTE_STORAGE_FAILED|NOTE_ENTRY_MISSING)\b/.exec(error?.code || error?.message || '')?.[1] || 'NOTE_STORAGE_FAILED'; }
 function noteError(error) { toast(t(`notes.error.${noteErrorKey(error)}`), 'error'); }
 function noteColors(color) {
-  return NOTE_COLORS.map((value) => `<button type="button" class="media-tip-btn note-color note-${value}${color === value ? ' selected' : ''}" data-note-color="${value}" aria-label="${esc(t(`notes.color.${value}`))}" title="${esc(t(`notes.color.${value}`))}" aria-pressed="${color === value}">${color === value ? '✓' : ''}</button>`).join('');
+  return NOTE_COLORS.map((value) => `<button type="button" class="media-tip-btn note-color note-${value}${color === value ? ' selected' : ''}" data-note-color="${value}" aria-label="${esc(t(`notes.color.${value}`))}" title="${esc(t(`notes.color.${value}`))}" aria-pressed="${color === value}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8 3 3 7-7"/></svg></button>`).join('');
 }
 function dismissNotePopover() { $('#notePopover')?.remove(); }
 const noteHighlights = new Map();
@@ -164,7 +164,7 @@ function notePopover(rect) {
     if (bounds.bottom > innerHeight - 12) element.style.top = `${Math.max(12, innerHeight - bounds.height - 12)}px`;
   });
   element.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') { event.stopPropagation(); dismissNotePopover(); $('#contentBody')?.focus(); }
+    if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) { event.stopPropagation(); dismissNotePopover(); $('#contentBody')?.focus(); }
   });
   return element;
 }
@@ -220,6 +220,14 @@ function applySavedArticleNote(saved) {
   if (previous) Object.assign(previous, next);
   else noteUi.notes.unshift(next);
 }
+// The list is a two/three-line preview. Keep the full text on the note for
+// search, reading and editing without laying out ten 10,000-character inputs.
+function notePreview(value) {
+  if (value.length <= 320) return value;
+  const end = /[\uD800-\uDBFF]/.test(value[319]) ? 319 : 320;
+  return value.slice(0, end).trimEnd() + '…';
+}
+
 function patchSavedNoteRow(saved) {
   const note = noteUi.page.find((item) => item.id === saved.id);
   const row = $(`#listBody [data-note-id="${saved.id}"]`);
@@ -239,15 +247,18 @@ function patchSavedNoteRow(saved) {
       row.insertBefore(thought, row.querySelector('footer'));
       thought.onclick = () => openNote(note, { thought: true });
     }
-    thought.textContent = saved.thought;
+    thought.textContent = notePreview(saved.thought);
   }
 }
 async function saveArticleNote(note, element) {
   element.querySelectorAll('button').forEach((button) => { button.disabled = true; });
   try {
     const saved = await api.saveNote({ id: note.id, entryId: note.entryId, anchor: note.anchor, color: note.color, thought: note.thought });
-    dismissNotePopover();
-    window.getSelection()?.removeAllRanges();
+    // An earlier write can finish after the reader has started another note.
+    if (element.isConnected && element === $('#notePopover')) {
+      dismissNotePopover();
+      window.getSelection()?.removeAllRanges();
+    }
     toast(t('notes.saved'), 'success');
     if (state.activeArticle === note.entryId) applySavedArticleNote(saved);
     if (state.showNotes) {
@@ -263,6 +274,8 @@ async function saveArticleNote(note, element) {
 function editNote(note, rect) {
   const element = notePopover(rect);
   element.classList.add('note-editor');
+  element.setAttribute('role', 'dialog');
+  element.setAttribute('aria-label', t('notes.write'));
   element.dataset.entryId = note.entryId;
   element.innerHTML = `<strong>${esc(t('notes.write'))}</strong>
     ${note.anchor.exact ? `<blockquote>${esc(note.anchor.exact)}</blockquote>` : ''}
@@ -276,7 +289,6 @@ function editNote(note, rect) {
       element.querySelectorAll('[data-note-color]').forEach((candidate) => {
         candidate.classList.toggle('selected', candidate === button);
         candidate.setAttribute('aria-pressed', String(candidate === button));
-        candidate.textContent = candidate === button ? '✓' : '';
       });
     };
   });
@@ -447,9 +459,9 @@ function noteRowMarkup(note) {
   return `<article class="note-row${active ? ' active' : ''}" data-note-id="${note.id}" role="listitem">
     <button type="button" class="note-open" data-note-open aria-current="${active ? 'true' : 'false'}" aria-label="${esc(t('notes.openContext', { title: note.title || t('notes.article') }))}">
       <span class="note-source">${esc(note.title || t('notes.article'))}</span>
-      ${note.anchor.exact ? `<span class="note-quote note-${note.color}">${esc(note.anchor.exact)}</span>` : ''}
+      ${note.anchor.exact ? `<span class="note-quote note-${note.color}">${esc(notePreview(note.anchor.exact))}</span>` : ''}
     </button>
-    ${note.thought ? `<button type="button" class="note-thought" data-note-read title="${esc(t('notes.readThought'))}">${esc(note.thought)}</button>` : ''}
+    ${note.thought ? `<button type="button" class="note-thought" data-note-read title="${esc(t('notes.readThought'))}">${esc(notePreview(note.thought))}</button>` : ''}
     <footer><i class="note-dot note-${note.color}" aria-hidden="true"></i><time>${esc(new Date(note.createdAt).toLocaleDateString(currentLocale()))}</time><button type="button" data-note-edit title="${esc(t('notes.edit'))}">${esc(t('notes.edit'))}</button><button type="button" data-note-delete title="${esc(t('common.delete'))}">${esc(t('common.delete'))}</button></footer>
   </article>`;
 }
@@ -546,12 +558,14 @@ async function renderNotesPage() {
         const button = row.querySelector('[data-note-delete]');
         if (!button.dataset.confirm) { button.dataset.confirm = 'true'; button.textContent = t('notes.confirmDelete'); return; }
         try {
+          const popup = $('#notePopover');
           await api.deleteNote(note.id);
           const annotation = noteUi.notes.find((item) => item.id === note.id);
           detachNoteHighlight(annotation);
           noteUi.notes = noteUi.notes.filter((item) => item.id !== note.id);
           if (noteUi.selected?.id === note.id) { noteUi.selected = null; CSS.highlights.delete('note-focus'); $('#noteContext')?.remove(); }
-          dismissNotePopover(); renderNotesPage();
+          if (popup?.isConnected) popup.remove();
+          renderNotesPage();
         } catch (error) { noteError(error); }
       };
     });

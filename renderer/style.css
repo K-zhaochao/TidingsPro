@@ -3664,6 +3664,8 @@ body:has(> .settings-mask.open, > .modal-mask.open, > .global-search-mask.open, 
 .note-actions > button:hover, .note-editor-footer button:hover, .notes-paging button:hover, .note-reader button:hover { background: var(--hover); }
 .note-actions > .note-color { background: var(--note-ink); width: 30px; height: 30px; padding: 0; border-radius: 50%; margin: 3px; }
 .note-actions > .note-color:hover { background: var(--note-ink); outline: 2px solid var(--text-3); outline-offset: 2px; }
+.note-color svg { display: none; margin: auto; pointer-events: none; }
+.note-color.selected svg { display: block; }
 .note-color.selected { outline: 1px solid var(--text-2); outline-offset: 2px; }
 .note-popover button:focus-visible, .note-row button:focus-visible, .notes-tools button:focus-visible, .note-context button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .note-editor { width: 460px; padding: 20px; overflow-y: auto; }
@@ -3673,7 +3675,11 @@ body:has(> .settings-mask.open, > .modal-mask.open, > .global-search-mask.open, 
 .note-editor-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .note-editor-footer [data-note-save] { background: var(--brand); color: #fff; }
 .app.notes-mode { --list-w: clamp(280px, 27vw, 350px); }
-.notes-mode .list-body { overscroll-behavior: contain; }
+.notes-mode .list-body {
+  overscroll-behavior: contain;
+  will-change: scroll-position;
+  scrollbar-color: var(--text-3) transparent;
+}
 @media (max-width: 900px) { .app.notes-mode { --list-w: clamp(236px, 30vw, 268px); } }
 .notes-tools {
   flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
@@ -3690,7 +3696,7 @@ body:has(> .settings-mask.open, > .modal-mask.open, > .global-search-mask.open, 
 .notes-tools button:hover { color: var(--brand); background: var(--brand-soft); }
 .notes-tools button:disabled { opacity: .5; cursor: wait; }
 .notes-page { padding: 0 0 12px; }
-.note-row { padding: 16px 18px 12px; border-bottom: 1px solid var(--border-soft); cursor: pointer; }
+.note-row { contain: layout paint style; padding: 16px 18px 12px; border-bottom: 1px solid var(--border-soft); cursor: pointer; }
 .note-row:hover { background: var(--bg-muted); }
 .note-row.active { background: color-mix(in srgb, var(--brand-soft) 65%, var(--bg-panel)); }
 .note-open { display: block; width: 100%; border: 0; background: transparent; text-align: left; cursor: pointer; font: inherit; color: var(--text); }
