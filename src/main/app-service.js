@@ -8829,6 +8829,47 @@ class TidingsService {
     return updated;
   }
 
+  moveFeeds(feedIds, patch = {}) {
+    const ids = new Set(Array.isArray(feedIds) ? feedIds : []);
+    if (!ids.size) return { updatedFeeds: 0, updatedEntries: 0 };
+    const feeds = this.data.feeds.filter((feed) => ids.has(feed.id));
+    if (feeds.length !== ids.size) throw productError('FEED_NOT_FOUND', uiCopy(this.data.settings, 'feedMissing'));
+
+    // This command changes one field at a time. A type override is local,
+    // while a category move must first fit in the entire remote outbox.
+    const move = {};
+    const changes = [];
+    if (patch?.type !== undefined && patch.category === undefined) {
+      if (!VIEW_DEFS.some((view) => view.key === patch.type && view.key !== 'all')) {
+        throw productError('CATEGORY_VIEW_INVALID', uiCopy(this.data.settings, 'categoryViewInvalid'));
+      }
+      move.type = patch.type;
+    } else {
+      const name = typeof patch?.category === 'string' ? patch.category.trim() : '';
+      if (!name || patch.type !== undefined) {
+        throw productError('CATEGORY_NAME_REQUIRED', uiCopy(this.data.settings, 'categoryNameRequired'));
+      }
+      move.category = name;
+      const names = new Map(this.data.categories.map((category) => [category.id, category.name]));
+      for (const feed of feeds) {
+        if (!feed.accountId || !feed.remoteId || names.get(feed.categoryId) === name) continue;
+        changes.push({
+          accountId: feed.accountId,
+          type: 'subscription.update',
+          payload: { remoteId: feed.remoteId, categoryId: name, removeCategoryIds: feed.remoteCategoryIds || [] }
+        });
+      }
+    }
+    const result = this.store.withSaveBatchSync(() => {
+      if (changes.length) this.syncAccountService.enqueueBatch(changes);
+      return this.store.moveFeeds(feeds, move);
+    });
+    for (const accountId of new Set(changes.map((change) => change.accountId))) {
+      this.flushSyncAccountInBackground(accountId, 'sync-subscription-update');
+    }
+    return result;
+  }
+
   updateCategory(categoryId, patch = {}) {
     const category = this.data.categories.find((item) => item.id === categoryId);
     if (!category) throw productError('CATEGORY_NOT_FOUND', uiCopy(this.data.settings, 'categoryMissing'));

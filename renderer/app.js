@@ -10437,20 +10437,30 @@ function renderShortcutSettings() {
     }).join('')}</div>`;
 }
 
+const feedSearchText = new WeakMap();
+
+function feedManagerSearchText(feed) {
+  const key = `${feed.title || ''} ${feed.xmlUrl || ''} ${feed.categoryName || ''} ${(feed.tags || []).join(' ')}`;
+  let cached = feedSearchText.get(feed);
+  if (!cached || cached.key !== key) {
+    cached = { key, normalized: key.normalize('NFKC').toLocaleLowerCase() };
+    feedSearchText.set(feed, cached);
+  }
+  return cached.normalized;
+}
+
 function feedManagerRows(feeds = appData.feedsRaw || []) {
-  const query = state.feedSearch.trim().toLowerCase();
+  const query = state.feedSearch.normalize('NFKC').trim().toLocaleLowerCase();
   const directAccountId = directSyncAccount()?.id || '';
-  const rows = [...feeds]
-    .filter((feed) => {
-      if (directAccountId && feed.accountId !== directAccountId) return false;
-      if (state.feedAccountFilter === '__local__' && feed.accountId) return false;
-      if (!['all', '__local__'].includes(state.feedAccountFilter) && (feed.accountId || '') !== state.feedAccountFilter) return false;
-      if (state.feedCategoryFilter !== 'all' && feed.categoryName !== state.feedCategoryFilter) return false;
-      if (state.feedViewFilter !== 'all' && (feed.type || 'articles') !== state.feedViewFilter) return false;
-      if (!query) return true;
-      const haystack = `${feed.title || ''} ${feed.xmlUrl || ''} ${feed.categoryName || ''}`.toLowerCase();
-      return haystack.includes(query);
-    });
+  const rows = feeds.filter((feed) => {
+    if (directAccountId && feed.accountId !== directAccountId) return false;
+    if (state.feedAccountFilter === '__local__' && feed.accountId) return false;
+    if (!['all', '__local__'].includes(state.feedAccountFilter) && (feed.accountId || '') !== state.feedAccountFilter) return false;
+    if (state.feedCategoryFilter !== 'all' && feed.categoryName !== state.feedCategoryFilter) return false;
+    if (state.feedViewFilter !== 'all' && (feed.type || 'articles') !== state.feedViewFilter) return false;
+    if (!query) return true;
+    return feedManagerSearchText(feed).includes(query);
+  });
   if (state.feedSort) {
     const direction = state.feedSortDirection === 'desc' ? -1 : 1;
     rows.sort((a, b) => {
@@ -10476,13 +10486,12 @@ function renderFeedManager() {
   const rows = feedManagerRows(feeds);
   const renderedRows = rows.slice(0, Math.max(FEED_MANAGER_BATCH_SIZE, state.feedRenderLimit));
   const visibleIds = new Set(rows.map((feed) => feed.id));
-  const writableIds = new Set(rows.map((feed) => feed.id));
-  state.selectedFeedIds = new Set([...state.selectedFeedIds].filter((feedId) => visibleIds.has(feedId) && writableIds.has(feedId)));
+  state.selectedFeedIds = new Set([...state.selectedFeedIds].filter((feedId) => visibleIds.has(feedId)));
   const selectedRows = rows.filter((feed) => state.selectedFeedIds.has(feed.id));
   const selectedCount = selectedRows.length;
   const selectedAccountIds = new Set(selectedRows.map((feed) => feed.accountId || ''));
   const bulkCategories = selectedAccountIds.size === 1 ? categoryNames([...selectedAccountIds][0]) : [];
-  const allSelected = writableIds.size > 0 && selectedCount === writableIds.size;
+  const allSelected = visibleIds.size > 0 && selectedCount === visibleIds.size;
   const abnormalRows = rows.filter((feed) => ['error', 'stale'].includes(feed.status));
   const sortHeader = (key, label) => {
     const active = state.feedSort === key;
@@ -10509,7 +10518,7 @@ function renderFeedManager() {
       </div>
       <div class="feed-filter-main ${accountTreeEnabled() ? 'has-account-filter' : ''}">
         <label class="feed-select-all">
-          <input id="feedSelectAll" type="checkbox" ${allSelected ? 'checked' : ''} ${writableIds.size ? '' : 'disabled'}>
+          <input id="feedSelectAll" type="checkbox" data-partial="${selectedCount > 0 && !allSelected}" ${allSelected ? 'checked' : ''} ${visibleIds.size ? '' : 'disabled'}>
           <span>${esc(t('feeds.manager.selectAll'))}</span>
           <em>${esc(t('feeds.manager.currentTotal', { visible: rows.length, total: feeds.length }))}</em>
         </label>
@@ -11109,11 +11118,12 @@ function wireSettingsPane() {
   $('#btnImportConfig')?.addEventListener('click', importConfig);
   const feedSearchInput = $('#feedSearchInput');
   const renderFeedSearchResults = () => {
+    const { selectionStart, selectionEnd } = feedSearchInput;
     state.feedRenderLimit = FEED_MANAGER_BATCH_SIZE;
     renderSettingsPane();
     const input = $('#feedSearchInput');
-    input?.focus();
-    input?.setSelectionRange(input.value.length, input.value.length);
+    input?.focus({ preventScroll: true });
+    input?.setSelectionRange(selectionStart, selectionEnd);
   };
   feedSearchInput?.addEventListener('compositionstart', () => {
     state.feedSearchComposing = true;
@@ -11171,11 +11181,7 @@ function wireSettingsPane() {
     renderSettingsPane();
   });
   const selectAll = $('#feedSelectAll');
-  if (selectAll) {
-    const visibleIds = feedManagerRows().map((feed) => feed.id);
-    const selectedVisible = visibleIds.filter((feedId) => state.selectedFeedIds.has(feedId)).length;
-    selectAll.indeterminate = selectedVisible > 0 && selectedVisible < visibleIds.length;
-  }
+  if (selectAll) selectAll.indeterminate = selectAll.dataset.partial === 'true';
   $('#feedLoadMore')?.addEventListener('click', () => {
     state.feedRenderLimit += FEED_MANAGER_BATCH_SIZE;
     renderSettingsPane();
@@ -11291,7 +11297,13 @@ async function deleteSelectedFeeds() {
 async function updateSelectedFeeds(patch, label) {
   const ids = [...state.selectedFeedIds].filter((feedId) => rawFeed(feedId));
   if (!ids.length) return;
-  await run(label, () => Promise.all(ids.map((feedId) => api.updateFeed(feedId, patch))));
+  try {
+    await run(label, () => api.moveFeeds(ids, patch));
+  } catch {
+    // run() has already displayed the error. Keep the selection for retry.
+    renderSettingsPane();
+    return;
+  }
   await loadSnapshot();
   reconcileSettingsProjection({ nav: true, pane: true });
   renderAll();

@@ -284,6 +284,93 @@ test('canonical duplicates never propagate Local state into a FreshRSS account',
   assert.equal(service.data.entries.find((item) => item.id === remoteEntry.id).starred, false);
 });
 
+test('bulk feed moves write once, retag matching entries in one batch and ignore duplicate IDs', (t) => {
+  const { service, syncAccountService } = createService(t);
+  const { feed, entry } = seedRemoteEntry(service);
+  const local = service.store.upsertFeed({ title: 'Local', xmlUrl: 'https://example.com/local', category: 'Tech' });
+  const other = service.store.upsertFeed({ title: 'Other', xmlUrl: 'https://example.com/other', category: 'Tech' });
+  service.store.upsertEntries(local.id, [{ id: 'local', title: 'Local article', type: 'articles' }]);
+  service.store.upsertEntries(other.id, [{ id: 'other', title: 'Other article', type: 'articles' }]);
+  const writes = t.mock.method(service.store, 'writeNow');
+  const persistence = service.store.entryPersistenceTarget();
+  const upserts = persistence ? t.mock.method(persistence, 'upsertEntries') : null;
+  assert.deepEqual(service.moveFeeds([local.id, feed.id, local.id], { type: 'pictures' }), {
+    updatedFeeds: 2, updatedEntries: 2
+  });
+  assert.equal(writes.mock.callCount(), 1);
+  if (upserts) assert.equal(upserts.mock.callCount(), 1);
+  assert.equal(entry.type, 'pictures');
+  assert.equal(feed.manualType, true);
+  assert.equal(local.manualType, true);
+  assert.equal(service.data.entries.find((item) => item.id === 'other').type, 'articles');
+  assert.equal(service.data.entries.find((item) => item.id === 'local').type, 'pictures');
+  assert.deepEqual(syncAccountService.calls.enqueue, []);
+  assert.throws(() => service.moveFeeds([local.id, 'removed'], { type: 'articles' }), { code: 'FEED_NOT_FOUND' });
+  assert.throws(() => service.moveFeeds([local.id], { type: 'all' }), { code: 'CATEGORY_VIEW_INVALID' });
+  assert.throws(() => service.moveFeeds([local.id], { category: ' ' }), { code: 'CATEGORY_NAME_REQUIRED' });
+  assert.equal(local.type, 'pictures');
+  assert.equal(writes.mock.callCount(), 1);
+});
+
+test('single and bulk category moves reuse scoped labels without renaming remote siblings', async (t) => {
+  const { service, syncAccountService } = createService(t);
+  const { feed } = seedRemoteEntry(service);
+  const original = service.data.categories.find((item) => item.id === feed.categoryId);
+  const sibling = (index) => service.store.upsertFeed({
+    accountId: 'account-1', provider: 'freshrss', remoteId: `feed/${index}`,
+    remoteCategoryIds: [original.remoteId], category: original.name,
+    xmlUrl: `https://example.com/feed-${index}.xml`, title: `Sibling ${index}`
+  });
+  const first = sibling(2);
+  const second = sibling(3);
+  const other = sibling(4);
+  const local = service.store.upsertCategory('News');
+  const target = service.store.upsertCategory('News', {
+    accountId: 'account-1', provider: 'freshrss', remoteId: 'user/-/label/News'
+  });
+  service.updateFeed(feed.id, { category: 'News' });
+  assert.equal(feed.categoryId, target.id);
+  assert.notEqual(feed.categoryId, local.id);
+  assert.equal(original.name, 'Tech');
+  await new Promise((resolve) => setImmediate(resolve));
+  syncAccountService.calls.flush.length = 0;
+  const enqueueBatch = t.mock.method(syncAccountService, 'enqueueBatch');
+  const writes = t.mock.method(service.store, 'writeNow');
+  service.moveFeeds([first.id, second.id, first.id, feed.id], { category: 'News' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(writes.mock.callCount(), 1);
+  assert.equal(enqueueBatch.mock.callCount(), 1);
+  const changes = enqueueBatch.mock.calls[0].arguments[0];
+  assert.equal(changes.length, 2);
+  for (const change of changes) {
+    assert.equal(change.payload.categoryId, 'News');
+    assert.deepEqual(change.payload.removeCategoryIds, ['user/-/label/Tech']);
+  }
+  assert.deepEqual(syncAccountService.calls.flush, ['account-1']);
+  assert.equal(first.categoryId, target.id);
+  assert.equal(second.categoryId, target.id);
+  assert.equal(other.categoryId, original.id);
+  assert.equal(original.name, 'Tech');
+  assert.equal(service.data.categories.filter((item) => item.name === 'News').length, 2);
+});
+
+test('a rejected batch leaves local and remote subscriptions and categories untouched', (t) => {
+  const { service, syncAccountService } = createService(t);
+  const { feed } = seedRemoteEntry(service);
+  const local = service.store.upsertFeed({ title: 'Local', xmlUrl: 'https://example.com/local', category: 'Tech' });
+  const before = structuredClone(service.data.categories);
+  const originalIds = [local.categoryId, feed.categoryId];
+  syncAccountService.enqueueBatch = () => { throw Object.assign(new Error('Full'), { code: 'SYNC_QUEUE_FULL' }); };
+  assert.throws(() => service.moveFeeds([local.id, feed.id], { category: 'More' }), { code: 'SYNC_QUEUE_FULL' });
+  assert.deepEqual([local.categoryId, feed.categoryId], originalIds);
+  assert.deepEqual(service.data.categories, before);
+  assert.deepEqual(syncAccountService.calls.flush, []);
+  service.store.migrationEntryWriteBlocked = true;
+  assert.throws(() => service.moveFeeds([feed.id, local.id], { type: 'x' }), { code: 'ENTRY_MIGRATION_BUSY' });
+  assert.notEqual(feed.type, 'x');
+  assert.notEqual(local.type, 'x');
+});
+
 test('AppService routes remote subscription edits, removal and refresh through the sync account', async (t) => {
   const { service, syncAccountService } = createService(t);
   const { feed } = seedRemoteEntry(service);

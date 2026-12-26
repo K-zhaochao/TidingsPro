@@ -276,6 +276,7 @@ function registerIpc(service, hooks = {}) {
     onProgress: (progress) => event.sender.send('tidings:addFeedsProgress', { requestId, ...progress })
   }));
   handle('replaceRssHubFeed', (_event, feedId, candidateUrl) => service.replaceRssHubFeed(feedId, candidateUrl));
+  handle('moveFeeds', (_event, feedIds, patch) => service.moveFeeds(feedIds, patch));
   handle('updateFeed', (_event, feedId, patch) => service.updateFeed(feedId, patch));
   handle('updateCategory', (_event, categoryId, patch) => service.updateCategory(categoryId, patch));
   handle('removeCategory', (_event, categoryId, options) => service.removeCategory(categoryId, options));

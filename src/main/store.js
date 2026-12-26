@@ -3080,6 +3080,50 @@ class JsonStore {
     return before - data.feeds.length;
   }
 
+  categoryForFeedMove(feed, name) {
+    const accountId = feed.accountId || '';
+    const clean = String(name).trim();
+    // The existing remote label belongs to the source category. Reusing it
+    // as the destination's identity would rename every sibling subscription.
+    return this.getData().categories.find((item) => (item.accountId || '') === accountId && item.name === clean)
+      || this.upsertCategory(clean, { accountId, provider: feed.provider || '' });
+  }
+
+  retagFeedEntries(feedIds, type) {
+    if (!feedIds.size) return 0;
+    const entries = this.getData().entries;
+    const changes = [];
+    for (const entry of entries) {
+      if (feedIds.has(entry.feedId) && entry.type !== type) changes.push(entry);
+    }
+    if (!changes.length) return 0;
+    for (const entry of changes) entry.type = type;
+    this.canonicalEntryRevision += 1;
+    this.entryPersistenceTarget()?.upsertEntries(changes);
+    return changes.length;
+  }
+
+  moveFeeds(feeds, { category, type }) {
+    const destinations = new Map();
+    const retag = new Set();
+    if (type !== undefined) this.assertEntryPersistenceWritable();
+    for (const feed of feeds) {
+      if (category) {
+        const key = feed.accountId || '';
+        if (!destinations.has(key)) destinations.set(key, this.categoryForFeedMove(feed, category));
+        feed.categoryId = destinations.get(key).id;
+      }
+      if (type !== undefined) {
+        if (feed.type !== type) retag.add(feed.id);
+        feed.type = type;
+        feed.manualType = true;
+      }
+    }
+    const updatedEntries = this.retagFeedEntries(retag, type);
+    this.save();
+    return { updatedFeeds: feeds.length, updatedEntries };
+  }
+
   updateFeed(feedId, patch = {}) {
     const data = this.getData();
     const feed = data.feeds.find((item) => item.id === feedId);
@@ -3088,12 +3132,7 @@ class JsonStore {
       this.assertEntryPersistenceWritable();
     }
     if (patch.category || patch.categoryName) {
-      const category = this.upsertCategory(patch.category || patch.categoryName, {
-        accountId: feed.accountId || '',
-        provider: feed.provider || '',
-        remoteId: Array.isArray(feed.remoteCategoryIds) ? feed.remoteCategoryIds[0] || '' : ''
-      });
-      feed.categoryId = category.id;
+      feed.categoryId = this.categoryForFeedMove(feed, patch.category || patch.categoryName).id;
     }
     const changingType = patch.type !== undefined && patch.type !== feed.type;
     for (const key of ['title', 'text', 'htmlUrl', 'iconUrl', 'iconSourceUrl', 'iconFetchedAt', 'iconLastAttemptAt', 'iconRetryAt', 'iconFailureCount', 'httpEtag', 'httpLastModified', 'nextRefreshAt', 'refreshRetryAt', 'serverRetryAt', 'refreshFailureCount', 'lastFetchedAt', 'lastAttemptAt', 'type', 'declaredType', 'status', 'error', 'manualType']) {
@@ -3101,12 +3140,7 @@ class JsonStore {
     }
     if (patch.type !== undefined && patch.manualType !== false) feed.manualType = true;
     if (changingType && patch.retagEntries !== false) {
-      const changedEntries = data.entries.filter((entry) => entry.feedId === feedId);
-      changedEntries.forEach((entry) => {
-        entry.type = patch.type;
-      });
-      if (changedEntries.length) this.canonicalEntryRevision += 1;
-      this.entryPersistenceTarget()?.upsertEntries(changedEntries);
+      this.retagFeedEntries(new Set([feedId]), patch.type);
     }
     if (patch.tags !== undefined) {
       feed.tags = Array.isArray(patch.tags)
@@ -3176,13 +3210,7 @@ class JsonStore {
         feed.type = patch.type;
         feed.manualType = true;
       });
-      const changedEntries = data.entries.filter((entry) => feedIds.has(entry.feedId) && entry.type !== patch.type);
-      changedEntries.forEach((entry) => {
-        entry.type = patch.type;
-      });
-      updatedEntries = changedEntries.length;
-      if (changedEntries.length) this.canonicalEntryRevision += 1;
-      if (changedEntries.length) this.entryPersistenceTarget()?.upsertEntries(changedEntries);
+      updatedEntries = this.retagFeedEntries(feedIds, patch.type);
     }
     this.save();
     return {

@@ -126,6 +126,7 @@ contextBridge.exposeInMainWorld('tidings', {
     ipcRenderer.on('tidings:radarChanged', listener);
     return () => ipcRenderer.removeListener('tidings:radarChanged', listener);
   },
+  moveFeeds: (feedIds, patch) => invoke('moveFeeds', feedIds, patch),
   updateFeed: (feedId, patch) => invoke('updateFeed', feedId, patch),
   updateCategory: (categoryId, patch) => invoke('updateCategory', categoryId, patch),
   removeCategory: (categoryId, options) => invoke('removeCategory', categoryId, options),

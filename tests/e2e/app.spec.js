@@ -4301,6 +4301,9 @@ test('edits subscription metadata and refresh interval in settings', async () =>
     await page.locator('#feedCategoryFilter').selectOption(firstCategoryValue);
     await expect(page.locator('.feed-table-row[data-feed-id]').first().locator('[data-feed-field="category"]')).toHaveValue(firstCategoryValue);
     await page.locator('#feedCategoryFilter').selectOption('all');
+    await page.locator('#feedSearchInput').fill('Ｈａｃｋｅｒ Ｎｅｗｓ');
+    await expect(page.locator('.feed-table-row[data-feed-id]')).toHaveCount(1);
+    await expect(page.locator('.feed-table-row[data-feed-id]')).toContainText('Hacker News');
     await page.locator('#feedSearchInput').fill('Hacker News');
     const hackerRow = page.locator(`.feed-table-row[data-feed-id="${hackerFeedRecord.id}"]`);
     await expect(hackerRow).toBeVisible();
