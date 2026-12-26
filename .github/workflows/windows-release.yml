@@ -49,9 +49,18 @@ jobs:
           gh release download v2.0.0 --pattern TidingsPro-2.0.0-Windows-x64-Setup.exe
           if ($LASTEXITCODE) { throw 'Previous release unavailable' }
           "UPGRADE_FROM=2.0.0" >> $env:GITHUB_ENV
-      - name: Verify installed app, upgrade, restart and uninstall
-        timeout-minutes: 5
-        run: ./packaging/verify-windows.ps1
+      - name: Install and save reading data
+        timeout-minutes: 3
+        run: ./packaging/verify-windows.ps1 -Stage seed
+      - name: Verify upgrade and installed app
+        timeout-minutes: 3
+        run: ./packaging/verify-windows.ps1 -Stage upgrade
+      - name: Verify restart and window recovery
+        timeout-minutes: 3
+        run: ./packaging/verify-windows.ps1 -Stage restart
+      - name: Verify uninstall preserves data
+        timeout-minutes: 3
+        run: ./packaging/verify-windows.ps1 -Stage uninstall
       - uses: actions/upload-artifact@v6
         with:
           name: windows-installer
