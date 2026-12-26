@@ -35,7 +35,7 @@ TidingsPro is based on [Tidings](https://github.com/fuxiaoai/tidings) 2.0.0. Thi
 
 Check for updates under **Settings → About** on Windows. The defaults are manual checks and direct GitHub downloads. The optional download relay is operated by gh-proxy.com. The installer is unsigned. Check the [official SHA-256](docs/releases/2.2.0.md) before running a manual download.
 
-[Benchmarks (中文)](docs/performance-2.1.md) · [Build instructions](BUILDING.md#english) · [Report an issue](https://github.com/K-zhaochao/TidingsPro/issues)
+[2.2 Chinese search and Windows tests (中文)](docs/performance-2.2.md) · [2.1 benchmarks (中文)](docs/performance-2.1.md) · [Build instructions](BUILDING.md#english) · [Report an issue](https://github.com/K-zhaochao/TidingsPro/issues)
 
 [![Tidings AI article summary and three-pane reading workspace](docs/screenshots/ai-summary-en.webp)](docs/screenshots/ai-summary-en.webp)
 

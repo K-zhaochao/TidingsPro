@@ -1,0 +1,2294 @@
+{
+  "system": "Linux x64",
+  "node": "v24.22.3",
+  "screen": "1920 × 1080 (virtual)",
+  "source": "2746e6ef9addee71cf518b2191580e36c4795779",
+  "version": "2.2.0",
+  "pinyin": [
+    {
+      "count": 20000,
+      "openingMs": 101.46575899999993,
+      "literalMs": 6.59096999999997,
+      "firstCompleteMs": 591.008804,
+      "warmP95Ms": 1.9578510000001188,
+      "warmSamplesMs": [
+        1.9471949999999651,
+        1.9030200000001969,
+        1.8085190000001603,
+        1.9578510000001188,
+        1.6696519999998145,
+        1.7404979999998886,
+        1.4887639999999465,
+        1.8723140000001877,
+        1.5146819999999934,
+        1.571085999999923,
+        1.462735000000066,
+        1.6396680000000288,
+        1.4868400000000292,
+        1.7114850000000388,
+        1.4699450000000525,
+        1.6702629999999772,
+        1.5273910000000797,
+        1.5993180000000393,
+        1.456916000000092,
+        2.052903000000015,
+        1.8713829999999234,
+        1.7746380000000954,
+        1.3965660000001208,
+        1.7830209999999624,
+        1.4093359999999393
+      ],
+      "afterReadMs": 77.23111100000006
+    },
+    {
+      "count": 20000,
+      "openingMs": 107.97748100000013,
+      "literalMs": 6.82954699999982,
+      "firstCompleteMs": 535.466363,
+      "warmP95Ms": 1.9317349999998896,
+      "warmSamplesMs": [
+        1.767093000000159,
+        1.7273129999998673,
+        1.9875769999998738,
+        1.9111139999999978,
+        1.6360890000000836,
+        1.9317349999998896,
+        1.6270360000000892,
+        1.7274640000000545,
+        1.4562539999999444,
+        1.5434130000001005,
+        1.3738130000001547,
+        1.5653350000000046,
+        1.4489139999998315,
+        1.538686000000098,
+        1.4357649999999467,
+        1.7961549999999988,
+        1.5632720000000973,
+        1.5822700000001078,
+        1.3917289999999412,
+        1.6510410000000775,
+        1.409806000000117,
+        1.834430999999995,
+        1.390047000000095,
+        1.6629189999998744,
+        1.6804040000001805
+      ],
+      "afterReadMs": 87.01378399999999
+    },
+    {
+      "count": 20000,
+      "openingMs": 115.88812100000007,
+      "literalMs": 12.593845999999985,
+      "firstCompleteMs": 586.782121,
+      "warmP95Ms": 6.53731700000003,
+      "warmSamplesMs": [
+        7.707390000000032,
+        6.53731700000003,
+        2.8500870000000305,
+        3.0382239999999,
+        1.7619050000000698,
+        3.3014619999999013,
+        2.9702740000000176,
+        2.2402199999999084,
+        2.132180000000062,
+        1.8799689999998463,
+        1.4065910000001622,
+        1.642368999999917,
+        1.4043280000000777,
+        1.544795000000022,
+        1.417406999999912,
+        1.605354000000034,
+        1.5373239999998987,
+        2.7731139999998504,
+        1.586616000000049,
+        1.820852000000059,
+        1.5494020000001,
+        1.8791570000000775,
+        1.8960819999999785,
+        1.781603000000132,
+        2.180930999999873
+      ],
+      "afterReadMs": 88.16659600000003
+    }
+  ],
+  "reader": [
+    {
+      "generatedAt": "2026-12-26T11:01:52.358Z",
+      "results": [
+        {
+          "count": 10,
+          "shellMs": 1.6000000014901161,
+          "shellBytes": 5943,
+          "fullMs": 5.5,
+          "fullBytes": 23615,
+          "renderedRows": 10,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.800000000000068,
+          "droppedFrames": 2,
+          "clickFeedbackP95Ms": 4.699999999254942,
+          "titleP95Ms": 4.699999999254942,
+          "firstParagraphP95Ms": 34.19999999925494,
+          "rapidSwitchFeedbackP95Ms": 1.1000000014901161,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 0,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 1.6000000014901161,
+          "searchResultP95Ms": 57.100000001490116,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 10,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 50,
+          "shellMs": 1.8999999985098839,
+          "shellBytes": 5944,
+          "fullMs": 11.199999999254942,
+          "fullBytes": 94956,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.799999999999955,
+          "droppedFrames": 1,
+          "clickFeedbackP95Ms": 1.7000000029802322,
+          "titleP95Ms": 1.7000000029802322,
+          "firstParagraphP95Ms": 34,
+          "rapidSwitchFeedbackP95Ms": 1.4000000022351742,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 50,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 2,
+          "searchResultP95Ms": 61.69999999925494,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 11,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 200,
+          "shellMs": 3.199999999254942,
+          "shellBytes": 5964,
+          "fullMs": 14.400000002235174,
+          "fullBytes": 366701,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.799999999999955,
+          "droppedFrames": 1,
+          "clickFeedbackP95Ms": 2.800000000745058,
+          "titleP95Ms": 2.800000000745058,
+          "firstParagraphP95Ms": 34.5,
+          "rapidSwitchFeedbackP95Ms": 1.1000000014901161,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 200,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 2.300000000745058,
+          "searchResultP95Ms": 57.5,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 15,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 2000,
+          "shellMs": 1.300000000745058,
+          "shellBytes": 5982,
+          "fullMs": 135.09999999776483,
+          "fullBytes": 3671219,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.799999999999955,
+          "droppedFrames": 0,
+          "clickFeedbackP95Ms": 2.800000000745058,
+          "titleP95Ms": 2.800000000745058,
+          "firstParagraphP95Ms": 33.900000002235174,
+          "rapidSwitchFeedbackP95Ms": 1.0999999977648258,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 2000,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 2.099999997764826,
+          "searchResultP95Ms": 80,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 15,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        }
+      ],
+      "failures": []
+    },
+    {
+      "generatedAt": "2026-12-26T11:02:11.628Z",
+      "results": [
+        {
+          "count": 10,
+          "shellMs": 4.699999999254942,
+          "shellBytes": 5943,
+          "fullMs": 40.399999998509884,
+          "fullBytes": 23615,
+          "renderedRows": 10,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.800000000000068,
+          "droppedFrames": 0,
+          "clickFeedbackP95Ms": 3.300000000745058,
+          "titleP95Ms": 3.300000000745058,
+          "firstParagraphP95Ms": 34.80000000074506,
+          "rapidSwitchFeedbackP95Ms": 1,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 0,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 1.0999999977648258,
+          "searchResultP95Ms": 123,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 10,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 50,
+          "shellMs": 1.699999999254942,
+          "shellBytes": 5944,
+          "fullMs": 6.699999999254942,
+          "fullBytes": 94956,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.799999999999955,
+          "droppedFrames": 2,
+          "clickFeedbackP95Ms": 1.5,
+          "titleP95Ms": 1.6000000014901161,
+          "firstParagraphP95Ms": 34.5,
+          "rapidSwitchFeedbackP95Ms": 1.5,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 50,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 2.100000001490116,
+          "searchResultP95Ms": 54.80000000074506,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 11,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 200,
+          "shellMs": 1.1000000014901161,
+          "shellBytes": 5964,
+          "fullMs": 15.300000000745058,
+          "fullBytes": 366701,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.700000000000045,
+          "droppedFrames": 0,
+          "clickFeedbackP95Ms": 1.3999999985098839,
+          "titleP95Ms": 1.3999999985098839,
+          "firstParagraphP95Ms": 33.69999999925494,
+          "rapidSwitchFeedbackP95Ms": 8,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 200,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 2.699999999254942,
+          "searchResultP95Ms": 39.899999998509884,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 15,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 2000,
+          "shellMs": 1.1000000014901161,
+          "shellBytes": 5982,
+          "fullMs": 188.59999999776483,
+          "fullBytes": 3671219,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.700000000000045,
+          "droppedFrames": 1,
+          "clickFeedbackP95Ms": 1.7000000029802322,
+          "titleP95Ms": 1.7000000029802322,
+          "firstParagraphP95Ms": 34,
+          "rapidSwitchFeedbackP95Ms": 4.400000002235174,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 2000,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 103,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 2.5,
+          "searchResultP95Ms": 41.099999997764826,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 15,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        }
+      ],
+      "failures": [
+        "10: search result p95 123.0ms",
+        "2000: long task 103.0ms"
+      ]
+    },
+    {
+      "generatedAt": "2026-12-26T11:02:29.791Z",
+      "results": [
+        {
+          "count": 10,
+          "shellMs": 2.599999997764826,
+          "shellBytes": 5943,
+          "fullMs": 3.800000000745058,
+          "fullBytes": 23615,
+          "renderedRows": 10,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.700000000000045,
+          "droppedFrames": 0,
+          "clickFeedbackP95Ms": 3.100000001490116,
+          "titleP95Ms": 3.100000001490116,
+          "firstParagraphP95Ms": 34,
+          "rapidSwitchFeedbackP95Ms": 3.199999999254942,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 0,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 1.6000000014901161,
+          "searchResultP95Ms": 74.90000000223517,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 10,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 50,
+          "shellMs": 1.1000000014901161,
+          "shellBytes": 5944,
+          "fullMs": 6,
+          "fullBytes": 94956,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.800000000000068,
+          "droppedFrames": 2,
+          "clickFeedbackP95Ms": 2,
+          "titleP95Ms": 2,
+          "firstParagraphP95Ms": 33.69999999925494,
+          "rapidSwitchFeedbackP95Ms": 3.199999999254942,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 50,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 3.5,
+          "searchResultP95Ms": 45.899999998509884,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 11,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 200,
+          "shellMs": 1.300000000745058,
+          "shellBytes": 5964,
+          "fullMs": 17.5,
+          "fullBytes": 366701,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.799999999999955,
+          "droppedFrames": 1,
+          "clickFeedbackP95Ms": 3.300000000745058,
+          "titleP95Ms": 3.300000000745058,
+          "firstParagraphP95Ms": 33.900000002235174,
+          "rapidSwitchFeedbackP95Ms": 1,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 200,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 51,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 2.399999998509884,
+          "searchResultP95Ms": 34.400000002235174,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 15,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 2000,
+          "shellMs": 1.1000000014901161,
+          "shellBytes": 5982,
+          "fullMs": 122.39999999850988,
+          "fullBytes": 3671219,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.700000000000045,
+          "droppedFrames": 0,
+          "clickFeedbackP95Ms": 1.3999999985098839,
+          "titleP95Ms": 1.3999999985098839,
+          "firstParagraphP95Ms": 34.399999998509884,
+          "rapidSwitchFeedbackP95Ms": 1,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 2000,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 2.2000000029802322,
+          "searchResultP95Ms": 53,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 15,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        }
+      ],
+      "failures": [
+        "200: long task 51.0ms"
+      ]
+    }
+  ],
+  "linuxPackagedReader": [
+    {
+      "generatedAt": "2026-12-26T11:05:13.588Z",
+      "results": [
+        {
+          "count": 10,
+          "shellMs": 1.4000000022351742,
+          "shellBytes": 5943,
+          "fullMs": 4.299999997019768,
+          "fullBytes": 5943,
+          "renderedRows": 10,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.700000000000045,
+          "droppedFrames": 0,
+          "clickFeedbackP95Ms": 5.5,
+          "titleP95Ms": 5.5,
+          "firstParagraphP95Ms": 33.899999998509884,
+          "rapidSwitchFeedbackP95Ms": 1.1000000014901161,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 0,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 1.6000000014901161,
+          "searchResultP95Ms": 51.900000002235174,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 10,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 50,
+          "shellMs": 1.199999999254942,
+          "shellBytes": 5944,
+          "fullMs": 1.6000000014901161,
+          "fullBytes": 5944,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.799999999999955,
+          "droppedFrames": 0,
+          "clickFeedbackP95Ms": 3,
+          "titleP95Ms": 3,
+          "firstParagraphP95Ms": 34.100000001490116,
+          "rapidSwitchFeedbackP95Ms": 2.399999998509884,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 50,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 1.9000000022351742,
+          "searchResultP95Ms": 48.69999999925494,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 11,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 200,
+          "shellMs": 1.300000000745058,
+          "shellBytes": 5964,
+          "fullMs": 1.2999999970197678,
+          "fullBytes": 5964,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.800000000000068,
+          "droppedFrames": 1,
+          "clickFeedbackP95Ms": 3.400000002235174,
+          "titleP95Ms": 3.400000002235174,
+          "firstParagraphP95Ms": 34.19999999925494,
+          "rapidSwitchFeedbackP95Ms": 1,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 200,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 1.8999999985098839,
+          "searchResultP95Ms": 41.30000000074506,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 15,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 2000,
+          "shellMs": 1.2999999970197678,
+          "shellBytes": 5982,
+          "fullMs": 3.2000000029802322,
+          "fullBytes": 5982,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.799999999999955,
+          "droppedFrames": 0,
+          "clickFeedbackP95Ms": 2.400000002235174,
+          "titleP95Ms": 2.5,
+          "firstParagraphP95Ms": 34,
+          "rapidSwitchFeedbackP95Ms": 1,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 2000,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 2.5,
+          "searchResultP95Ms": 38.29999999701977,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 15,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        }
+      ],
+      "failures": []
+    },
+    {
+      "generatedAt": "2026-12-26T11:05:33.421Z",
+      "results": [
+        {
+          "count": 10,
+          "shellMs": 1.300000000745058,
+          "shellBytes": 5943,
+          "fullMs": 2.099999997764826,
+          "fullBytes": 5943,
+          "renderedRows": 10,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.799999999999955,
+          "droppedFrames": 0,
+          "clickFeedbackP95Ms": 3.5,
+          "titleP95Ms": 3.599999997764826,
+          "firstParagraphP95Ms": 39.79999999701977,
+          "rapidSwitchFeedbackP95Ms": 2.5,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 0,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 2.399999998509884,
+          "searchResultP95Ms": 44.80000000074506,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 10,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 50,
+          "shellMs": 2.599999997764826,
+          "shellBytes": 5944,
+          "fullMs": 3.100000001490116,
+          "fullBytes": 5944,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.799999999999955,
+          "droppedFrames": 0,
+          "clickFeedbackP95Ms": 3.7999999970197678,
+          "titleP95Ms": 3.7999999970197678,
+          "firstParagraphP95Ms": 34.30000000074506,
+          "rapidSwitchFeedbackP95Ms": 1.300000000745058,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 50,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 2.5,
+          "searchResultP95Ms": 52.900000002235174,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 11,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 200,
+          "shellMs": 3.100000001490116,
+          "shellBytes": 5964,
+          "fullMs": 1.699999999254942,
+          "fullBytes": 5964,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.799999999999955,
+          "droppedFrames": 1,
+          "clickFeedbackP95Ms": 1.800000000745058,
+          "titleP95Ms": 1.800000000745058,
+          "firstParagraphP95Ms": 34.099999997764826,
+          "rapidSwitchFeedbackP95Ms": 2.600000001490116,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 200,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 5.800000000745058,
+          "searchResultP95Ms": 47.5,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 15,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 2000,
+          "shellMs": 1.5,
+          "shellBytes": 5982,
+          "fullMs": 2.2999999970197678,
+          "fullBytes": 5982,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.799999999999955,
+          "droppedFrames": 0,
+          "clickFeedbackP95Ms": 2.900000002235174,
+          "titleP95Ms": 2.900000002235174,
+          "firstParagraphP95Ms": 34.30000000074506,
+          "rapidSwitchFeedbackP95Ms": 1.0999999977648258,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 2000,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 2.300000000745058,
+          "searchResultP95Ms": 89.69999999925494,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 15,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        }
+      ],
+      "failures": []
+    },
+    {
+      "generatedAt": "2026-12-26T11:05:52.678Z",
+      "results": [
+        {
+          "count": 10,
+          "shellMs": 4.100000001490116,
+          "shellBytes": 5943,
+          "fullMs": 2.100000001490116,
+          "fullBytes": 5943,
+          "renderedRows": 10,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.700000000000045,
+          "droppedFrames": 0,
+          "clickFeedbackP95Ms": 3.600000001490116,
+          "titleP95Ms": 3.699999999254942,
+          "firstParagraphP95Ms": 34.30000000074506,
+          "rapidSwitchFeedbackP95Ms": 1,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 0,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 1.8999999985098839,
+          "searchResultP95Ms": 55.099999997764826,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 10,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 50,
+          "shellMs": 1.300000000745058,
+          "shellBytes": 5944,
+          "fullMs": 1.699999999254942,
+          "fullBytes": 5944,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.800000000000068,
+          "droppedFrames": 1,
+          "clickFeedbackP95Ms": 2.2000000029802322,
+          "titleP95Ms": 2.2000000029802322,
+          "firstParagraphP95Ms": 34,
+          "rapidSwitchFeedbackP95Ms": 1.7999999970197678,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 50,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 52,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 3,
+          "searchResultP95Ms": 36.30000000074506,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 11,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 200,
+          "shellMs": 1.300000000745058,
+          "shellBytes": 5964,
+          "fullMs": 1.6000000014901161,
+          "fullBytes": 5964,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.800000000000182,
+          "droppedFrames": 0,
+          "clickFeedbackP95Ms": 1.7000000029802322,
+          "titleP95Ms": 1.800000000745058,
+          "firstParagraphP95Ms": 34.19999999925494,
+          "rapidSwitchFeedbackP95Ms": 1,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 200,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 2,
+          "searchResultP95Ms": 50.80000000074506,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 15,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        },
+        {
+          "count": 2000,
+          "shellMs": 1.5,
+          "shellBytes": 5982,
+          "fullMs": 1.3999999985098839,
+          "fullBytes": 5982,
+          "renderedRows": 24,
+          "renderedRowLimit": 24,
+          "reusedSlots": true,
+          "warmScrollP95Ms": 16.700000000000045,
+          "droppedFrames": 0,
+          "clickFeedbackP95Ms": 3.600000001490116,
+          "titleP95Ms": 3.600000001490116,
+          "firstParagraphP95Ms": 34.20000000298023,
+          "rapidSwitchFeedbackP95Ms": 3.599999997764826,
+          "rapidSwitchFinal": true,
+          "loadedItemCount": 2000,
+          "lastItemReachable": true,
+          "maxLongTaskMs": 0,
+          "longTaskObserverAvailable": true,
+          "markReadMs": 2.100000001490116,
+          "searchResultP95Ms": 94.59999999776483,
+          "searchFinalItemReachable": true,
+          "searchAllItemsReported": true,
+          "searchRenderedRows": 15,
+          "searchMaxLongTaskMs": 0,
+          "searchLongTaskObserverAvailable": true
+        }
+      ],
+      "failures": [
+        "50: long task 52.0ms"
+      ]
+    }
+  ],
+  "notes": [
+    {
+      "notes": 10,
+      "dom": 10,
+      "frameP95": 17.400000002235174,
+      "feedbackP95": 17.200000002980232,
+      "jumpP95": 62.20000000298023,
+      "sameBody": true,
+      "lastNote": true,
+      "maxLongTask": 56
+    },
+    {
+      "notes": 50,
+      "dom": 10,
+      "frameP95": 17.600000001490116,
+      "feedbackP95": 18.399999998509884,
+      "jumpP95": 17.599999997764826,
+      "sameBody": true,
+      "lastNote": true,
+      "maxLongTask": 0
+    },
+    {
+      "notes": 200,
+      "dom": 10,
+      "frameP95": 18.800000000745058,
+      "feedbackP95": 18.599999997764826,
+      "jumpP95": 17.399999998509884,
+      "sameBody": true,
+      "lastNote": true,
+      "maxLongTask": 0
+    },
+    {
+      "notes": 2000,
+      "dom": 10,
+      "frameP95": 17.5,
+      "feedbackP95": 20.699999999254942,
+      "jumpP95": 17.5,
+      "sameBody": true,
+      "lastNote": true,
+      "maxLongTask": 0
+    }
+  ],
+  "notesIsolated": [
+    {
+      "notes": 10,
+      "dom": 10,
+      "frameP95": 17.5,
+      "feedbackP95": 24.700000002980232,
+      "jumpP95": 17,
+      "sameBody": true,
+      "lastNote": true,
+      "maxLongTask": 0
+    },
+    {
+      "notes": 50,
+      "dom": 10,
+      "frameP95": 17.599999997764826,
+      "feedbackP95": 17.300000000745058,
+      "jumpP95": 17,
+      "sameBody": true,
+      "lastNote": true,
+      "maxLongTask": 0
+    },
+    {
+      "notes": 200,
+      "dom": 10,
+      "frameP95": 17.600000001490116,
+      "feedbackP95": 19,
+      "jumpP95": 17.5,
+      "sameBody": true,
+      "lastNote": true,
+      "maxLongTask": 0
+    },
+    {
+      "notes": 2000,
+      "dom": 10,
+      "frameP95": 17.5,
+      "feedbackP95": 24,
+      "jumpP95": 17.5,
+      "sameBody": true,
+      "lastNote": true,
+      "maxLongTask": 0
+    }
+  ],
+  "notesFullRetest": [
+    {
+      "notes": 10,
+      "dom": 10,
+      "frameP95": 17.700000002980232,
+      "feedbackP95": 19.800000000745058,
+      "jumpP95": 17.300000000745058,
+      "sameBody": true,
+      "lastNote": true,
+      "maxLongTask": 0
+    },
+    {
+      "notes": 50,
+      "dom": 10,
+      "frameP95": 17.199999999254942,
+      "feedbackP95": 26.300000000745058,
+      "jumpP95": 45.400000002235174,
+      "sameBody": true,
+      "lastNote": true,
+      "maxLongTask": 0
+    },
+    {
+      "notes": 200,
+      "dom": 10,
+      "frameP95": 17.399999998509884,
+      "feedbackP95": 21.5,
+      "jumpP95": 17.399999998509884,
+      "sameBody": true,
+      "lastNote": true,
+      "maxLongTask": 0
+    },
+    {
+      "notes": 2000,
+      "dom": 10,
+      "frameP95": 17.100000001490116,
+      "feedbackP95": 17,
+      "jumpP95": 21.299999997019768,
+      "sameBody": true,
+      "lastNote": true,
+      "maxLongTask": 0
+    }
+  ],
+  "mediaAndRadar": {
+    "generatedAt": "2026-12-26T11:02:59.374Z",
+    "media": [
+      {
+        "type": "videos",
+        "count": 10,
+        "renderedCards": 10,
+        "virtualized": false,
+        "totalScrollHeight": 1110,
+        "lastReachable": true,
+        "warmScrollP95Ms": 16.799999999999955,
+        "clickFeedbackMs": 13.300000000745058,
+        "maxLongTaskMs": 0,
+        "longTaskObserverAvailable": true
+      },
+      {
+        "type": "videos",
+        "count": 50,
+        "renderedCards": 50,
+        "virtualized": true,
+        "totalScrollHeight": 2884,
+        "lastReachable": true,
+        "warmScrollP95Ms": 16.700000000000045,
+        "clickFeedbackMs": 12.100000001490116,
+        "maxLongTaskMs": 0,
+        "longTaskObserverAvailable": true
+      },
+      {
+        "type": "videos",
+        "count": 200,
+        "renderedCards": 60,
+        "virtualized": true,
+        "totalScrollHeight": 10802,
+        "lastReachable": true,
+        "warmScrollP95Ms": 16.799999999999955,
+        "clickFeedbackMs": 11.5,
+        "maxLongTaskMs": 0,
+        "longTaskObserverAvailable": true
+      },
+      {
+        "type": "videos",
+        "count": 2000,
+        "renderedCards": 60,
+        "virtualized": true,
+        "totalScrollHeight": 107102,
+        "lastReachable": true,
+        "warmScrollP95Ms": 16.799999999999727,
+        "clickFeedbackMs": 11,
+        "maxLongTaskMs": 0,
+        "longTaskObserverAvailable": true
+      },
+      {
+        "type": "pictures",
+        "count": 10,
+        "renderedCards": 10,
+        "virtualized": false,
+        "totalScrollHeight": 719,
+        "lastReachable": true,
+        "warmScrollP95Ms": 16.799999999999955,
+        "clickFeedbackMs": 3.5,
+        "maxLongTaskMs": 0,
+        "longTaskObserverAvailable": true
+      },
+      {
+        "type": "pictures",
+        "count": 50,
+        "renderedCards": 50,
+        "virtualized": true,
+        "totalScrollHeight": 3313,
+        "lastReachable": true,
+        "warmScrollP95Ms": 16.799999999999955,
+        "clickFeedbackMs": 4.800000000745058,
+        "maxLongTaskMs": 0,
+        "longTaskObserverAvailable": true
+      },
+      {
+        "type": "pictures",
+        "count": 200,
+        "renderedCards": 60,
+        "virtualized": true,
+        "totalScrollHeight": 12452,
+        "lastReachable": true,
+        "warmScrollP95Ms": 16.799999999999955,
+        "clickFeedbackMs": 5.300000000745058,
+        "maxLongTaskMs": 0,
+        "longTaskObserverAvailable": true
+      },
+      {
+        "type": "pictures",
+        "count": 2000,
+        "renderedCards": 60,
+        "virtualized": true,
+        "totalScrollHeight": 123602,
+        "lastReachable": true,
+        "warmScrollP95Ms": 16.800000000000182,
+        "clickFeedbackMs": 5.199999999254942,
+        "maxLongTaskMs": 0,
+        "longTaskObserverAvailable": true
+      }
+    ],
+    "radar": {
+      "renderedRows": 26,
+      "scrollHeight": 46000,
+      "reusedSlots": true,
+      "lastEntryId": "radar-perf-499"
+    },
+    "failures": []
+  },
+  "viewSwitch": {
+    "generatedAt": "2026-12-26T11:03:01.590Z",
+    "total": 7180,
+    "coldBuildMs": 31.23,
+    "switchCount": 40,
+    "switchTotalMs": 81.46,
+    "avgSwitchMs": 2.04,
+    "postWriteSwitchMs": 2.57,
+    "failures": []
+  },
+  "scroll": {
+    "generatedAt": "2026-12-26T11:03:22.163Z",
+    "results": [
+      {
+        "sequential": {
+          "samples": 150,
+          "added": 221,
+          "removed": 221,
+          "update": {
+            "p50Ms": 0.5,
+            "p95Ms": 1.2,
+            "maxMs": 2.7
+          },
+          "includingLayout": {
+            "p50Ms": 1.3,
+            "p95Ms": 2.7,
+            "maxMs": 5.3
+          },
+          "frame": {
+            "p50Ms": 16.6,
+            "p95Ms": 17.8,
+            "maxMs": 29.2
+          }
+        },
+        "jump": {
+          "samples": 150,
+          "added": 1800,
+          "removed": 1800,
+          "update": {
+            "p50Ms": 0.9,
+            "p95Ms": 1.5,
+            "maxMs": 3.2
+          },
+          "includingLayout": {
+            "p50Ms": 2.4,
+            "p95Ms": 5.1,
+            "maxMs": 12.6
+          },
+          "frame": {
+            "p50Ms": 16.7,
+            "p95Ms": 17.7,
+            "maxMs": 78.5
+          }
+        }
+      },
+      {
+        "sequential": {
+          "samples": 150,
+          "added": 221,
+          "removed": 221,
+          "update": {
+            "p50Ms": 0.5,
+            "p95Ms": 0.9,
+            "maxMs": 4.4
+          },
+          "includingLayout": {
+            "p50Ms": 1.2,
+            "p95Ms": 2,
+            "maxMs": 5.2
+          },
+          "frame": {
+            "p50Ms": 16.7,
+            "p95Ms": 17.6,
+            "maxMs": 26.7
+          }
+        },
+        "jump": {
+          "samples": 150,
+          "added": 1800,
+          "removed": 1800,
+          "update": {
+            "p50Ms": 0.8,
+            "p95Ms": 1.8,
+            "maxMs": 8
+          },
+          "includingLayout": {
+            "p50Ms": 2.3,
+            "p95Ms": 4.8,
+            "maxMs": 20.8
+          },
+          "frame": {
+            "p50Ms": 16.8,
+            "p95Ms": 18.1,
+            "maxMs": 31.5
+          }
+        }
+      },
+      {
+        "sequential": {
+          "samples": 150,
+          "added": 221,
+          "removed": 221,
+          "update": {
+            "p50Ms": 0.5,
+            "p95Ms": 1.1,
+            "maxMs": 3
+          },
+          "includingLayout": {
+            "p50Ms": 1.2,
+            "p95Ms": 2.2,
+            "maxMs": 3.9
+          },
+          "frame": {
+            "p50Ms": 16.7,
+            "p95Ms": 17.7,
+            "maxMs": 21.6
+          }
+        },
+        "jump": {
+          "samples": 150,
+          "added": 1800,
+          "removed": 1800,
+          "update": {
+            "p50Ms": 0.8,
+            "p95Ms": 1.2,
+            "maxMs": 5.8
+          },
+          "includingLayout": {
+            "p50Ms": 2.2,
+            "p95Ms": 4.6,
+            "maxMs": 38.7
+          },
+          "frame": {
+            "p50Ms": 16.6,
+            "p95Ms": 17.6,
+            "maxMs": 58.1
+          }
+        }
+      }
+    ]
+  },
+  "serviceReader": {
+    "version": "2.2.0",
+    "node": "v24.22.3",
+    "platform": "linux",
+    "arch": "x64",
+    "medians": {
+      "loadModulesMs": 147.45,
+      "richText100Ms": 148.48,
+      "forum60Ms": 106.03,
+      "parsePeakMiB": 192.73,
+      "coldSearchMs": 163.71,
+      "warmSearchMs": 0.92,
+      "import2000Ms": 105.97,
+      "move200Ms": 29.62,
+      "add2000Ms": 215.6,
+      "queueAndFlushMs": 51.56,
+      "syncRequests": 5
+    },
+    "samples": [
+      {
+        "loadModulesMs": 147.45275099999998,
+        "richText100Ms": 140.9111519999999,
+        "forum60Ms": 90.51514399999996,
+        "parsePeakMiB": 197.5546875,
+        "coldSearchMs": 156.32807300000013,
+        "warmSearchMs": 0.8924440000000686,
+        "import2000Ms": 92.13419799999997,
+        "move200Ms": 21.18101200000001,
+        "add2000Ms": 323.3808690000001,
+        "queueAndFlushMs": 38.63309500000014,
+        "syncRequests": 5
+      },
+      {
+        "loadModulesMs": 135.978985,
+        "richText100Ms": 148.48492499999998,
+        "forum60Ms": 106.02902400000016,
+        "parsePeakMiB": 192.7265625,
+        "coldSearchMs": 165.91036899999995,
+        "warmSearchMs": 0.9166089999998803,
+        "import2000Ms": 111.21872400000007,
+        "move200Ms": 29.617562000000135,
+        "add2000Ms": 215.59555999999998,
+        "queueAndFlushMs": 51.55501400000003,
+        "syncRequests": 5
+      },
+      {
+        "loadModulesMs": 194.123666,
+        "richText100Ms": 198.86983299999997,
+        "forum60Ms": 122.35900100000003,
+        "parsePeakMiB": 188.46875,
+        "coldSearchMs": 163.70915100000002,
+        "warmSearchMs": 1.011547999999948,
+        "import2000Ms": 105.9667179999999,
+        "move200Ms": 63.521117000000004,
+        "add2000Ms": 101.37581199999977,
+        "queueAndFlushMs": 55.13149999999996,
+        "syncRequests": 5
+      }
+    ]
+  },
+  "refreshGate": [
+    {
+      "passed": false,
+      "generatedAt": "2026-12-26T11:01:32.855Z",
+      "evidenceClass": "synthetic",
+      "releaseEvidenceEligible": false,
+      "results": [
+        {
+          "name": "refresh-write",
+          "passed": true,
+          "failures": [],
+          "scenarios": [
+            {
+              "feedCount": 100,
+              "mode": "paced",
+              "entriesPerFeed": 25,
+              "metrics": {
+                "perFeedUpsertMs": {
+                  "samples": 100,
+                  "p50Ms": 0.42,
+                  "p95Ms": 0.84,
+                  "p99Ms": 0.96,
+                  "maxMs": 1.53
+                },
+                "finalJsonSaveMs": 1.21,
+                "eventLoop": {
+                  "timerSamples": 290,
+                  "timerDriftMaxMs": 2.26,
+                  "monitorMaxMs": 3.26,
+                  "maxMs": 3.26
+                },
+                "totalMs": 305.44
+              },
+              "passed": true
+            },
+            {
+              "feedCount": 100,
+              "mode": "burst",
+              "entriesPerFeed": 25,
+              "metrics": {
+                "perFeedUpsertMs": {
+                  "samples": 100,
+                  "p50Ms": 0.31,
+                  "p95Ms": 0.47,
+                  "p99Ms": 0.7,
+                  "maxMs": 2.85
+                },
+                "finalJsonSaveMs": 0.99,
+                "eventLoop": {
+                  "timerSamples": 366,
+                  "timerDriftMaxMs": 9.92,
+                  "monitorMaxMs": 10.89,
+                  "maxMs": 10.89
+                },
+                "totalMs": 483.87
+              },
+              "passed": true
+            },
+            {
+              "feedCount": 300,
+              "mode": "paced",
+              "entriesPerFeed": 25,
+              "metrics": {
+                "perFeedUpsertMs": {
+                  "samples": 300,
+                  "p50Ms": 0.34,
+                  "p95Ms": 0.51,
+                  "p99Ms": 0.63,
+                  "maxMs": 0.96
+                },
+                "finalJsonSaveMs": 2.35,
+                "eventLoop": {
+                  "timerSamples": 926,
+                  "timerDriftMaxMs": 14.51,
+                  "monitorMaxMs": 15.52,
+                  "maxMs": 15.52
+                },
+                "totalMs": 1004.07
+              },
+              "passed": true
+            },
+            {
+              "feedCount": 300,
+              "mode": "burst",
+              "entriesPerFeed": 25,
+              "metrics": {
+                "perFeedUpsertMs": {
+                  "samples": 300,
+                  "p50Ms": 0.33,
+                  "p95Ms": 0.54,
+                  "p99Ms": 2.87,
+                  "maxMs": 7.5
+                },
+                "finalJsonSaveMs": 2.3,
+                "eventLoop": {
+                  "timerSamples": 852,
+                  "timerDriftMaxMs": 22.34,
+                  "monitorMaxMs": 23.35,
+                  "maxMs": 23.35
+                },
+                "totalMs": 1070.79
+              },
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "refresh-soak-1",
+          "passed": true,
+          "failures": []
+        },
+        {
+          "name": "refresh-soak-2",
+          "passed": true,
+          "failures": []
+        },
+        {
+          "name": "refresh-soak-3",
+          "passed": true,
+          "failures": []
+        },
+        {
+          "name": "refresh-overlap-low-manual",
+          "passed": false,
+          "failures": [
+            "community/article switch p95 216.1ms must be below 100ms"
+          ],
+          "validationErrors": [
+            "refresh-overlap product gates did not pass",
+            "refresh-overlap view switch p95 exceeds 100ms",
+            "refresh-overlap view raw p95 exceeds 100ms",
+            "refresh-overlap synthetic report did not pass",
+            "refresh-overlap run is not valid",
+            "refresh-overlap interaction performance did not pass",
+            "refresh-overlap-low-manual report contains failures"
+          ],
+          "clickToVisibleFrameP95Ms": 40.5,
+          "communityArticleSwitchP95Ms": 216.1,
+          "viewSwitchSamplesMs": [
+            49.5,
+            51,
+            49.5,
+            69.80000000074506,
+            216.09999999776483,
+            63.19999999925494
+          ],
+          "settingsClickToVisibleP95Ms": 45.1,
+          "warmScrollFrameP95Ms": 16.8,
+          "rendererLongTaskDurationsMs": [],
+          "synchronousOver50Ms": []
+        },
+        {
+          "name": "refresh-overlap-low-auto",
+          "passed": true,
+          "failures": [],
+          "clickToVisibleFrameP95Ms": 35.8,
+          "communityArticleSwitchP95Ms": 50.1,
+          "viewSwitchSamplesMs": [
+            41.80000000074506,
+            50.100000001490116,
+            50,
+            50.099999997764826,
+            50.100000001490116,
+            50.100000001490116
+          ],
+          "settingsClickToVisibleP95Ms": 16.7,
+          "warmScrollFrameP95Ms": 16.8,
+          "rendererLongTaskDurationsMs": [],
+          "synchronousOver50Ms": []
+        },
+        {
+          "name": "refresh-overlap-balanced-manual",
+          "passed": true,
+          "failures": [],
+          "clickToVisibleFrameP95Ms": 40.7,
+          "communityArticleSwitchP95Ms": 63.8,
+          "viewSwitchSamplesMs": [
+            51.600000001490116,
+            63.79999999701977,
+            49.399999998509884,
+            50.29999999701977,
+            49.69999999925494,
+            49.69999999925494
+          ],
+          "settingsClickToVisibleP95Ms": 16.8,
+          "warmScrollFrameP95Ms": 16.8,
+          "rendererLongTaskDurationsMs": [],
+          "synchronousOver50Ms": []
+        },
+        {
+          "name": "refresh-overlap-balanced-auto",
+          "passed": false,
+          "failures": [
+            "renderer Long Task reached 73.0ms during the overlap window",
+            "Main synchronous operation exceeded 50ms"
+          ],
+          "validationErrors": [
+            "refresh-overlap product gates did not pass",
+            "refresh-overlap Main synchronous operation exceeded 50ms",
+            "refresh-overlap Renderer Long Task exceeded 50ms",
+            "refresh-overlap synthetic report did not pass",
+            "refresh-overlap run is not valid",
+            "refresh-overlap interaction performance did not pass",
+            "refresh-overlap-balanced-auto report contains failures"
+          ],
+          "clickToVisibleFrameP95Ms": 37.2,
+          "communityArticleSwitchP95Ms": 67.6,
+          "viewSwitchSamplesMs": [
+            67.59999999776483,
+            58.69999999925494,
+            66.19999999925494,
+            50.30000000074506,
+            49.599999997764826,
+            50.899999998509884
+          ],
+          "settingsClickToVisibleP95Ms": 43.8,
+          "warmScrollFrameP95Ms": 16.8,
+          "rendererLongTaskDurationsMs": [
+            73
+          ],
+          "synchronousOver50Ms": [
+            {
+              "name": "writeNow",
+              "durationMs": 61.71
+            }
+          ]
+        },
+        {
+          "name": "refresh-overlap-performance-manual",
+          "passed": true,
+          "failures": [],
+          "clickToVisibleFrameP95Ms": 35.5,
+          "communityArticleSwitchP95Ms": 67.6,
+          "viewSwitchSamplesMs": [
+            49.099999997764826,
+            67.60000000149012,
+            66.60000000149012,
+            49,
+            50.599999997764826,
+            49.69999999925494
+          ],
+          "settingsClickToVisibleP95Ms": 56.4,
+          "warmScrollFrameP95Ms": 16.8,
+          "rendererLongTaskDurationsMs": [],
+          "synchronousOver50Ms": []
+        },
+        {
+          "name": "refresh-overlap-performance-auto",
+          "passed": true,
+          "failures": [],
+          "clickToVisibleFrameP95Ms": 40.6,
+          "communityArticleSwitchP95Ms": 50.9,
+          "viewSwitchSamplesMs": [
+            50.900000002235174,
+            50.099999997764826,
+            46.899999998509884,
+            49.900000002235174,
+            50.5,
+            49.899999998509884
+          ],
+          "settingsClickToVisibleP95Ms": 17.7,
+          "warmScrollFrameP95Ms": 16.8,
+          "rendererLongTaskDurationsMs": [],
+          "synchronousOver50Ms": []
+        }
+      ]
+    },
+    {
+      "passed": false,
+      "generatedAt": "2026-12-26T11:13:17.741Z",
+      "evidenceClass": "synthetic",
+      "releaseEvidenceEligible": false,
+      "results": [
+        {
+          "name": "refresh-write",
+          "passed": false,
+          "failures": [
+            "100 feeds (paced): event-loop max 92.01ms exceeds 50ms"
+          ],
+          "validationErrors": [
+            "refresh-write report did not pass",
+            "refresh-write 100 feeds (paced) did not pass",
+            "refresh-write 100 feeds (paced) contains failures",
+            "refresh-write 100 feeds (paced) event-loop max exceeded 50ms",
+            "refresh-write report contains failures"
+          ],
+          "scenarios": [
+            {
+              "feedCount": 100,
+              "mode": "paced",
+              "entriesPerFeed": 25,
+              "metrics": {
+                "perFeedUpsertMs": {
+                  "samples": 100,
+                  "p50Ms": 0.64,
+                  "p95Ms": 2.68,
+                  "p99Ms": 12.85,
+                  "maxMs": 18.56
+                },
+                "finalJsonSaveMs": 2.38,
+                "eventLoop": {
+                  "timerSamples": 334,
+                  "timerDriftMaxMs": 90.82,
+                  "monitorMaxMs": 92.01,
+                  "maxMs": 92.01
+                },
+                "totalMs": 549.15
+              },
+              "passed": false
+            },
+            {
+              "feedCount": 100,
+              "mode": "burst",
+              "entriesPerFeed": 25,
+              "metrics": {
+                "perFeedUpsertMs": {
+                  "samples": 100,
+                  "p50Ms": 0.34,
+                  "p95Ms": 0.58,
+                  "p99Ms": 3.43,
+                  "maxMs": 4.54
+                },
+                "finalJsonSaveMs": 0.99,
+                "eventLoop": {
+                  "timerSamples": 275,
+                  "timerDriftMaxMs": 19.33,
+                  "monitorMaxMs": 15.17,
+                  "maxMs": 19.33
+                },
+                "totalMs": 347.99
+              },
+              "passed": true
+            },
+            {
+              "feedCount": 300,
+              "mode": "paced",
+              "entriesPerFeed": 25,
+              "metrics": {
+                "perFeedUpsertMs": {
+                  "samples": 300,
+                  "p50Ms": 0.55,
+                  "p95Ms": 0.78,
+                  "p99Ms": 1.27,
+                  "maxMs": 2.15
+                },
+                "finalJsonSaveMs": 3.23,
+                "eventLoop": {
+                  "timerSamples": 979,
+                  "timerDriftMaxMs": 17.1,
+                  "monitorMaxMs": 18.12,
+                  "maxMs": 18.12
+                },
+                "totalMs": 1100.41
+              },
+              "passed": true
+            },
+            {
+              "feedCount": 300,
+              "mode": "burst",
+              "entriesPerFeed": 25,
+              "metrics": {
+                "perFeedUpsertMs": {
+                  "samples": 300,
+                  "p50Ms": 0.35,
+                  "p95Ms": 0.56,
+                  "p99Ms": 0.65,
+                  "maxMs": 0.76
+                },
+                "finalJsonSaveMs": 1.87,
+                "eventLoop": {
+                  "timerSamples": 832,
+                  "timerDriftMaxMs": 26.8,
+                  "monitorMaxMs": 27.8,
+                  "maxMs": 27.8
+                },
+                "totalMs": 994.74
+              },
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "refresh-soak-1",
+          "passed": true,
+          "failures": []
+        },
+        {
+          "name": "refresh-soak-2",
+          "passed": true,
+          "failures": []
+        },
+        {
+          "name": "refresh-soak-3",
+          "passed": true,
+          "failures": []
+        },
+        {
+          "name": "refresh-overlap-low-manual",
+          "passed": true,
+          "failures": [],
+          "clickToVisibleFrameP95Ms": 52.4,
+          "communityArticleSwitchP95Ms": 67.5,
+          "viewSwitchSamplesMs": [
+            63.600000001490116,
+            64.70000000298023,
+            49.69999999925494,
+            50.30000000074506,
+            67.5,
+            49.600000001490116
+          ],
+          "settingsClickToVisibleP95Ms": 19.5,
+          "warmScrollFrameP95Ms": 16.8,
+          "rendererLongTaskDurationsMs": [],
+          "synchronousOver50Ms": []
+        },
+        {
+          "name": "refresh-overlap-low-auto",
+          "passed": true,
+          "failures": [],
+          "clickToVisibleFrameP95Ms": 74.8,
+          "communityArticleSwitchP95Ms": 56.7,
+          "viewSwitchSamplesMs": [
+            56.69999999925494,
+            48.5,
+            50.400000002235174,
+            49.899999998509884,
+            50.100000001490116,
+            53.30000000074506
+          ],
+          "settingsClickToVisibleP95Ms": 33.2,
+          "warmScrollFrameP95Ms": 16.7,
+          "rendererLongTaskDurationsMs": [],
+          "synchronousOver50Ms": []
+        },
+        {
+          "name": "refresh-overlap-balanced-manual",
+          "passed": true,
+          "failures": [],
+          "clickToVisibleFrameP95Ms": 36.4,
+          "communityArticleSwitchP95Ms": 53.7,
+          "viewSwitchSamplesMs": [
+            48.099999997764826,
+            49.5,
+            50.100000001490116,
+            50.30000000074506,
+            53.69999999925494,
+            46.099999997764826
+          ],
+          "settingsClickToVisibleP95Ms": 23.3,
+          "warmScrollFrameP95Ms": 16.8,
+          "rendererLongTaskDurationsMs": [],
+          "synchronousOver50Ms": []
+        },
+        {
+          "name": "refresh-overlap-balanced-auto",
+          "passed": true,
+          "failures": [],
+          "clickToVisibleFrameP95Ms": 38,
+          "communityArticleSwitchP95Ms": 50.4,
+          "viewSwitchSamplesMs": [
+            47.80000000074506,
+            49.19999999925494,
+            50.399999998509884,
+            49.899999998509884,
+            50,
+            49.80000000074506
+          ],
+          "settingsClickToVisibleP95Ms": 16.9,
+          "warmScrollFrameP95Ms": 16.8,
+          "rendererLongTaskDurationsMs": [],
+          "synchronousOver50Ms": []
+        },
+        {
+          "name": "refresh-overlap-performance-manual",
+          "passed": true,
+          "failures": [],
+          "clickToVisibleFrameP95Ms": 35.8,
+          "communityArticleSwitchP95Ms": 50.4,
+          "viewSwitchSamplesMs": [
+            49.69999999925494,
+            47.69999999925494,
+            50.399999998509884,
+            50.30000000074506,
+            49,
+            50.099999997764826
+          ],
+          "settingsClickToVisibleP95Ms": 17.8,
+          "warmScrollFrameP95Ms": 16.8,
+          "rendererLongTaskDurationsMs": [],
+          "synchronousOver50Ms": []
+        },
+        {
+          "name": "refresh-overlap-performance-auto",
+          "passed": true,
+          "failures": [],
+          "clickToVisibleFrameP95Ms": 62.9,
+          "communityArticleSwitchP95Ms": 98.2,
+          "viewSwitchSamplesMs": [
+            67.39999999850988,
+            98.19999999925494,
+            53.5,
+            46.80000000074506,
+            49.80000000074506,
+            50.30000000074506
+          ],
+          "settingsClickToVisibleP95Ms": 16.9,
+          "warmScrollFrameP95Ms": 16.8,
+          "rendererLongTaskDurationsMs": [],
+          "synchronousOver50Ms": []
+        }
+      ]
+    },
+    {
+      "passed": true,
+      "generatedAt": "2026-12-26T11:20:43.200Z",
+      "evidenceClass": "synthetic",
+      "releaseEvidenceEligible": false,
+      "results": [
+        {
+          "name": "refresh-write",
+          "passed": true,
+          "failures": [],
+          "scenarios": [
+            {
+              "feedCount": 100,
+              "mode": "paced",
+              "entriesPerFeed": 25,
+              "metrics": {
+                "perFeedUpsertMs": {
+                  "samples": 100,
+                  "p50Ms": 0.59,
+                  "p95Ms": 2.39,
+                  "p99Ms": 2.97,
+                  "maxMs": 3.5
+                },
+                "finalJsonSaveMs": 1.53,
+                "eventLoop": {
+                  "timerSamples": 319,
+                  "timerDriftMaxMs": 5.47,
+                  "monitorMaxMs": 6.48,
+                  "maxMs": 6.48
+                },
+                "totalMs": 372.15
+              },
+              "passed": true
+            },
+            {
+              "feedCount": 100,
+              "mode": "burst",
+              "entriesPerFeed": 25,
+              "metrics": {
+                "perFeedUpsertMs": {
+                  "samples": 100,
+                  "p50Ms": 0.4,
+                  "p95Ms": 0.6,
+                  "p99Ms": 0.78,
+                  "maxMs": 6.1
+                },
+                "finalJsonSaveMs": 1.16,
+                "eventLoop": {
+                  "timerSamples": 303,
+                  "timerDriftMaxMs": 14.12,
+                  "monitorMaxMs": 15.14,
+                  "maxMs": 15.14
+                },
+                "totalMs": 376.46
+              },
+              "passed": true
+            },
+            {
+              "feedCount": 300,
+              "mode": "paced",
+              "entriesPerFeed": 25,
+              "metrics": {
+                "perFeedUpsertMs": {
+                  "samples": 300,
+                  "p50Ms": 0.38,
+                  "p95Ms": 0.92,
+                  "p99Ms": 1.18,
+                  "maxMs": 3.37
+                },
+                "finalJsonSaveMs": 7.79,
+                "eventLoop": {
+                  "timerSamples": 1027,
+                  "timerDriftMaxMs": 23.2,
+                  "monitorMaxMs": 24.72,
+                  "maxMs": 24.72
+                },
+                "totalMs": 1154.88
+              },
+              "passed": true
+            },
+            {
+              "feedCount": 300,
+              "mode": "burst",
+              "entriesPerFeed": 25,
+              "metrics": {
+                "perFeedUpsertMs": {
+                  "samples": 300,
+                  "p50Ms": 0.32,
+                  "p95Ms": 0.37,
+                  "p99Ms": 0.45,
+                  "maxMs": 0.55
+                },
+                "finalJsonSaveMs": 1.93,
+                "eventLoop": {
+                  "timerSamples": 965,
+                  "timerDriftMaxMs": 19.74,
+                  "monitorMaxMs": 20.74,
+                  "maxMs": 20.74
+                },
+                "totalMs": 1100.44
+              },
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "refresh-soak-1",
+          "passed": true,
+          "failures": []
+        },
+        {
+          "name": "refresh-soak-2",
+          "passed": true,
+          "failures": []
+        },
+        {
+          "name": "refresh-soak-3",
+          "passed": true,
+          "failures": []
+        },
+        {
+          "name": "refresh-overlap-low-manual",
+          "passed": true,
+          "failures": [],
+          "clickToVisibleFrameP95Ms": 49.9,
+          "communityArticleSwitchP95Ms": 67.9,
+          "viewSwitchSamplesMs": [
+            46.400000002235174,
+            67.10000000149012,
+            66.79999999701977,
+            52.400000002235174,
+            64,
+            67.90000000223517
+          ],
+          "settingsClickToVisibleP95Ms": 26,
+          "warmScrollFrameP95Ms": 16.7,
+          "rendererLongTaskDurationsMs": [],
+          "synchronousOver50Ms": []
+        },
+        {
+          "name": "refresh-overlap-low-auto",
+          "passed": true,
+          "failures": [],
+          "clickToVisibleFrameP95Ms": 38.9,
+          "communityArticleSwitchP95Ms": 66.5,
+          "viewSwitchSamplesMs": [
+            65.60000000149012,
+            49.100000001490116,
+            49.5,
+            50.19999999925494,
+            66.5,
+            53.399999998509884
+          ],
+          "settingsClickToVisibleP95Ms": 18.7,
+          "warmScrollFrameP95Ms": 16.8,
+          "rendererLongTaskDurationsMs": [],
+          "synchronousOver50Ms": []
+        },
+        {
+          "name": "refresh-overlap-balanced-manual",
+          "passed": true,
+          "failures": [],
+          "clickToVisibleFrameP95Ms": 45.7,
+          "communityArticleSwitchP95Ms": 66.8,
+          "viewSwitchSamplesMs": [
+            50.100000001490116,
+            66.80000000074506,
+            51.5,
+            64.80000000074506,
+            49.69999999925494,
+            50.19999999925494
+          ],
+          "settingsClickToVisibleP95Ms": 17.6,
+          "warmScrollFrameP95Ms": 16.7,
+          "rendererLongTaskDurationsMs": [],
+          "synchronousOver50Ms": []
+        },
+        {
+          "name": "refresh-overlap-balanced-auto",
+          "passed": true,
+          "failures": [],
+          "clickToVisibleFrameP95Ms": 45.6,
+          "communityArticleSwitchP95Ms": 60.6,
+          "viewSwitchSamplesMs": [
+            47.599999997764826,
+            50.70000000298023,
+            49,
+            60.599999997764826,
+            54.600000001490116,
+            52.099999997764826
+          ],
+          "settingsClickToVisibleP95Ms": 19.3,
+          "warmScrollFrameP95Ms": 16.7,
+          "rendererLongTaskDurationsMs": [],
+          "synchronousOver50Ms": []
+        },
+        {
+          "name": "refresh-overlap-performance-manual",
+          "passed": true,
+          "failures": [],
+          "clickToVisibleFrameP95Ms": 38.5,
+          "communityArticleSwitchP95Ms": 66.4,
+          "viewSwitchSamplesMs": [
+            51.099999997764826,
+            64.10000000149012,
+            49.900000002235174,
+            66.40000000223517,
+            49.5,
+            49.80000000074506
+          ],
+          "settingsClickToVisibleP95Ms": 53,
+          "warmScrollFrameP95Ms": 16.7,
+          "rendererLongTaskDurationsMs": [],
+          "synchronousOver50Ms": []
+        },
+        {
+          "name": "refresh-overlap-performance-auto",
+          "passed": true,
+          "failures": [],
+          "clickToVisibleFrameP95Ms": 38.5,
+          "communityArticleSwitchP95Ms": 50.8,
+          "viewSwitchSamplesMs": [
+            49.30000000074506,
+            49.79999999701977,
+            49,
+            50.80000000074506,
+            49,
+            50.80000000074506
+          ],
+          "settingsClickToVisibleP95Ms": 49.8,
+          "warmScrollFrameP95Ms": 16.8,
+          "rendererLongTaskDurationsMs": [],
+          "synchronousOver50Ms": []
+        }
+      ]
+    }
+  ],
+  "developmentSamples": {
+    "description": "Earlier working tree before final changes. First notes run overlapped another Electron test process.",
+    "reader": [
+      {
+        "generatedAt": "2026-12-26T10:30:53.494Z",
+        "results": [
+          {
+            "count": 10,
+            "firstParagraphP95Ms": 96.80000000074506,
+            "searchResultP95Ms": 32.900000002235174,
+            "maxLongTaskMs": 63,
+            "searchMaxLongTaskMs": 0
+          },
+          {
+            "count": 50,
+            "firstParagraphP95Ms": 34.70000000298023,
+            "searchResultP95Ms": 37.099999997764826,
+            "maxLongTaskMs": 74,
+            "searchMaxLongTaskMs": 0
+          },
+          {
+            "count": 200,
+            "firstParagraphP95Ms": 34.5,
+            "searchResultP95Ms": 40,
+            "maxLongTaskMs": 61,
+            "searchMaxLongTaskMs": 147
+          },
+          {
+            "count": 2000,
+            "firstParagraphP95Ms": 34.600000001490116,
+            "searchResultP95Ms": 38.099999997764826,
+            "maxLongTaskMs": 0,
+            "searchMaxLongTaskMs": 0
+          }
+        ],
+        "failures": [
+          "10: long task 63.0ms",
+          "50: long task 74.0ms",
+          "200: long task 61.0ms",
+          "200: search long task 147.0ms"
+        ]
+      },
+      {
+        "generatedAt": "2026-12-26T10:32:30.438Z",
+        "results": [
+          {
+            "count": 10,
+            "firstParagraphP95Ms": 50.399999998509884,
+            "searchResultP95Ms": 43.5,
+            "maxLongTaskMs": 0,
+            "searchMaxLongTaskMs": 0
+          },
+          {
+            "count": 50,
+            "firstParagraphP95Ms": 33.900000002235174,
+            "searchResultP95Ms": 33.900000002235174,
+            "maxLongTaskMs": 0,
+            "searchMaxLongTaskMs": 0
+          },
+          {
+            "count": 200,
+            "firstParagraphP95Ms": 33.900000002235174,
+            "searchResultP95Ms": 34.600000001490116,
+            "maxLongTaskMs": 0,
+            "searchMaxLongTaskMs": 0
+          },
+          {
+            "count": 2000,
+            "firstParagraphP95Ms": 34,
+            "searchResultP95Ms": 44,
+            "maxLongTaskMs": 0,
+            "searchMaxLongTaskMs": 0
+          }
+        ],
+        "failures": []
+      },
+      {
+        "generatedAt": "2026-12-26T10:32:48.785Z",
+        "results": [
+          {
+            "count": 10,
+            "firstParagraphP95Ms": 83.09999999776483,
+            "searchResultP95Ms": 42.899999998509884,
+            "maxLongTaskMs": 0,
+            "searchMaxLongTaskMs": 0
+          },
+          {
+            "count": 50,
+            "firstParagraphP95Ms": 34.30000000074506,
+            "searchResultP95Ms": 37.19999999925494,
+            "maxLongTaskMs": 0,
+            "searchMaxLongTaskMs": 0
+          },
+          {
+            "count": 200,
+            "firstParagraphP95Ms": 33.899999998509884,
+            "searchResultP95Ms": 41.600000001490116,
+            "maxLongTaskMs": 0,
+            "searchMaxLongTaskMs": 0
+          },
+          {
+            "count": 2000,
+            "firstParagraphP95Ms": 37.100000001490116,
+            "searchResultP95Ms": 44.400000002235174,
+            "maxLongTaskMs": 0,
+            "searchMaxLongTaskMs": 0
+          }
+        ],
+        "failures": []
+      },
+      {
+        "generatedAt": "2026-12-26T10:33:08.919Z",
+        "results": [
+          {
+            "count": 10,
+            "firstParagraphP95Ms": 109.89999999850988,
+            "searchResultP95Ms": 61.80000000074506,
+            "maxLongTaskMs": 90,
+            "searchMaxLongTaskMs": 0
+          },
+          {
+            "count": 50,
+            "firstParagraphP95Ms": 35.30000000074506,
+            "searchResultP95Ms": 48.70000000298023,
+            "maxLongTaskMs": 0,
+            "searchMaxLongTaskMs": 0
+          },
+          {
+            "count": 200,
+            "firstParagraphP95Ms": 34.29999999701977,
+            "searchResultP95Ms": 69.19999999925494,
+            "maxLongTaskMs": 0,
+            "searchMaxLongTaskMs": 0
+          },
+          {
+            "count": 2000,
+            "firstParagraphP95Ms": 35.599999997764826,
+            "searchResultP95Ms": 51.599999997764826,
+            "maxLongTaskMs": 0,
+            "searchMaxLongTaskMs": 0
+          }
+        ],
+        "failures": [
+          "10: first paragraph p95 109.9ms",
+          "10: long task 90.0ms"
+        ]
+      }
+    ],
+    "notes": [
+      [
+        {
+          "notes": 10,
+          "dom": 10,
+          "frameP95": 17.399999998509884,
+          "feedbackP95": 17.400000002235174,
+          "jumpP95": 17.300000000745058,
+          "sameBody": true,
+          "lastNote": true,
+          "maxLongTask": 0
+        },
+        {
+          "notes": 50,
+          "dom": 10,
+          "frameP95": 18.300000000745058,
+          "feedbackP95": 17.5,
+          "jumpP95": 17.100000001490116,
+          "sameBody": true,
+          "lastNote": true,
+          "maxLongTask": 0
+        },
+        {
+          "notes": 200,
+          "dom": 10,
+          "frameP95": 21.199999999254942,
+          "feedbackP95": 19.800000000745058,
+          "jumpP95": 19.699999999254942,
+          "sameBody": true,
+          "lastNote": true,
+          "maxLongTask": 0
+        },
+        {
+          "notes": 2000,
+          "dom": 10,
+          "frameP95": 17.399999998509884,
+          "feedbackP95": 17.5,
+          "jumpP95": 17.399999998509884,
+          "sameBody": true,
+          "lastNote": true,
+          "maxLongTask": 71
+        }
+      ],
+      [
+        {
+          "notes": 10,
+          "dom": 10,
+          "frameP95": 17.399999998509884,
+          "feedbackP95": 18.699999999254942,
+          "jumpP95": 17.400000002235174,
+          "sameBody": true,
+          "lastNote": true,
+          "maxLongTask": 0
+        },
+        {
+          "notes": 50,
+          "dom": 10,
+          "frameP95": 17.600000001490116,
+          "feedbackP95": 17.600000001490116,
+          "jumpP95": 17.199999999254942,
+          "sameBody": true,
+          "lastNote": true,
+          "maxLongTask": 0
+        },
+        {
+          "notes": 200,
+          "dom": 10,
+          "frameP95": 17.300000000745058,
+          "feedbackP95": 18.100000001490116,
+          "jumpP95": 17.300000000745058,
+          "sameBody": true,
+          "lastNote": true,
+          "maxLongTask": 0
+        },
+        {
+          "notes": 2000,
+          "dom": 10,
+          "frameP95": 17.5,
+          "feedbackP95": 23.200000002980232,
+          "jumpP95": 17.300000000745058,
+          "sameBody": true,
+          "lastNote": true,
+          "maxLongTask": 0
+        }
+      ],
+      [
+        {
+          "notes": 10,
+          "dom": 10,
+          "frameP95": 17.300000000745058,
+          "feedbackP95": 22.100000001490116,
+          "jumpP95": 17.5,
+          "sameBody": true,
+          "lastNote": true,
+          "maxLongTask": 0
+        },
+        {
+          "notes": 50,
+          "dom": 10,
+          "frameP95": 17.300000000745058,
+          "feedbackP95": 17.5,
+          "jumpP95": 17.099999997764826,
+          "sameBody": true,
+          "lastNote": true,
+          "maxLongTask": 0
+        },
+        {
+          "notes": 200,
+          "dom": 10,
+          "frameP95": 17.5,
+          "feedbackP95": 17.199999999254942,
+          "jumpP95": 17.5,
+          "sameBody": true,
+          "lastNote": true,
+          "maxLongTask": 0
+        },
+        {
+          "notes": 2000,
+          "dom": 10,
+          "frameP95": 17.5,
+          "feedbackP95": 17.699999999254942,
+          "jumpP95": 17,
+          "sameBody": true,
+          "lastNote": true,
+          "maxLongTask": 0
+        }
+      ]
+    ]
+  }
+}
