@@ -736,6 +736,7 @@ function openImageViewer(img, opener) {
   const controller = {
     viewer,
     stage,
+    sourceImage: img,
     image: viewerImage,
     output: viewer.querySelector('.image-viewer-zoom'),
     zoomOut: viewer.querySelector('[data-image-zoom-out]'),
@@ -5831,10 +5832,8 @@ async function enrichActiveArticleComments(id, options = {}) {
   const force = !!options.force;
   const alreadyEnriching = !!options.alreadyEnriching && state.commentEnriching.has(id);
   if (!shouldEnrichArticleComments(id, options) || (!alreadyEnriching && state.commentEnriching.has(id))) return;
-  if (!alreadyEnriching) {
-    state.commentEnriching.add(id);
-    if (state.activeArticle === id) renderActiveArticleComments();
-  }
+  if (!alreadyEnriching) state.commentEnriching.add(id);
+  if (state.activeArticle === id) renderActiveArticleComments();
   try {
     const updated = await api.enrichEntryComments(id, force ? { force: true, timeoutMs: 12000 } : { timeoutMs: 10000 });
     const content = updated?.id ? appData.content?.[updated.id] : null;
@@ -5842,7 +5841,6 @@ async function enrichActiveArticleComments(id, options = {}) {
       content.attachments = updated.attachments || {};
       articleDetails().put(content);
     }
-    if (state.activeArticle === id) renderActiveArticleComments();
   } catch (error) {
     if (force) toast(errorText(error), 'error');
   } finally {
@@ -5982,7 +5980,15 @@ async function markRead(id, read = true, options = {}) {
 function renderArticleCommentsInto(root, content) {
   const comments = root?.querySelector?.('[data-article-comments]');
   if (!comments || !content) return;
-  closeImageViewer({ restoreFocus: false });
+  const syncing = comments.querySelector('.forum-comments-status em');
+  if (state.commentEnriching.has(content.id) && syncing) {
+    syncing.textContent = t('forum.syncing');
+    return;
+  }
+  if (imageViewerController && comments.contains(imageViewerController.sourceImage)) {
+    closeImageViewer({ restoreFocus: false });
+  }
+  cancelProxiedImageTasksWithin(comments);
   comments.innerHTML = renderForumComments(content);
   wireMarkdownLinks(comments);
   wireContentLinks(comments);
@@ -5996,12 +6002,25 @@ function renderActiveArticleComments() {
   renderArticleCommentsInto(document, content);
 }
 
+// Include a bounded plain-text lead in the initial markup. Rich HTML,
+// syntax highlighting and media still run in cancellable chunks after paint.
+function articleLeadCount(blocks) {
+  let length = 0;
+  let count = 0;
+  for (const block of blocks) {
+    if (count >= ARTICLE_BODY_CHUNK_SIZE || block.html || (block.t !== 'p' && !isHeadingBlock(block))) break;
+    length += (block.zh || '').length + (block.en || '').length;
+    if (length > 4096 || String(block.zh || '').includes('```')) break;
+    count++;
+  }
+  return count;
+}
+
 function renderArticleBodyProgressively(root, content, blocks, options = {}) {
   const token = options.token;
   const container = root.querySelector('[data-article-body]');
-  const comments = root.querySelector('[data-article-comments]');
   if (!container) return;
-  let index = 0;
+  let index = options.startIndex || 0;
   let imageStartIndex = 0;
   const isCurrent = () => token === state.contentRenderToken && state.activeArticle === content.id && document.contains(container);
   const finish = () => {
@@ -6009,7 +6028,6 @@ function renderArticleBodyProgressively(root, content, blocks, options = {}) {
     if (!container.textContent.trim() && !container.querySelector('img, pre, table, blockquote')) {
       container.innerHTML = `<p>${esc(t('article.emptySummary'))}</p>`;
     }
-    if (comments) renderArticleCommentsInto(root, content);
     refreshReaderOutline();
     scheduleArticleFindRefresh({ preserveIndex: true });
     restoreReaderScrollAfterRender(content.id, token);
@@ -6040,7 +6058,7 @@ function renderArticleBodyProgressively(root, content, blocks, options = {}) {
     if (index < blocks.length) nextFrame(appendChunk);
     else finish();
   };
-  afterPaint(appendChunk);
+  afterPaint(index < blocks.length ? appendChunk : finish);
 }
 
 function clearArticleFindHighlights() {
@@ -7021,6 +7039,10 @@ function renderContent() {
     : ''}`;
 
   const blocks = content.body || [];
+  const startIndex = articleLeadCount(blocks);
+  const leadHtml = startIndex ? renderBodyBlocks(blocks.slice(0, startIndex), {
+    translated, translating, contentId: content.id
+  }) : '';
 
   const summaryBusy = state.summaryDrafts.has(content.id);
   const aiBody = renderSummaryValue(content.id, content.ai, { buttonId: 'btnAiSummary', buttonClass: 'ai-link' });
@@ -7047,7 +7069,7 @@ function renderContent() {
       ${renderAudioPlayer(content)}
       ${aiCard}
       ${regularTitle}
-      <div class="cb-body ${translated ? 'translated' : ''}" data-article-body>${blocks.length ? '' : `<p>${esc(t(content.bodyExpected === false ? 'article.titleOnly' : 'article.emptySummary'))}</p>`}</div>
+      <div class="cb-body ${translated ? 'translated' : ''}" data-article-body>${blocks.length ? leadHtml : `<p>${esc(t(content.bodyExpected === false ? 'article.titleOnly' : 'article.emptySummary'))}</p>`}</div>
       <div data-article-comments>${renderForumComments(content)}</div>
     </div>`;
 
@@ -7061,7 +7083,7 @@ function renderContent() {
   wireContentLinks(body);
   wireArticleImages(body);
   wireForumDiagnosticActions(body);
-  if (blocks.length) renderArticleBodyProgressively(body, content, blocks, { translated, translating, token: renderToken });
+  if (blocks.length) renderArticleBodyProgressively(body, content, blocks, { translated, translating, startIndex, token: renderToken });
   else {
     refreshReaderOutline();
     scheduleArticleFindRefresh({ preserveIndex: true });

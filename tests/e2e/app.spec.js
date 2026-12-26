@@ -6939,6 +6939,9 @@ test('switches article detail before slow read persistence completes', async () 
       return snapshot.content['perf-target-entry'].read;
     });
     expect(persistedRead).toBe(false);
+    await expect(page.locator('[data-article-body] > p')).toHaveText(
+      Array.from({ length: 80 }, (_, i) => `Target paragraph ${i}`)
+    );
     expect(await starButton.evaluate((button) => button === document.querySelector('#btnStar'))).toBe(true);
     await expect(page.locator('#btnStar')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#btnMore')).toBeEnabled();
@@ -8345,7 +8348,7 @@ test('loads public forum replies from a private RSS aggregator through a fake-IP
     fullTextStatus: 'full',
     fullTextVersion: ARTICLE_EXTRACT_VERSION,
     text: '论坛正文已经由订阅源完整提供。'.repeat(40),
-    body: [{ t: 'p', zh: '论坛正文已经由订阅源完整提供。'.repeat(40) }]
+    body: Array.from({ length: 250 }, (_, index) => ({ t: 'p', zh: '论坛正文已经由订阅源完整提供。' + index }))
   }, {
     id: 'private-feed-public-replies-failure',
     title: 'Public forum failure diagnostic',
@@ -8382,6 +8385,9 @@ test('loads public forum replies from a private RSS aggregator through a fake-IP
     await expect(page.locator('.forum-comment-body')).toContainText('Surge 代理下的公开回帖已完整加载', { timeout: 10000 });
     await expect(page.locator('.forum-comments')).not.toContainText('回帖抓取失败');
     await expect(page.locator('.forum-comment-meta')).toContainText('alice');
+    const reply = await page.locator('.forum-comment-body').elementHandle();
+    await expect(page.locator('[data-article-body] > p')).toHaveCount(250);
+    expect(await reply.evaluate((node) => node.isConnected)).toBe(true);
     await expect.poll(() => proxyRequests).toContain('http://v2ex.com.test/t/123456');
 
     await page.locator('.art-item', { hasText: 'Public forum failure diagnostic' }).click();
