@@ -3,7 +3,8 @@ const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { entryCacheBytes, entryQueryMetadata, timeValue } = require('./entry-query-shared');
 const { DEFERRED_ENTRY_MARKER, MAX_ENTRY_IDENTITY_BYTES } = require('./entry-projection');
-const { LIGHTWEIGHT_ENTRY_COLUMNS, projectLightweightEntryRow } = require('./entry-lightweight-projection');
+const { isMainThread } = require('node:worker_threads');
+const { LIGHTWEIGHT_ENTRY_COLUMNS, projectLightweightEntryRow, WORKER_ENTRY_COLUMNS, projectWorkerEntryRow } = require('./entry-lightweight-projection');
 
 function entryPublishedAt(entry = {}) {
   return entry.publishedAt || entry.updatedAt || '';
@@ -34,6 +35,7 @@ class EntryStateDb {
         cache_bytes INTEGER NOT NULL DEFAULT 0,
         payload TEXT NOT NULL
       );
+      CREATE INDEX IF NOT EXISTS idx_entries_startup ON entries(published_at DESC, id);
       CREATE INDEX IF NOT EXISTS idx_entries_feed ON entries(feed_id);
       CREATE INDEX IF NOT EXISTS idx_entries_type_published ON entries(type, published_at DESC);
       CREATE INDEX IF NOT EXISTS idx_entries_read_published ON entries(is_read, published_at DESC);
@@ -275,8 +277,12 @@ class EntryStateDb {
     const count = Number(this.db.prepare('SELECT COUNT(*) AS count FROM entries').get().count) || 0;
     if (!count && legacyEntries.length) this.upsertEntries(legacyEntries);
     const lightweight = options.lightweight === true;
+    const workerProjection = lightweight && !isMainThread;
+    const fallback = workerProjection && this.db.prepare(
+      `SELECT ${LIGHTWEIGHT_ENTRY_COLUMNS} FROM entries WHERE rowid = ?`
+    );
     const rows = this.db.prepare(lightweight ? `
-      SELECT rowid, ${LIGHTWEIGHT_ENTRY_COLUMNS}
+      SELECT ${workerProjection ? WORKER_ENTRY_COLUMNS : `rowid, ${LIGHTWEIGHT_ENTRY_COLUMNS}`}
       FROM entries
       ORDER BY published_at DESC, id
     ` : `
@@ -290,7 +296,9 @@ class EntryStateDb {
     let skippedOversizedEntries = 0;
     for (const row of rows) {
       try {
-        if (lightweight) {
+        if (workerProjection) {
+          entries.push(projectWorkerEntryRow(row, () => projectLightweightEntryRow(fallback.get(row.rowid))));
+        } else if (lightweight) {
           entries.push(projectLightweightEntryRow(row));
         } else {
           const entry = JSON.parse(row.payload);

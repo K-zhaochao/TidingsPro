@@ -222,3 +222,35 @@ test('lightweight startup retries a crashed result transfer without losing or du
   assert.equal(repeated.entries.length, entries.length);
   assert.equal(new Set(repeated.entries.map((entry) => entry.id)).size, entries.length);
 });
+
+test('worker startup matches SQL projections, ordering and recovery across bounded and oversized rows', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-projection-parity-'));
+  const db = new EntryStateDb(dir);
+  const worker = new EntryQueryWorker(dir);
+  t.after(async () => {
+    await worker.close();
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const entries = [
+    fixture('b', 'Plain text '.repeat(450)),
+    fixture('a', '短文'.repeat(60)),
+    fixture('c', '🌏'.repeat(1600)),
+    fixture('zero', 'a\0b'),
+    { ...fixture('html', ''), contentHtml: '<p>hello</p>', summary: '<b>summary</b>' },
+    { ...fixture('metadata', 'Hi'), extra: 'a'.repeat(17_000) },
+    { ...fixture('earlier', 'Hi'), publishedAt: '2026-03-01' },
+    { ...fixture('media', 'Hi'), type: 'videos', media: [{ url: 'https://example.com/video.mp4' }] },
+    { ...fixture('empty', ''), contentHtml: '', body: [], summary: null },
+    fixture('long', 'z'.repeat(150_000)),
+    fixture('x'.repeat(2100), 'oversized identity')
+  ];
+  db.upsertEntries(entries);
+  const expected = db.loadEntries([], { lightweight: true });
+  db.db.prepare("INSERT INTO entries(id, payload) VALUES ('broken', 'invalid')").run();
+  const result = await worker.loadEntries([], { lightweight: true });
+  assert.deepEqual(result.entries, expected);
+  assert.equal(result.quarantinedEntries, 1);
+  assert.equal(result.skippedOversizedEntries, 1);
+  assert.equal((await worker.queryEntryPayload('long')).text, entries[9].text);
+});

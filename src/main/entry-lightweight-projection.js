@@ -1,5 +1,5 @@
 const { entryListProjectionHints } = require('./entry-query-shared');
-const { projectEntry, MAX_ENTRY_IDENTITY_BYTES } = require('./entry-projection');
+const { projectEntry, MAX_ENTRY_IDENTITY_BYTES, DEFERRED_ENTRY_FIELDS } = require('./entry-projection');
 
 const STRIPPED_ENTRY_JSON = `json_remove(payload,
   '$.contentHtml', '$.text', '$.body', '$.summary', '$.aiSummary',
@@ -115,4 +115,48 @@ function projectLightweightEntryRow(row) {
   return projectEntry(entry, hints);
 }
 
-module.exports = { LIGHTWEIGHT_ENTRY_COLUMNS, projectLightweightEntryRow };
+// The storage worker can parse an ordinary sized row once, rather than
+// evaluating every SQLite JSON path for every article on each launch. Read
+// one bounded value at a time. Never sort or post raw payloads to Main.
+const WORKER_ROW_LIMIT = 32 * 1024;
+const WORKER_ENTRY_COLUMNS = `
+  rowid, richness,
+  CASE WHEN octet_length(id) <= ${MAX_ENTRY_IDENTITY_BYTES} THEN id END AS id,
+  CASE WHEN type = 'articles' AND octet_length(payload) <= ${WORKER_ROW_LIMIT}
+    AND octet_length(feed_id) <= ${MAX_ENTRY_IDENTITY_BYTES}
+    THEN payload END AS bounded_payload`;
+
+function projectWorkerEntryRow(row, fallback) {
+  if (row.id == null || !row.bounded_payload) return fallback();
+  let entry;
+  try { entry = JSON.parse(row.bounded_payload); } catch { return fallback(); }
+  if (!entry?.id || entry.id !== row.id || entry.type !== 'articles') return fallback();
+  const { summary = '', text = '', contentHtml = '' } = entry;
+  // SQLite counts Unicode code points, stops at NUL and stringifies
+  // non-string fields differently. Let the original path handle these.
+  for (const value of [summary, text, contentHtml]) {
+    if (typeof value !== 'string' || /[\0\ud800-\udbff]/.test(value)) return fallback();
+  }
+  const preview = {};
+  for (const key of Object.keys(entry)) {
+    if (key === '__proto__') return fallback();
+    if (!DEFERRED_ENTRY_FIELDS.includes(key)) preview[key] = entry[key];
+  }
+  const hints = entryListProjectionHints({
+    ...preview,
+    summary: summary.slice(0, 4096),
+    text: text.slice(0, 4096),
+    contentHtml: contentHtml.slice(0, 4096)
+  });
+  hints.hasContent = !!(text || contentHtml || (Array.isArray(entry.body) && entry.body.length));
+  hints.richness = row.richness;
+  hints.textLength = text.length;
+  hints.htmlLength = contentHtml.length;
+  // Keep the SQL media checks and oversized metadata fallback in one place.
+  if (row.bounded_payload.length > 4096 && Buffer.byteLength(JSON.stringify(preview)) > 16384) return fallback();
+  return projectEntry(preview, hints, { inPlace: true });
+}
+
+module.exports = {
+  LIGHTWEIGHT_ENTRY_COLUMNS, projectLightweightEntryRow, WORKER_ENTRY_COLUMNS, projectWorkerEntryRow
+};
