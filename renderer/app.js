@@ -5741,26 +5741,75 @@ function openArticle(id, options = {}) {
   });
 }
 
+function articleFetchStatusMarkup(content) {
+  return state.enriching.has(content.id)
+    ? `<span data-full-text-status class="content-note">${esc(t('article.fetchingFull'))}</span>`
+    : (content.fullTextStatus === 'full'
+      ? `<span data-full-text-status class="content-note ok">${esc(t('article.fullTextReady'))}</span>`
+      : (content.fullTextStatus === 'error' ? `<span data-full-text-status class="content-note warn">${esc(t('article.fullTextFailed', { error: fullTextErrorText(content.fullTextError) }))}</span>` : ''));
+}
+
+function sameReaderContent(previous, current) {
+  if (previous === current) return true;
+  if (!previous || !current) return false;
+  for (const key of ['id', 'title', 'titleTrans', 'date', 'viewType', 'link', 'ai', 'canAi', 'bodyExpected',
+    'audioUrl', 'audioMime', 'audioBytes', 'duration', 'imageUrl', 'translationStatus', 'translationDone', 'translationTotal']) {
+    if (previous[key] !== current[key]) return false;
+  }
+  const a = previous.body || [];
+  const b = current.body || [];
+  if (a.length !== b.length) return false;
+  // IPC creates new block objects. Compare their primitive fields without
+  // serializing the entire article. Nested rich blocks redraw conservatively.
+  return a.every((block, i) => {
+    if (block === b[i]) return true;
+    if (!block || !b[i]) return false;
+    const keys = Object.keys(block);
+    return keys.length === Object.keys(b[i]).length
+      && keys.every((key) => Object.hasOwn(b[i], key) && block[key] === b[i][key]);
+  });
+}
+
+function updateArticleFetchStatus(id, previous = appData.content?.[id]) {
+  if (id !== state.activeArticle || isMedia(state.view) || state.showNotes) return;
+  const content = appData.content?.[id];
+  if (state.originalView) {
+    updateArticleToolbarState(content);
+    return;
+  }
+  const wrap = $('#contentBody .cb-wrap');
+  const meta = wrap?.querySelector('.cb-meta');
+  if (!content || !meta || wrap.dataset.entryId !== id || !sameReaderContent(previous, content)) {
+    renderContentPreservingScroll();
+    return;
+  }
+  // A failed or redundant extraction changes only the status. Preserve the
+  // text selection, highlights, active media and any in-progress scroll.
+  updateArticleToolbarState(content);
+  meta.querySelector('[data-full-text-status]')?.remove();
+  const markup = articleFetchStatusMarkup(content);
+  if (markup) meta.querySelector('.cb-date')?.insertAdjacentHTML('afterend', markup);
+}
+
 async function enrichActiveArticle(id, options = {}) {
   const force = !!options.force;
   const alreadyEnriching = !!options.alreadyEnriching && state.enriching.has(id);
   if (!shouldEnrichArticle(id, options) || (!alreadyEnriching && state.enriching.has(id))) return;
-  if (!alreadyEnriching) {
-    state.enriching.add(id);
-    if (state.activeArticle === id) renderContent();
-  }
+  if (!alreadyEnriching) state.enriching.add(id);
+  updateArticleFetchStatus(id);
   try {
     const updated = await api.enrichEntry(id, force ? { force: true, timeoutMs: 25000, attachments: false } : { attachments: false });
+    const previous = appData.content?.[id];
     if (api.getEntryDetail) await articleDetails().load(updated?.id || id, api.getEntryDetail, { refresh: true });
     state.enriching.delete(id);
     // Reselecting the same entry can advance selectionGeneration while this shared task runs.
-    if (state.activeArticle === id) renderContent();
+    updateArticleFetchStatus(id, previous);
     if (force && updated?.fullTextStatus === 'full') toast(t('article.fetched'), 'success');
     else if (force && updated?.fullTextStatus === 'error') toast(t('article.fullTextFailed', { error: fullTextErrorText(updated.fullTextError) }), 'error');
     else if (force) toast(t('article.keptFeedContent'), 'info');
   } catch (error) {
     state.enriching.delete(id);
-    if (state.activeArticle === id) renderContent();
+    updateArticleFetchStatus(id);
     toast(t('article.fullTextFailed', { error: errorText(error) }), 'error');
   }
 }
@@ -6968,11 +7017,7 @@ function renderContent() {
       <div class="ai-inner ${content.ai || summaryBusy ? 'has-content' : 'is-action'} ${summaryBusy ? 'is-loading' : ''}" data-summary-entry="${esc(content.id)}" data-summary-kind="article" aria-busy="${summaryBusy}"><div class="ai-badge ${summaryBusy ? 'is-loading' : ''}">AI</div>
         <div class="ai-text" data-summary-content>${aiBody}</div></div>
     </div>`;
-  const fullTextNote = state.enriching.has(content.id)
-    ? `<span class="content-note">${esc(t('article.fetchingFull'))}</span>`
-    : (content.fullTextStatus === 'full'
-      ? `<span class="content-note ok">${esc(t('article.fullTextReady'))}</span>`
-      : (content.fullTextStatus === 'error' ? `<span class="content-note warn">${esc(t('article.fullTextFailed', { error: fullTextErrorText(content.fullTextError) }))}</span>` : ''));
+  const fullTextNote = articleFetchStatusMarkup(content);
   const translationNote = translated && (translating || content.translationStatus === 'partial')
     ? '<div class="content-note" data-translation-note></div>' : '';
   const briefReturn = state.briefReturnContext?.entryId === content.id

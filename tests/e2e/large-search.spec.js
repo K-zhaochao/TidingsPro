@@ -179,3 +179,68 @@ test('a cross-view search jump uses its target feed and yields to a newer tab se
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a failed refresh preserves the reading selection and scroll while a successful refresh replaces the text', async () => {
+  let full = false;
+  let requests = 0;
+  const server = require('node:http').createServer((request, response) => {
+    if (request.url !== '/item') return response.writeHead(404).end();
+    requests++;
+    if (!full) return response.writeHead(503).end();
+    response.setHeader('Content-Type', 'text/html; charset=utf-8');
+    response.end('<html><body><article><h1>Retrieved article</h1>' +
+      '<p>Updated text with a long paragraph about reading and keeping track of the places we have visited.</p>'.repeat(48) +
+      '</article></body></html>');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-reading-preserve-'));
+  let app;
+  try {
+    const store = new JsonStore(dir);
+    store.load();
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const feed = store.upsertFeed({ title: 'Reading', xmlUrl: base + '/feed.xml' });
+    const blocks = Array.from({ length: 35 }, (_, index) => ({
+      t: 'p', zh: 'Paragraph ' + index + ' is worth remembering when reading a longer article.'
+    }));
+    store.upsertEntries(feed.id, [{
+      id: 'refresh-selection', title: 'Reading selection', type: 'articles',
+      link: base + '/item', publishedAt: new Date().toISOString(), text: blocks.map(b => b.zh).join(' '),
+      body: blocks, fullTextStatus: 'feed', fullTextVersion: ARTICLE_EXTRACT_VERSION
+    }]);
+    store.entryStateDb.close();
+    app = await electron.launch({ args: ['.'], env: {
+      ...process.env, TIDINGS_DATA_DIR: dir, TIDINGS_DISABLE_AUTO_REFRESH: '1', TIDINGS_UI_LOCALE: 'en-US'
+    } });
+    const page = await app.firstWindow();
+    await expect(page.locator('[data-article-body] p')).toHaveCount(blocks.length);
+    const result = await page.evaluate(async () => {
+      const body = document.querySelector('#contentBody');
+      const article = body.querySelector('[data-article-body]');
+      const text = article.querySelectorAll('p')[10];
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      body.scrollTop = 300;
+      const top = body.scrollTop;
+      const attempt = enrichActiveArticle(state.activeArticle, { force: true });
+      const busy = !!document.querySelector('[data-full-text-status]');
+      await attempt;
+      return { same: article.isConnected, busy, text: getSelection().toString(),
+        scrolled: top > 0 && Math.abs(body.scrollTop - top) < 2, fetching: state.enriching.size };
+    });
+    expect(requests).toBeGreaterThan(0);
+    expect(result).toEqual({ same: true, busy: true, text: blocks[10].zh, scrolled: true, fetching: 0 });
+    full = true;
+    await page.evaluate(() => enrichActiveArticle(state.activeArticle, { force: true }));
+    await expect(page.locator('[data-article-body]')).toContainText('Updated text');
+    await expect(page.locator('[data-full-text-status]')).toHaveClass(/\bok\b/);
+  } finally {
+    await app?.close();
+    const closed = new Promise((resolve) => server.close(resolve));
+    server.closeAllConnections();
+    await closed;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

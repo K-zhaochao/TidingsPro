@@ -130,6 +130,16 @@ async function readTestStorageDiagnostics(service, { reset = false } = {}) {
   };
 }
 
+// A long import or AI request can outlive the initiating renderer. Keep
+// completed work even after its window closes or the main frame is replaced.
+function sendProgress(event, channel, payload) {
+  const sender = event.sender;
+  if (sender.isDestroyed()) return;
+  const frame = event.senderFrame;
+  if (!frame || frame.detached || frame !== sender.mainFrame) return;
+  sender.send(channel, payload);
+}
+
 function registerIpc(service, hooks = {}) {
   const baseDir = hooks.baseDir || path.resolve(__dirname, '..', '..');
   const allowTestApi = testApiEnabled(process.env, { isPackaged: app?.isPackaged === true });
@@ -263,9 +273,17 @@ function registerIpc(service, hooks = {}) {
     return { ok: true };
   });
   handle('prioritizeFeedIcon', (_event, feedId) => service.prioritizeFeedIcon(feedId));
-  handle('enrichEntry', (_event, entryId, options = {}) => service.enrichEntry(entryId, options));
+  handle('enrichEntry', async (_event, entryId, options = {}) => {
+    // The next detail request reads the authoritative projection after the
+    // mutation flush. Do not also send the raw article, HTML and translations.
+    const entry = await service.enrichEntry(entryId, options);
+    return { id: entry.id, fullTextStatus: entry.fullTextStatus, fullTextError: entry.fullTextError };
+  });
   handle('prefetchEntries', (_event, entryIds = [], options = {}) => service.prefetchEntries(entryIds, options));
-  handle('enrichEntryComments', (_event, entryId, options = {}) => service.enrichEntryComments(entryId, options));
+  handle('enrichEntryComments', async (_event, entryId, options = {}) => {
+    const entry = await service.enrichEntryComments(entryId, options);
+    return { id: entry.id, attachments: entry.attachments || {} };
+  });
   handle('fetchImage', (_event, url, options = {}) => service.fetchImageDataUrl(url, options));
   handle('cancelImageRequests', (_event, activeGeneration) => service.cancelImageRequests(activeGeneration));
   handle('validateWebviewTarget', async (_event, entryId, kind, url) => {
@@ -278,7 +296,7 @@ function registerIpc(service, hooks = {}) {
   handle('recordOriginalViewFailure', (_event, entryId, failure = {}) => service.recordOriginalViewFailure(entryId, failure));
   handle('addFeed', (_event, input) => service.addAndRefreshFeed(input));
   handle('addFeeds', (event, requestId, input) => service.addFeeds(input, {
-    onProgress: (progress) => event.sender.send('tidings:addFeedsProgress', { requestId, ...progress })
+    onProgress: (progress) => sendProgress(event, 'tidings:addFeedsProgress', { requestId, ...progress })
   }));
   handle('replaceRssHubFeed', (_event, feedId, candidateUrl) => service.replaceRssHubFeed(feedId, candidateUrl));
   handle('moveFeeds', (_event, feedIds, patch) => service.moveFeeds(feedIds, patch));
@@ -288,7 +306,7 @@ function registerIpc(service, hooks = {}) {
   handle('removeFeed', (_event, feedId) => service.removeFeed(feedId));
   handle('removeFeeds', (_event, feedIds) => service.removeFeeds(feedIds));
   const reportOpmlProgress = (event) => (progress) => {
-    if (!event.sender.isDestroyed()) event.sender.send('tidings:opmlImportProgress', progress);
+    sendProgress(event, 'tidings:opmlImportProgress', progress);
   };
   // Only the bundled collection can be imported this way, always into the local library.
   handle('importStarterFeeds', (event) => service.importOpmlAndRefresh(
@@ -328,15 +346,15 @@ function registerIpc(service, hooks = {}) {
   handle('summarizeStream', async (event, requestId, entryId) => {
     try {
       const result = await service.summarize(entryId, {
-        onToken: (progress) => event.sender.send('tidings:summaryStream', { requestId, phase: 'delta', ...progress })
+        onToken: (progress) => sendProgress(event, 'tidings:summaryStream', { requestId, phase: 'delta', ...progress })
       });
-      event.sender.send('tidings:summaryStream', {
+      sendProgress(event, 'tidings:summaryStream', {
         requestId, entryId, phase: 'done', content: result.content, usage: result.usage, skipped: result.skipped === true
       });
       return result;
     } catch (error) {
       const safe = safeIpcError(error);
-      event.sender.send('tidings:summaryStream', { requestId, entryId, phase: 'error', error: safe.error, code: safe.code });
+      sendProgress(event, 'tidings:summaryStream', { requestId, entryId, phase: 'error', error: safe.error, code: safe.code });
       throw error;
     }
   });
@@ -385,7 +403,7 @@ function registerIpc(service, hooks = {}) {
   });
   handle('translate', (event, entryId) => service.translate(entryId, {
     onProgress: (progress) => {
-      if (!event.sender.isDestroyed?.()) event.sender.send('tidings:translationProgress', progress);
+      sendProgress(event, 'tidings:translationProgress', progress);
     }
   }));
   handle('chat', (_event, entryId, question) => service.chat(entryId, question));
@@ -400,14 +418,14 @@ function registerIpc(service, hooks = {}) {
     try {
       const result = await service.chatStream(entryId, question, {
         signal: controller.signal,
-        onToken: (progress) => event.sender.send('tidings:chatStream', { requestId, phase: 'delta', ...progress })
+        onToken: (progress) => sendProgress(event, 'tidings:chatStream', { requestId, phase: 'delta', ...progress })
       });
-      event.sender.send('tidings:chatStream', { requestId, phase: 'done', answer: result.answer, usage: result.usage });
+      sendProgress(event, 'tidings:chatStream', { requestId, phase: 'done', answer: result.answer, usage: result.usage });
       return result;
     } catch (error) {
       if (controller.signal.aborted) return { canceled: true };
       const safe = safeIpcError(error);
-      event.sender.send('tidings:chatStream', { requestId, phase: 'error', error: safe.error, code: safe.code });
+      sendProgress(event, 'tidings:chatStream', { requestId, phase: 'error', error: safe.error, code: safe.code });
       throw error;
     } finally {
       event.sender.removeListener('destroyed', cancel);

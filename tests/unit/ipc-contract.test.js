@@ -816,3 +816,50 @@ test('performance metrics IPC is test-only and still rejects untrusted senders',
     else process.env.NODE_ENV = originalNodeEnv;
   }
 });
+
+test('enrichment sends only status or comments, and progress stops at the original window', async (t) => {
+  const handlers = new Map();
+  const electronPath = require.resolve('electron');
+  const ipcPath = require.resolve('../../src/main/ipc');
+  const priorElectron = require.cache[electronPath];
+  const priorIpc = require.cache[ipcPath];
+  t.after(() => {
+    require.cache[ipcPath] = priorIpc;
+    if (priorElectron) require.cache[electronPath] = priorElectron;
+    else delete require.cache[electronPath];
+  });
+  require.cache[electronPath] = { exports: {
+    ipcMain: { handle: (name, fn) => handlers.set(name, fn), on() {} },
+    BrowserWindow: { fromWebContents: () => ({ isDestroyed: () => false }) },
+    clipboard: {}, app: { isPackaged: true }
+  } };
+  delete require.cache[ipcPath];
+  const baseDir = path.resolve(__dirname, '../..');
+  const frame = { url: require('node:url').pathToFileURL(path.join(baseDir, 'renderer/index.html')).href };
+  const sent = [];
+  let closed = false;
+  const sender = { mainFrame: frame, isDestroyed: () => closed, send: (...args) => sent.push(args) };
+  const invoke = (name, ...args) => handlers.get('tidings:' + name)({ senderFrame: frame, sender }, ...args);
+  const entry = { id: 'article', fullTextStatus: 'feed', fullTextError: '', contentHtml: 'raw',
+    body: [{ zh: 'body' }], translations: { en: {} }, attachments: { forumComments: { status: 'empty' } } };
+  require('../../src/main/ipc').registerIpc({
+    enrichEntry: async () => entry, enrichEntryComments: async () => entry,
+    addFeeds: async (_input, { onProgress }) => {
+      onProgress({ phase: 'start' });
+      sender.mainFrame = { ...frame };
+      onProgress({ phase: 'item-done' });
+      sender.mainFrame = frame;
+      closed = true;
+      onProgress({ phase: 'done' });
+      return 'saved';
+    }
+  }, { baseDir });
+  assert.deepEqual(await invoke('enrichEntry', entry.id), {
+    ok: true, data: { id: entry.id, fullTextStatus: 'feed', fullTextError: '' }
+  });
+  assert.deepEqual(await invoke('enrichEntryComments', entry.id), {
+    ok: true, data: { id: entry.id, attachments: entry.attachments }
+  });
+  assert.deepEqual(await invoke('addFeeds', 9, {}), { ok: true, data: 'saved' });
+  assert.deepEqual(sent, [['tidings:addFeedsProgress', { requestId: 9, phase: 'start' }]]);
+});
