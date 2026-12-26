@@ -46,3 +46,30 @@ test('installer compiles the current staged app and checksums only that version'
   const manifest = fs.readFileSync(path.join(out, 'SHA256SUMS.txt'), 'ascii');
   assert.equal(manifest, 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  ' + name + '\n');
 });
+
+test('Windows ASAR integrity covers the archive header and changes with equal-size content', async (t) => {
+  const { archiveIntegrity } = require('../../packaging/windows-resources');
+  const { createPackage, getRawHeader } = await import('@electron/asar');
+  const { createHash } = require('node:crypto');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'Tidings 程序 '));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  await assert.rejects(archiveIntegrity(dir), { code: 'ENOENT' });
+  const source = path.join(dir, 'app');
+  fs.mkdirSync(source);
+  const build = async (value) => {
+    const root = path.join(dir, 'build ' + value);
+    const target = path.join(root, 'resources', 'app.asar');
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(path.join(source, 'main.js'), value);
+    await createPackage(source, target);
+    const record = await archiveIntegrity(root);
+    const { header, headerString } = getRawHeader(target);
+    assert.equal(header.files['main.js'].integrity.hash, createHash('sha256').update(value).digest('hex'));
+    assert.deepEqual(record, [{
+      file: 'resources\\app.asar', alg: 'SHA256',
+      value: createHash('sha256').update(headerString).digest('hex')
+    }]);
+    return record[0].value;
+  };
+  assert.notEqual(await build('one'), await build('two'));
+});

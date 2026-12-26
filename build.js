@@ -109,7 +109,6 @@ async function build() {
   const bundle = path.join(staging, 'Tidings');
   fs.cpSync(path.resolve('node_modules/electron/dist'), bundle, { recursive: true });
   fs.renameSync(path.join(bundle, 'electron.exe'), path.join(bundle, 'Tidings.exe'));
-  await require('./packaging/windows-resources').writeWindowsResources(bundle);
   // Keep thousands of small JavaScript and license files together. Stage
   // outside the shipped bundle so the archive is the only application copy.
   const { createPackageWithOptions, statFile } = await import('@electron/asar');
@@ -119,9 +118,11 @@ async function build() {
   installApp(resources, app);
   await createPackageWithOptions(app, archive, { dot: false });
   for (const name of [...appFiles, 'node_modules/rss-parser/package.json', 'node_modules/markdown-it/package.json']) {
-    if (!statFile(archive, path.normalize(name))?.size) throw Error(`Missing in application archive: ${name}`);
+    const entry = statFile(archive, path.normalize(name));
+    if (!entry?.size || !entry.integrity?.hash) throw Error(`Missing or unverified archive entry: ${name}`);
   }
   fs.rmSync(app, { recursive: true });
+  await require('./packaging/windows-resources').writeWindowsResources(bundle);
   console.log(path.relative(process.cwd(), bundle));
   if (installer) {
     const file = await require('./packaging/windows-resources').compileInstaller(compiler, bundle, out);

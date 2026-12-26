@@ -5,7 +5,20 @@ const { createHash } = require('node:crypto');
 const { Data, NtExecutable, NtExecutableResource, Resource } = require('resedit');
 const { version } = require('../package.json');
 
+// Electron on Windows reads this PE resource before trusting the per-file
+// integrity records in the ASAR header. Use the Windows-relative path even
+// when testing the archive writer from a different platform.
+async function archiveIntegrity(bundle) {
+  const { getRawHeader } = await import('@electron/asar');
+  const file = path.win32.join('resources', 'app.asar');
+  const { headerString } = getRawHeader(path.join(bundle, 'resources', 'app.asar'));
+  const value = createHash('sha256').update(headerString).digest('hex');
+  return [{ file, alg: 'SHA256', value }];
+}
+
 async function writeWindowsResources(bundle) {
+  const integrity = await archiveIntegrity(bundle);
+  const { flipFuses, FuseVersion, FuseV1Options } = await import('@electron/fuses');
   const { default: pngToIco } = await import('png-to-ico');
   const icon = await pngToIco(path.join(__dirname, '../src/main/assets/dock-icon.png'));
   fs.writeFileSync(path.join(bundle, 'Tidings.ico'), icon);
@@ -35,8 +48,19 @@ async function writeWindowsResources(bundle) {
     }
     vi.outputToResourceEntries(resources.entries);
   }
+  const { lang, codepage } = info[0].getAllLanguagesForStringValues()[0];
+  const bin = new TextEncoder().encode(JSON.stringify(integrity)).buffer;
+  resources.entries.push({ type: 'INTEGRITY', id: 'ELECTRONASAR', lang, codepage, bin });
   resources.outputResource(exe);
   fs.writeFileSync(executable, Buffer.from(exe.generate()));
+  // Never fall back to the loose resources/app directory from a 2.0 install.
+  await flipFuses(executable, {
+    version: FuseVersion.V1,
+    [FuseV1Options.RunAsNode]: false,
+    [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
+    [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
+    [FuseV1Options.OnlyLoadAppFromAsar]: true
+  });
 }
 
 function findCompiler(env = process.env, arch = process.arch) {
@@ -64,4 +88,4 @@ async function compileInstaller(compiler, bundle, out) {
   return file;
 }
 
-module.exports = { writeWindowsResources, findCompiler, compileInstaller };
+module.exports = { archiveIntegrity, writeWindowsResources, findCompiler, compileInstaller };

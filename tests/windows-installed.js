@@ -89,6 +89,15 @@ async function main() {
     }]);
     store.entryStateDb.close();
   }
+  if (!legacy && stage === 'upgrade') {
+    const { getCurrentFuseWire, FuseV1Options, FuseState } = await import('@electron/fuses');
+    const fuses = await getCurrentFuseWire(executablePath);
+    assert.equal(fuses[FuseV1Options.OnlyLoadAppFromAsar], FuseState.ENABLE);
+    assert.equal(fuses[FuseV1Options.EnableEmbeddedAsarIntegrityValidation], FuseState.ENABLE);
+    assert.equal(fuses[FuseV1Options.RunAsNode], FuseState.DISABLE);
+    assert.equal(fuses[FuseV1Options.EnableNodeOptionsEnvironmentVariable], FuseState.DISABLE);
+    console.log('Verified installed ASAR integrity and launch restrictions');
+  }
   const started = performance.now();
   const app = await electron.launch({
     executablePath, cwd: path.dirname(executablePath), timeout: 45000,

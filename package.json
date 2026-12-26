@@ -39,6 +39,7 @@
   },
   "devDependencies": {
     "@electron/asar": "4.3.4",
+    "@electron/fuses": "2.1.3",
     "@electron/get": "5.1.0",
     "@playwright/test": "^1.61.1",
     "electron": "43.10.1",
