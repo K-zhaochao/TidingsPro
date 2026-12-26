@@ -5148,54 +5148,123 @@ function articleListProjectionSignature(article = {}) {
     !!article.isBrief,
     !!article.isGenerating,
     article.id === state.activeArticle,
+    state.showFavorites,
+    appData.settings?.general?.language,
     !!settings().general?.dimRead,
     article.stats || null
   ]);
 }
 
+// Reuse the text nodes in a recycled row. The only other possible child
+// of a source label is its leading unread dot.
+function setArticleRowText(label, text) {
+  const node = label.lastChild;
+  if (node?.nodeType !== Node.TEXT_NODE) label.append(document.createTextNode(text));
+  else if (node.data !== text) node.data = text;
+}
+
+function setArticleUnreadDot(source, visible) {
+  const dot = source.firstElementChild;
+  if (!visible) dot?.remove();
+  else if (!dot) {
+    const next = document.createElement('span');
+    next.className = 'art-dot';
+    source.prepend(next);
+  }
+}
+
+let articleMainTemplate;
+function createArticleMain() {
+  if (!articleMainTemplate) {
+    articleMainTemplate = document.createElement('div');
+    articleMainTemplate.className = 'art-main';
+    articleMainTemplate.innerHTML = '<div class="art-source"></div><div class="art-title"></div><div class="art-excerpt"></div>';
+  }
+  return articleMainTemplate.cloneNode(true);
+}
+
+function patchArticleLabels(main, article, showUnread) {
+  const source = main.firstElementChild;
+  const title = source.nextElementSibling;
+  const excerpt = title.nextElementSibling;
+  setArticleUnreadDot(source, showUnread);
+  setArticleRowText(source, (article.source || '') + (article.date ? ' · ' + article.date : ''));
+  setArticleRowText(title, article.title || '');
+  setArticleRowText(excerpt, article.excerpt || '');
+
+  // A brief and an ordinary article can share a virtual row.
+  let stats = excerpt.nextElementSibling;
+  if (!article.isBrief) {
+    if (stats) {
+      stats.remove();
+      main.previousElementSibling?.remove();
+    }
+    return;
+  }
+  if (!stats) {
+    const mark = document.createElement('div');
+    mark.className = 'brief-list-mark';
+    mark.textContent = 'AI';
+    main.before(mark);
+    stats = document.createElement('div');
+    stats.className = 'brief-list-stats';
+    stats.append(document.createElement('span'));
+    main.append(stats);
+  }
+  setArticleRowText(stats.firstElementChild, briefScanText(article.stats || {}));
+}
+
 function patchArticleListItem(it, article) {
   const showReadState = !state.showFavorites;
   const isRead = showReadState && !article.unread;
-  if (it.dataset.entryId) cancelProxiedImageTasksWithin(it);
+  const selected = article.id === state.activeArticle;
+  const thumb = article.isBrief ? '' : article.thumb;
+  // Keep a decoded cover across label edits, but never let a pending
+  // request for the previous article write to the new article's image.
+  let image = it.lastElementChild?.tagName === 'IMG' ? it.lastElementChild : null;
+  if (image && (!thumb || it.dataset.entryId !== article.id || image.dataset.src !== thumb)) {
+    if (it.dataset.entryId) cancelProxiedImageTasksWithin(it);
+    image.remove();
+    image = null;
+  }
   it.dataset.entryId = article.id;
-  it.className = [
+  const className = [
     'art-item',
     article.isBrief ? 'brief-item' : '',
     article.isGenerating ? 'generating' : '',
-    article.id === state.activeArticle ? 'active' : '',
+    selected ? 'active' : '',
     isRead ? 'is-read' : '',
     isRead && settings().general?.dimRead ? 'read' : ''
   ].filter(Boolean).join(' ');
-  it.setAttribute('role', 'option');
-  it.setAttribute('aria-selected', article.id === state.activeArticle ? 'true' : 'false');
+  if (it.className !== className) it.className = className;
+  if (!it.hasAttribute('role')) it.setAttribute('role', 'option');
+  if (it.getAttribute('aria-selected') !== String(selected)) it.setAttribute('aria-selected', String(selected));
   it.setAttribute('aria-label', t('accessibility.articleRow', {
     title: article.title || t('accessibility.untitledArticle'),
     source: article.source || '',
     state: t(showReadState ? (article.unread ? 'article.unread' : 'accessibility.read') : 'actions.star')
   }));
-  it.tabIndex = article.id === state.activeArticle ? 0 : -1;
-      const thumb = article.thumb ? `<img class="art-thumb" data-src="${esc(article.thumb)}" data-priority="scope" loading="lazy" decoding="async" fetchpriority="high" width="72" height="56" />` : '';
-  if (article.isBrief) {
-    const stats = article.stats || {};
-    it.innerHTML = `
-      <div class="brief-list-mark">AI</div>
-      <div class="art-main">
-        <div class="art-source">${showReadState && article.unread ? '<span class="art-dot"></span>' : ''}${esc(article.source)}${article.date ? ' · ' + esc(article.date) : ''}</div>
-        <div class="art-title">${esc(article.title)}</div>
-        <div class="art-excerpt">${esc(article.excerpt || '')}</div>
-        <div class="brief-list-stats">
-          <span>${esc(briefScanText(stats))}</span>
-        </div>
-      </div>`;
-  } else {
-    it.innerHTML = `
-      <div class="art-main">
-        <div class="art-source">${showReadState && article.unread ? '<span class="art-dot"></span>' : ''}${esc(article.source)}${article.date ? ' · ' + esc(article.date) : ''}</div>
-        <div class="art-title">${esc(article.title)}</div>
-        <div class="art-excerpt">${esc(article.excerpt || '')}</div>
-      </div>${thumb}`;
+  const tabIndex = selected ? 0 : -1;
+  if (!it.hasAttribute('tabindex') || it.tabIndex !== tabIndex) it.tabIndex = tabIndex;
+  let main = image ? image.previousElementSibling : it.lastElementChild;
+  if (!main) {
+    main = createArticleMain();
+    it.append(main);
   }
-  it.hidden = false;
+  patchArticleLabels(main, article, showReadState && article.unread);
+  if (thumb && !image) {
+    image = document.createElement('img');
+    image.className = 'art-thumb';
+    image.dataset.src = thumb;
+    image.dataset.priority = 'scope';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.fetchPriority = 'high';
+    image.width = 72;
+    image.height = 56;
+    it.append(image);
+  }
+  if (it.hidden) it.hidden = false;
   it.dataset.renderSignature = articleListProjectionSignature(article);
   return it;
 }
@@ -5645,14 +5714,7 @@ function applyRenderedArticleReadState(item, read) {
   }
   const source = item.querySelector('.art-source');
   if (!source) return;
-  const dot = source.querySelector('.art-dot');
-  if (!showReadState || read) {
-    dot?.remove();
-  } else if (!dot) {
-    const nextDot = document.createElement('span');
-    nextDot.className = 'art-dot';
-    source.prepend(nextDot);
-  }
+  setArticleUnreadDot(source, showReadState && !read);
   if (article) item.dataset.renderSignature = articleListProjectionSignature(article);
 }
 

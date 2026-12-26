@@ -8097,6 +8097,50 @@ test('keeps paged media DOM bounded and reaches entries after the first 200', as
   }
 });
 
+test('reuses article labels and keeps covers only for the same article and source', async () => {
+  const { withDesktop } = require('../perf/desktop-app');
+  await withDesktop('tidings-row-labels-', () => {}, async (page) => {
+    await expect(page.locator('#app')).toHaveAttribute('aria-busy', 'false');
+    const actual = await page.evaluate(() => {
+      const article = {
+        id: 'article-a', title: 'Original', thumb: 'https://example.com/a', source: 'RSS',
+        date: 'Today', excerpt: 'Summary', unread: true
+      };
+      const row = createArticleListItem(article);
+      const thumbnail = () => row.querySelector('.art-thumb');
+      const title = row.querySelector('.art-title').firstChild;
+      const first = thumbnail();
+      first.dataset.proxyLoaded = '1';
+      const edited = { ...article, title: '<b>新标题</b>', excerpt: 'A & B', source: '<i>RSS</i>', unread: false };
+      patchArticleListItem(row, edited);
+      const retained = thumbnail() === first && first.dataset.proxyLoaded === '1';
+      const text = title.data === edited.title && !row.querySelector('b, i, .art-dot')
+        && row.querySelector('.art-source').textContent === '<i>RSS</i> · Today'
+        && row.querySelector('.art-excerpt').textContent === 'A & B'
+        && row.getAttribute('aria-label').includes(edited.title);
+      const next = { ...article, thumb: 'https://example.com/b' };
+      patchArticleListItem(row, next);
+      const second = thumbnail();
+      const changed = second !== first && second.dataset.src === next.thumb && !second.dataset.proxyLoaded;
+      patchArticleListItem(row, { ...next, id: 'article-b' });
+      const recycled = thumbnail() !== second && row.dataset.entryId === 'article-b';
+      patchArticleListItem(row, { ...article, isBrief: true, isGenerating: true, stats: { analyzed: 9 } });
+      const brief = !thumbnail() && row.querySelectorAll('.brief-list-mark').length === 1
+        && row.querySelector('.brief-list-stats').textContent.includes('9');
+      patchArticleListItem(row, { ...article, isBrief: true, stats: { analyzed: 7 } });
+      const stats = row.querySelectorAll('.brief-list-mark').length === 1
+        && row.querySelector('.brief-list-stats').textContent.includes('7');
+      patchArticleListItem(row, article);
+      const restored = !row.querySelector('.brief-list-mark, .brief-list-stats')
+        && !row.matches('.generating, .brief-item') && row.querySelectorAll('.art-dot').length === 1
+        && title === row.querySelector('.art-title').firstChild && title.data === article.title
+        && thumbnail().dataset.src === article.thumb;
+      return { retained, text, changed, recycled, brief, stats, restored };
+    });
+    expect(actual).toEqual({ retained: true, text: true, changed: true, recycled: true, brief: true, stats: true, restored: true });
+  });
+});
+
 test('keeps loaded media images across label edits and replaces only changed thumbnails', async () => {
   const { withDesktop } = require('../perf/desktop-app');
   await withDesktop('tidings-media-labels-', () => {}, async (page) => {

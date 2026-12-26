@@ -30,12 +30,17 @@ function Test-InstalledReader($stage) {
 }
 
 if ($Stage -in 'all', 'seed') {
-    if ($env:UPGRADE_FROM -eq '2.0.0') {
-        $previous = Get-Item 'TidingsPro-2.0.0-Windows-x64-Setup.exe'
-        if ((Get-FileHash $previous.FullName -Algorithm SHA256).Hash -ne 'aaed06d1bcb1977cb8951952017495407686d0f3c620b30bae70c28c044e4d25') {
+    if ($env:UPGRADE_FROM) {
+        $digests = @{
+            '2.0.0' = 'aaed06d1bcb1977cb8951952017495407686d0f3c620b30bae70c28c044e4d25'
+            '2.1.0' = '684b0d77fa05bef7eaf91ee5297bbb7ab60308a7be9853bfccf9c470e00907b8'
+        }
+        if (!$digests.ContainsKey($env:UPGRADE_FROM)) { throw 'No checksum for upgrade fixture' }
+        $previous = Get-Item "TidingsPro-$env:UPGRADE_FROM-Windows-x64-Setup.exe"
+        if ((Get-FileHash $previous.FullName -Algorithm SHA256).Hash -ne $digests[$env:UPGRADE_FROM]) {
             throw 'Previous installer checksum mismatch'
         }
-        Install-TidingsPackage $previous.FullName $true
+        Install-TidingsPackage $previous.FullName ($env:UPGRADE_FROM -eq '2.0.0')
     } else {
         Install-TidingsPackage $setup.FullName
     }
@@ -67,7 +72,7 @@ if ($Stage -eq 'benchmark') {
     $reportDir = Join-Path $env:RUNNER_TEMP "desktop-performance/$Label"
     New-Item -ItemType Directory -Force -Path $reportDir | Out-Null
     $failed = $false
-    foreach ($suite in 'renderer', 'media-radar') {
+    foreach ($suite in 'renderer', 'media-radar', 'list-scroll') {
         $file = Join-Path $reportDir "$suite.json"
         node "tests/perf/${suite}-perf.js" --installed "$exe" > $file
         $code = $LASTEXITCODE

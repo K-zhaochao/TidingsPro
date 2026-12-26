@@ -75,8 +75,9 @@ async function verifyDisplayChange(app) {
 async function main() {
   assert.equal(process.platform, 'win32');
   assert.ok(['seed', 'upgrade', 'restart'].includes(stage));
-  const legacy = stage === 'seed' && process.env.UPGRADE_FROM === '2.0.0';
-  console.log('Starting installed app test', stage, legacy ? '2.0.0' : version);
+  const expectedVersion = (stage === 'seed' && process.env.UPGRADE_FROM) || version;
+  const legacy = expectedVersion === '2.0.0';
+  console.log('Starting installed app test', stage, expectedVersion);
   if (stage === 'seed') {
     fs.mkdirSync(dir);
     const store = new JsonStore(dir);
@@ -113,7 +114,7 @@ async function main() {
       const prefs = window.webContents.getLastWebPreferences();
       return { packaged: app.isPackaged, version: app.getVersion(), sandbox: prefs.sandbox, isolation: prefs.contextIsolation };
     });
-    assert.deepEqual(metadata, { packaged: true, version: legacy ? '2.0.0' : version, sandbox: true, isolation: true });
+    assert.deepEqual(metadata, { packaged: true, version: expectedVersion, sandbox: true, isolation: true });
     assert.equal(await page.evaluate(() => typeof window.tidings.resetTestPerformanceMetrics), 'undefined');
     if (!legacy) {
       assert.equal(path.basename(await app.evaluate(({ app }) => app.getAppPath())), 'app.asar');

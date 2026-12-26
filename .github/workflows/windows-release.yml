@@ -4,6 +4,11 @@ on:
     tags: ['v*']
   workflow_dispatch:
     inputs:
+      upgrade_from:
+        description: Installed release to upgrade in this repository
+        type: choice
+        options: ['2.1.0', '2.0.0']
+        default: '2.1.0'
       benchmark:
         description: Compare installed reader and media performance without publishing
         type: boolean
@@ -56,15 +61,17 @@ jobs:
         if: github.repository == 'K-zhaochao/TidingsPro' && github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE_VERSION: ${{ inputs.upgrade_from || '2.1.0' }}
         run: |
-          gh release download v2.0.0 --pattern TidingsPro-2.0.0-Windows-x64-Setup.exe
+          if ($env:BASE_VERSION -notin '2.0.0', '2.1.0') { throw 'Unsupported upgrade fixture' }
+          gh release download "v$env:BASE_VERSION" --pattern "TidingsPro-$env:BASE_VERSION-Windows-x64-Setup.exe"
           if ($LASTEXITCODE) { throw 'Previous release unavailable' }
-          "UPGRADE_FROM=2.0.0" >> $env:GITHUB_ENV
+          "UPGRADE_FROM=$env:BASE_VERSION" >> $env:GITHUB_ENV
       - name: Install and save reading data
         timeout-minutes: 3
         run: ./packaging/verify-windows.ps1 -Stage seed
       - name: Measure previous Windows release
-        if: inputs.benchmark && env.UPGRADE_FROM == '2.0.0'
+        if: inputs.benchmark && env.UPGRADE_FROM != ''
         timeout-minutes: 5
         run: ./packaging/verify-windows.ps1 -Stage benchmark -Label previous
       - name: Verify upgrade and installed app

@@ -30,10 +30,17 @@ async function verifyLists(page) {
   await expect.poll(() => rows.count()).toBeGreaterThan(28);
   await page.setViewportSize({ width: 1280, height: 780 });
   await expect.poll(() => rows.count()).toBeLessThanOrEqual(25);
+  const firstLabel = await rows.first().locator('.art-title').elementHandle();
   await list.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-  await expect(list.locator('[data-entry-id="large-article-159"]')).toBeInViewport();
+  const lastArticle = list.locator('[data-entry-id="large-article-159"]');
+  await expect(lastArticle).toBeInViewport();
+  await expect(lastArticle.locator('.art-title')).toHaveText('文章 159');
+  await expect.poll(() => firstLabel.evaluate((label) => {
+    if (!label.isConnected) return false;
+    const id = label.closest('.art-item').dataset.entryId;
+    return id !== 'large-article-0' && label.textContent === '文章 ' + id.split('-').pop();
+  })).toBe(true);
   await expect.poll(() => list.evaluate((el) => el.scrollHeight)).toBe(160 * 92);
-
 
   // The first 200 entries fit at 5K. A second page must arrive even if
   // there is no scrollbar to trigger a scroll event.

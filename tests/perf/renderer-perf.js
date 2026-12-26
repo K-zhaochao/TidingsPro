@@ -1,4 +1,4 @@
-const withDesktop = require('./desktop-app').fromCommandLine();
+const { fromCommandLine } = require('./desktop-app');
 const { ARTICLE_EXTRACT_VERSION } = require('../../src/main/app-service');
 
 const counts = String(process.env.TIDINGS_PERF_COUNTS || '10,50,200,2000')
@@ -29,7 +29,7 @@ function createFixture(store, count) {
   })));
 }
 
-async function measure(count) {
+async function measure(count, withDesktop) {
   return withDesktop(`tidings-perf-${count}-`, (store) => createFixture(store, count), async (page) => {
     await page.locator('#listBody .art-item').first().waitFor({ state: 'visible' });
     const ipc = await page.evaluate(async () => {
@@ -231,9 +231,10 @@ async function measure(count) {
   });
 }
 
-(async () => {
+async function main() {
+  const withDesktop = fromCommandLine();
   const results = [];
-  for (const count of counts) results.push(await measure(count));
+  for (const count of counts) results.push(await measure(count, withDesktop));
   const failures = results.flatMap((result) => [
     result.count > 10 && result.renderedRows > result.renderedRowLimit ? `${result.count}: rendered ${result.renderedRows} rows above viewport limit ${result.renderedRowLimit}` : '',
     result.count > 10 && !result.reusedSlots ? `${result.count}: virtual rows were recreated` : '',
@@ -257,7 +258,11 @@ async function measure(count) {
   ].filter(Boolean));
   process.stdout.write(`${JSON.stringify({ generatedAt: new Date().toISOString(), results, failures }, null, 2)}\n`);
   if (failures.length) process.exitCode = 1;
-})().catch((error) => {
+}
+
+if (require.main === module) main().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
+
+module.exports = { createFixture };
