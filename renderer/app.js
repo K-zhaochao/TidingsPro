@@ -6292,8 +6292,10 @@ function closeArticleFind() {
 
 function ensureReaderRail() {
   let rail = $('#readerRail');
-  if (rail) return rail;
+  if (rail?.lang === currentLocale()) return rail;
+  rail?.remove();
   rail = document.createElement('aside');
+  rail.lang = currentLocale();
   rail.id = 'readerRail';
   rail.className = 'reader-rail';
   rail.setAttribute('aria-label', t('article.sections'));
@@ -6346,7 +6348,6 @@ function applyReaderRailLayout() {
   const article = body?.querySelector('.cb-wrap');
   if (!rail?.classList.contains('visible') || !body || !article) return;
 
-  rail.classList.remove('compact', 'full');
   body.classList.remove('reader-rail-reserved');
   const preference = ['auto', 'compact', 'full'].includes(settings().appearance?.readerProgressMode)
     ? settings().appearance.readerProgressMode
@@ -6359,8 +6360,9 @@ function applyReaderRailLayout() {
     ? 'compact'
     : (naturalClearance >= 84 || (preference === 'full' && canReserveFullRail) ? 'full' : 'compact');
   if (mode === 'full' && naturalClearance < 84) body.classList.add('reader-rail-reserved');
-  rail.classList.add(mode);
-  rail.dataset.mode = mode;
+  rail.classList.toggle('compact', mode === 'compact');
+  rail.classList.toggle('full', mode === 'full');
+  if (rail.dataset.mode !== mode) rail.dataset.mode = mode;
 }
 
 function scheduleReaderRailLayout() {
@@ -6386,24 +6388,25 @@ function refreshReaderOutline() {
   rail.classList.add('visible');
   $('#contentBody')?.classList.add('has-reader-rail');
   readerNavigationState.contentId = content.id;
-  readerNavigationState.headings = [...document.querySelectorAll('#contentBody [data-reader-heading]')]
-    .map((node, index) => ({
-      node,
-      index,
-      level: Number(node.dataset.headingLevel || node.tagName.slice(1)) || 2,
-      title: headingText(node)
-    }))
-    .filter((item) => item.title);
+  readerNavigationState.headings = [];
+  for (const node of document.querySelectorAll('#contentBody [data-reader-heading]')) {
+    const title = headingText(node);
+    if (!title) continue;
+    readerNavigationState.headings.push({
+      node, title, index: readerNavigationState.headings.length,
+      level: Number(node.dataset.headingLevel || node.tagName.slice(1)) || 2
+    });
+  }
   const headings = readerNavigationState.headings;
   const bars = rail.querySelector('[data-reader-toc-bars]');
   const popover = rail.querySelector('[data-reader-toc-popover]');
-  if (bars) {
+  if (bars && (headings.length || bars.childElementCount)) {
     bars.innerHTML = headings.map((heading) => `
       <button type="button" class="reader-toc-bar" data-toc-index="${heading.index}" aria-label="${esc(heading.title)}">
         <span class="reader-toc-bar-fill"></span>
       </button>`).join('');
   }
-  if (popover) {
+  if (popover && (headings.length || !popover.firstElementChild?.classList.contains('reader-toc-empty'))) {
     popover.innerHTML = headings.length
       ? headings.map((heading) => `
         <button type="button" class="reader-toc-row" data-toc-index="${heading.index}" style="--toc-indent:${6 + Math.max(0, heading.level - 1) * 12}px">
@@ -6412,6 +6415,10 @@ function refreshReaderOutline() {
         </button>`).join('')
       : `<div class="reader-toc-empty">${esc(t('article.sectionsEmpty'))}</div>`;
   }
+  for (const heading of headings) {
+    heading.bar = bars?.children[heading.index];
+    heading.row = popover?.children[heading.index];
+  }
   readerNavigationState.activeIndex = -1;
   readerNavigationState.percent = -1;
   applyReaderRailLayout();
@@ -6419,16 +6426,15 @@ function refreshReaderOutline() {
   scheduleReaderNavigationUpdate();
 }
 
-function readerHeadingTop(heading, body) {
-  const bodyRect = body.getBoundingClientRect();
-  const rect = heading.node.getBoundingClientRect();
-  return body.scrollTop + rect.top - bodyRect.top;
-}
-
 function refreshReaderHeadingTops() {
   const body = $('#contentBody');
-  if (!body) return;
-  readerNavigationState.headingTops = readerNavigationState.headings.map((heading) => readerHeadingTop(heading, body));
+  const { headings } = readerNavigationState;
+  if (!body || !headings.length) {
+    readerNavigationState.headingTops = [];
+    return;
+  }
+  const offset = body.scrollTop - body.getBoundingClientRect().top;
+  readerNavigationState.headingTops = headings.map(({ node }) => node.getBoundingClientRect().top + offset);
 }
 
 function scheduleReaderHeadingTopRefresh() {
@@ -6443,9 +6449,9 @@ function scheduleReaderHeadingTopRefresh() {
 function scrollToReaderHeading(index) {
   const heading = readerNavigationState.headings[index];
   const body = $('#contentBody');
-  if (!heading || !body) return;
+  if (!heading?.node.isConnected || !body) return;
   if (readerNavigationState.headingTops.length !== readerNavigationState.headings.length) refreshReaderHeadingTops();
-  const top = readerNavigationState.headingTops[index] ?? readerHeadingTop(heading, body);
+  const top = readerNavigationState.headingTops[index];
   body.scrollTo({ top: Math.max(0, top - 18), behavior: 'auto' });
 }
 
@@ -6468,7 +6474,7 @@ function activeHeadingIndexForLine(tops, activationLine) {
 function updateReaderNavigation() {
   const body = $('#contentBody');
   const rail = $('#readerRail');
-  if (!body || !rail?.classList.contains('visible')) return;
+  if (!body || !rail?.classList.contains('visible') || readerNavigationState.contentId !== state.activeArticle) return;
   const maxScroll = Math.max(0, body.scrollHeight - body.clientHeight);
   const percent = maxScroll > 0 ? Math.max(0, Math.min(100, Math.round((body.scrollTop / maxScroll) * 100))) : 100;
   if (percent !== readerNavigationState.percent) {
@@ -6499,21 +6505,26 @@ function updateReaderNavigation() {
     const total = Math.max(1, nextTop - currentTop);
     sectionProgress = Math.max(0, Math.min(1, (activationLine - currentTop) / total));
   }
-  if (readerNavigationState.activeIndex !== activeIndex) {
+  const previous = readerNavigationState.activeIndex;
+  // Only crossed sections change state. Within one section just move the
+  // progress bar, without querying or mutating the rest of a long outline.
+  if (previous !== activeIndex) {
     readerNavigationState.activeIndex = activeIndex;
-    rail.querySelectorAll('[data-toc-index]').forEach((item) => {
-      const index = Number(item.dataset.tocIndex);
-      const active = index === activeIndex;
-      item.classList.toggle('active', active);
-      item.classList.toggle('done', index < activeIndex);
-      item.style.setProperty('--section-progress', active ? String(sectionProgress) : (index < activeIndex ? '1' : '0'));
-    });
-    return;
+    const last = Math.max(previous, activeIndex);
+    for (let i = Math.max(0, Math.min(previous, activeIndex)); i <= last; i++) {
+      const { bar, row } = headings[i];
+      for (const item of [bar, row]) {
+        if (!item) continue;
+        item.classList.toggle('active', i === activeIndex);
+        item.classList.toggle('done', i < activeIndex);
+        if (i === activeIndex) item.setAttribute('aria-current', 'location');
+        else item.removeAttribute('aria-current');
+      }
+      if (i !== activeIndex) bar?.style.removeProperty('--section-progress');
+    }
   }
   if (activeIndex >= 0) {
-    rail.querySelectorAll(`[data-toc-index="${activeIndex}"]`).forEach((item) => {
-      item.style.setProperty('--section-progress', String(sectionProgress));
-    });
+    headings[activeIndex].bar?.style.setProperty('--section-progress', String(sectionProgress));
   }
 }
 

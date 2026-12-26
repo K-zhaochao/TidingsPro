@@ -4,6 +4,7 @@ const http = require('node:http');
 const os = require('os');
 const path = require('path');
 const { JsonStore } = require('../../src/main/store');
+const { ARTICLE_EXTRACT_VERSION } = require('../../src/main/app-service');
 const { disclosureFor } = require('../../src/main/ai-consent');
 
 function launchEnv(dataDir) {
@@ -517,5 +518,62 @@ test('announces localized toasts without leaking another locale', async () => {
     expect(await toastNode.innerText()).not.toMatch(/[\u3400-\u9fff]/u);
   } finally {
     await app.close();
+  }
+});
+
+test('a long reading outline skips empty headings and updates only the sections crossed', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-outline-'));
+  const store = new JsonStore(dataDir);
+  store.load();
+  const feed = store.upsertFeed({ title: 'Long reads', xmlUrl: 'http://127.0.0.1:9/reads.xml' });
+  store.upsertEntries(feed.id, [{
+    id: 'outline-entry', title: 'Long reading outline', type: 'articles',
+    link: 'http://127.0.0.1:9/outline', publishedAt: '2026-10-01T10:00:00Z',
+    fullTextStatus: 'full', fullTextVersion: ARTICLE_EXTRACT_VERSION,
+    text: 'Long reading outline',
+    body: [
+      { t: 'h2', zh: '   ' },
+      ...Array.from({ length: 100 }, (_, index) => [
+        { t: 'h2', zh: 'Heading ' + index },
+        { t: 'p', zh: 'A long section for scrolling in either direction. '.repeat(24) }
+      ]).flat()
+    ]
+  }]);
+  store.entryStateDb.close();
+  const app = await electron.launch({ args: ['.'], env: launchEnv(dataDir) });
+  try {
+    const page = await app.firstWindow();
+    const rows = page.locator('.reader-toc-row');
+    await expect(rows).toHaveCount(100);
+    await expect(rows.first()).toHaveAttribute('data-toc-index', '0');
+    const jump = async (index) => {
+      await rows.nth(index).evaluate((row) => row.click());
+      await expect.poll(() => page.evaluate((n) => {
+        const heading = [...document.querySelectorAll('[data-reader-heading]')]
+          .find((node) => node.textContent.trim() === 'Heading ' + n);
+        const body = document.querySelector('#contentBody');
+        return Math.abs(heading.getBoundingClientRect().top - body.getBoundingClientRect().top - 18);
+      }, index)).toBeLessThanOrEqual(1);
+      await expect(rows.nth(index)).toHaveAttribute('aria-current', 'location');
+      await expect(page.locator('.reader-toc-bar.done')).toHaveCount(index);
+    };
+    await jump(50);
+    await page.evaluate(() => {
+      window.changedSections = new Set();
+      window.outlineObserver = new MutationObserver((changes) => {
+        for (const change of changes) window.changedSections.add(change.target.dataset.tocIndex);
+      });
+      window.outlineObserver.observe(document.querySelector('[data-reader-toc]'), { attributes: true, subtree: true });
+    });
+    await jump(48);
+    const changed = await page.evaluate(() => {
+      window.outlineObserver.disconnect();
+      return [...window.changedSections].sort();
+    });
+    expect(changed).toEqual(['48', '49', '50']);
+    await jump(90);
+  } finally {
+    await app.close();
+    fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
