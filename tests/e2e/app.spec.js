@@ -5966,9 +5966,9 @@ test('supports keyless local HTTP providers and confirms public HTTP per origin'
     await expect(page.locator('[data-ai-provider-field="apiKey"]')).toHaveAttribute('placeholder', /本地服务可留空/);
     const temperature = page.locator('[data-ai-provider-field="temperature"]');
     await expect(temperature).toHaveValue('');
-    await expect(temperature).toHaveAttribute('placeholder', '留空使用供应商默认值');
+    await expect(temperature).toHaveAttribute('placeholder', '留空使用提供商默认值');
     await temperature.hover();
-    await expect(temperature).toHaveAttribute('title', '留空使用供应商默认值');
+    await expect(temperature).toHaveAttribute('title', '留空使用提供商默认值');
     await page.locator('[data-ai-provider-field="endpoint"]').fill(`http://127.0.0.1:${aiServer.address().port}/v1`);
     const model = page.locator('[data-ai-provider-field="model"]');
     await model.fill('default-only-model');
@@ -6003,7 +6003,7 @@ test('supports keyless local HTTP providers and confirms public HTTP per origin'
 
     await page.locator('[data-ai-provider-field="endpoint"]').fill('http://api.example.com/v1');
     await page.locator('#btnAiProviderSave').click();
-    await expect(page.locator('.confirm-dialog')).toContainText('这个 Provider 使用公网 HTTP');
+    await expect(page.locator('.confirm-dialog')).toContainText('该提供商使用公网 HTTP');
     await expect(page.locator('.confirm-dialog')).toContainText('http://api.example.com');
     await page.locator('[data-confirm-cancel]').click();
     expect(await page.evaluate(() => window.tidings.getSnapshot().then((snapshot) => (

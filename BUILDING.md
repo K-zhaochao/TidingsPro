@@ -75,6 +75,8 @@ Windows 版只从 `resources\app.asar` 启动。构建时会把归档头的 SHA-
 
 拼音词典随应用离线分发。修改依赖或构建清单时，请同时核对 `build-files.txt`、`licenses/pinyin-pro.txt` 和 `THIRD_PARTY_NOTICES.md`。Windows 安装测试会在中文目录内调用实际的拼音工作线程。
 
+可用 `npm run test:perf:pinyin` 离线验证 2 万篇中文文章的检索。脚本在独立的临时库中分别记录打开搜索、首批原文结果、首次完整结果、连续 25 次全拼与首字母搜索、切换已读后的再次搜索耗时。计时只覆盖本地服务，未包含窗口绘制时间。
+
 ## 4. 校验构建结果
 
 1. 先运行 `npm run test:unit` 和 `npm run test:smoke`。后者会启动本机测试服务，用合成数据验证订阅流程。更多回归测试见[贡献指南](CONTRIBUTING.md)。

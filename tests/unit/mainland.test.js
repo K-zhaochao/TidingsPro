@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const { TidingsService } = require('../../src/main/app-service');
+const { canonicalEntryKey } = require('../../src/main/entry-query-shared');
 const { resolveFeedInput } = require('../../src/main/feed-service');
 const { buildConfigPackage, mergeConfigPackage } = require('../../src/main/config-package');
 const { ensureSettingsShape } = require('../../src/main/store');
@@ -27,6 +28,17 @@ async function readerFixture(t, options = {}) {
   service.updateSettings({ general: { language: 'zh-CN' } });
   return service;
 }
+
+test('canonical Chinese titles strip only separated publisher credits and keep literal publisher names', () => {
+  const key = (title, sourceTitle) => canonicalEntryKey({ title, sourceTitle, link: 'https://example.org/story' });
+  for (const suffix of [' — 少数派', '·少数派', '   |   少数派', '＿少数派', '-[A+B].com', '—重庆🌄']) {
+    const source = suffix.includes('com') ? '[a+b].COM' : suffix.includes('重庆') ? '重庆🌄' : '少数派';
+    assert.equal(key('今天的文章' + suffix, source), key('今天的文章'));
+  }
+  assert.equal(key('少数派', '少数派'), key('少数派'));
+  assert.equal(key('认识少数派', '少数派'), key('认识少数派'));
+  assert.equal(key('重庆夜话', '重庆夜话专栏'), key('重庆夜话'));
+});
 
 test('offline pinyin handles tones, mixed English, word context, cancellation and non-Han libraries', async () => {
   assert.equal(pinyinQuery("Lǚ xíng"), 'lvxing');

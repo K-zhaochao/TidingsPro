@@ -220,7 +220,10 @@ function canonicalEntryUrl(value = '') {
 function canonicalEntryTitle(entry = {}) {
   let title = String(entry.title || '').normalize('NFKC').replace(/\s+/g, ' ').trim();
   const source = String(entry.sourceTitle || '').normalize('NFKC').replace(/\s+/g, ' ').trim();
-  if (source) {
+  // Most Chinese titles do not end with a publisher credit. Check the
+  // required separator before escaping and compiling a source-specific regex.
+  const separator = title.length - source.length - 1;
+  if (source && separator >= 0 && /[\s\-—–_|·]/.test(title[separator])) {
     const escaped = source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     title = title.replace(new RegExp(`[\\s\\-—–_|·]+${escaped}$`, 'i'), '').trim();
   }

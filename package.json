@@ -17,6 +17,7 @@
     "test:perf": "node tests/perf/renderer-perf.js",
     "test:perf:scroll": "node tests/perf/list-scroll-perf.js",
     "test:perf:reader": "node tests/perf/reader-perf.js",
+    "test:perf:pinyin": "node tests/perf/pinyin-perf.js",
     "build": "node build.js",
     "build:win": "node build.js --installer",
     "test:perf:refresh-soak": "node --expose-gc tests/perf/refresh-soak-perf.js",
