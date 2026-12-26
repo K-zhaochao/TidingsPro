@@ -2856,7 +2856,7 @@ function loadSnapshot(options = {}) {
   return task;
 }
 
-async function loadSnapshotNow({ keepSelection = true, silent = false } = {}) {
+async function loadSnapshotNow({ keepSelection = true, silent = false, markedMedia = null } = {}) {
   const retainedUnreadItems = appliesUnreadFilter()
     ? collectAllArticles().filter((item) => state.unreadRetainedReadIds.has(item.id))
     : [];
@@ -2886,8 +2886,22 @@ async function loadSnapshotNow({ keepSelection = true, silent = false } = {}) {
   state.articleListPage = { key: '', nextCursor: null, loading: false };
   state.mediaListPage = { key: '', nextCursor: null, loading: false };
   if (api?.queryEntries) {
-    if (isMedia(state.view)) await loadMediaListPage({ reset: true });
-    else await loadArticleListPage({ reset: true });
+    if (isMedia(state.view)) {
+      await loadMediaListPage({ reset: true });
+      // Keep the user's current page (and any open player) after marking an
+      // entire query read. The fresh first page provides the new cursor.
+      if (markedMedia?.generation === state.viewSwitchGeneration && markedMedia.view === state.view
+          && markedMedia.key === JSON.stringify(mediaListQuerySpec())) {
+        const fresh = appData[state.view] || [];
+        const byId = new Map(fresh.map((item) => [item.id, item]));
+        const kept = markedMedia.items.map((item) => {
+          const updated = byId.get(item.id);
+          byId.delete(item.id);
+          return updated || item;
+        });
+        appData[state.view] = [...kept, ...byId.values()];
+      }
+    } else await loadArticleListPage({ reset: true });
   }
   rebuildRuntimeIndex();
   applyTheme();
@@ -3031,7 +3045,7 @@ function articleListQueryKey(spec = articleListQuerySpec()) {
 
 function reconcileQueriedReadState(items = []) {
   return items.map((item) => {
-    const copies = runtimeIndex.articleCopies.get(item.id) || [];
+    const copies = runtimeIndex.source === appData ? runtimeIndex.articleCopies.get(item.id) || [] : [];
     const localContent = appData.content?.[item.id];
     const hasLocalReadState = typeof localContent?.read === 'boolean' || copies.length > 0;
     if (!hasLocalReadState) return item;
@@ -3222,10 +3236,11 @@ async function loadEntryDetail(id, generation = state.selectionGeneration) {
 }
 
 function rebuildRuntimeIndex() {
+  const feedsChanged = runtimeIndex.source !== appData || runtimeIndex.rawFeeds !== appData.feedsRaw;
   runtimeIndex.source = appData;
+  runtimeIndex.rawFeeds = appData.feedsRaw;
   runtimeIndex.articleCopies = new Map();
   runtimeIndex.mediaById = new Map();
-  runtimeIndex.feedRowsById = new Map();
   runtimeIndex.unreadByView = new Map();
   Object.entries(appData.articles || {}).forEach(([view, section]) => {
     (section.items || []).forEach((article) => {
@@ -3233,15 +3248,22 @@ function rebuildRuntimeIndex() {
       runtimeIndex.articleCopies.get(article.id).push(article);
     });
   });
-  (appData.views || []).forEach((view) => runtimeIndex.unreadByView.set(view.key, Number(view.unreadCount) || 0));
+  (appData.views || []).forEach((view) => {
+    const count = Number(view.unreadCount);
+    if (view.unreadCount != null && Number.isFinite(count)) runtimeIndex.unreadByView.set(view.key, count);
+  });
   for (const [view, items] of [['videos', appData.videos || []], ['pictures', appData.pictures || []]]) {
     let unread = 0;
     items.forEach((item) => {
       runtimeIndex.mediaById.set(item.id, { item, view });
       if (item.unread) unread += 1;
     });
-    runtimeIndex.unreadByView.set(view, unread);
+    if (!runtimeIndex.unreadByView.has(view)) runtimeIndex.unreadByView.set(view, unread);
   }
+  // Entry pages share the same shell. Only a new shell or account removal
+  // replaces the feed projections, so rebuilding these on each page is wasteful.
+  if (!feedsChanged) return;
+  runtimeIndex.feedRowsById = new Map();
   Object.entries(appData.feeds || {}).forEach(([view, rows]) => {
     (rows || []).forEach((row) => {
       if (row.type !== 'feed') return;
@@ -3292,10 +3314,6 @@ function collectAllArticles() {
 function collectArticleCopies(id) {
   ensureRuntimeIndex();
   return runtimeIndex.articleCopies.get(id) || [];
-}
-
-function collectMediaItems() {
-  return [...(appData.videos || []), ...(appData.pictures || [])];
 }
 
 function badgeText(count) {
@@ -3365,21 +3383,6 @@ function refreshLocalFeedGroupCounts(view) {
   flush();
 }
 
-function updateLocalFeedUnreadCounts(item, read, wasRead) {
-  const feedIds = itemFeedIds(item);
-  if (!feedIds.length || wasRead === read) return;
-  const delta = read ? -1 : 1;
-  articleViewKeysForItem(item).forEach((view) => {
-    feedIds.forEach((feedId) => {
-      const row = runtimeIndex.feedRowsById.get(`${view}:${feedId}`);
-      if (!row) return;
-      row.num = Math.max(0, (Number(row.num) || 0) + delta);
-      row.read = row.num === 0;
-    });
-    refreshLocalFeedGroupCounts(view);
-  });
-}
-
 function updateLocalViewBadges() {
   ensureRuntimeIndex();
   (appData.views || []).forEach((view) => {
@@ -3403,87 +3406,49 @@ function reconcileReadProjection() {
   if (!isMedia(state.view)) renderList({ stable: true });
 }
 
-function setLocalReadState(id, read) {
-  ensureRuntimeIndex();
-  const content = appData.content?.[id];
-  const articleItems = collectArticleCopies(id);
-  const mediaRecord = runtimeIndex.mediaById.get(id);
-  const mediaItems = mediaRecord ? [mediaRecord.item] : [];
-  const mediaType = mediaRecord?.view || '';
-  const item = articleItems[0] || (mediaItems[0] ? { ...mediaItems[0], viewType: mediaType } : content);
-  const wasRead = item ? !item.unread : (content ? !!content.read : !!read);
-  if (wasRead === !!read) return;
-  if (item?.isBrief || String(id || '').startsWith('brief:')) {
-    if (content) content.read = read;
-    articleItems.forEach((article) => { article.unread = !read; });
-    return;
-  }
-  updateLocalFeedUnreadCounts(item, !!read, wasRead);
-  if (content) content.read = read;
-  articleItems.forEach((article) => { article.unread = !read; });
-  mediaItems.forEach((item) => {
-    item.read = read;
-    item.unread = !read;
-  });
-  articleViewKeysForItem(item).forEach((view) => {
-    runtimeIndex.unreadByView.set(view, Math.max(0, (runtimeIndex.unreadByView.get(view) || 0) + (read ? -1 : 1)));
-  });
-  if (mediaType) runtimeIndex.unreadByView.set(mediaType, Math.max(0, (runtimeIndex.unreadByView.get(mediaType) || 0) + (read ? -1 : 1)));
-  updateLocalViewBadges();
-}
-
 function setLocalReadStates(ids, read) {
-  const idSet = new Set((ids || []).filter(Boolean));
-  if (!idSet.size) return;
+  ensureRuntimeIndex();
   const nextRead = !!read;
-  const countedIds = new Set();
-  const deltasByView = new Map();
-  const addDelta = (item, wasRead) => {
-    const feedIds = itemFeedIds(item);
-    if (!feedIds.length || wasRead === nextRead) return;
-    const delta = nextRead ? -1 : 1;
-    articleViewKeysForItem(item).forEach((view) => {
-      if (!deltasByView.has(view)) deltasByView.set(view, new Map());
-      const feedDeltas = deltasByView.get(view);
-      feedIds.forEach((feedId) => feedDeltas.set(feedId, (feedDeltas.get(feedId) || 0) + delta));
-    });
-  };
-  const recordItem = (item, viewType = '') => {
-    if (!item?.id || !idSet.has(item.id) || countedIds.has(item.id)) return;
-    const content = appData.content?.[item.id];
-    countedIds.add(item.id);
-    addDelta(viewType && !item.viewType ? { ...item, viewType } : item, content ? !!content.read : !item.unread);
-  };
-  Object.values(appData.articles || {}).forEach((section) => {
-    (section.items || []).forEach((article) => {
-      recordItem(article);
-      if (idSet.has(article.id)) article.unread = !nextRead;
-    });
-  });
-  idSet.forEach((id) => {
-    if (appData.content?.[id]) appData.content[id].read = nextRead;
-  });
-  (appData.videos || []).forEach((item) => {
-    if (!idSet.has(item.id)) return;
-    recordItem(item, 'videos');
-    item.read = nextRead;
-    item.unread = !nextRead;
-  });
-  (appData.pictures || []).forEach((item) => {
-    if (!idSet.has(item.id)) return;
-    recordItem(item, 'pictures');
-    item.read = nextRead;
-    item.unread = !nextRead;
-  });
-  deltasByView.forEach((feedDeltas, view) => {
-    (appData.feeds?.[view] || []).forEach((row) => {
-      if (row.type !== 'feed' || !feedDeltas.has(row.id)) return;
-      row.num = Math.max(0, (Number(row.num) || 0) + feedDeltas.get(row.id));
-      row.read = row.num === 0;
-    });
-    refreshLocalFeedGroupCounts(view);
-  });
+  const delta = nextRead ? -1 : 1;
+  const changed = [];
+  const changedViews = new Set();
+  for (const id of new Set(ids)) {
+    const content = appData.content?.[id];
+    const copies = runtimeIndex.articleCopies.get(id) || [];
+    const media = runtimeIndex.mediaById.get(id);
+    const source = copies[0] || media?.item || content;
+    if (!source) continue;
+    const wasRead = typeof source.unread === 'boolean' ? !source.unread : !!source.read;
+    if (content) content.read = nextRead;
+    for (const item of copies) {
+      item.unread = !nextRead;
+      if ('read' in item) item.read = nextRead;
+    }
+    if (media) {
+      media.item.read = nextRead;
+      media.item.unread = !nextRead;
+    }
+    if (wasRead === nextRead) continue;
+    changed.push(id);
+    if (source.isBrief || /^(brief|problem):/.test(id)) continue;
+    const feedIds = itemFeedIds(source);
+    // The same entry can be loaded in both All and a media grid. Apply a
+    // single delta per view, regardless of how many projections are cached.
+    for (const view of articleViewKeysForItem(media ? { viewType: media.view } : source)) {
+      changedViews.add(view);
+      const total = runtimeIndex.unreadByView.get(view) || 0;
+      runtimeIndex.unreadByView.set(view, Math.max(0, total + delta));
+      for (const feedId of feedIds) {
+        const row = runtimeIndex.feedRowsById.get(`${view}:${feedId}`);
+        if (!row) continue;
+        row.num = Math.max(0, (Number(row.num) || 0) + delta);
+        row.read = row.num === 0;
+      }
+    }
+  }
+  changedViews.forEach(refreshLocalFeedGroupCounts);
   updateLocalViewBadges();
+  return changed;
 }
 
 function currentListItems() {
@@ -4132,8 +4097,20 @@ async function confirmDailyBriefGeneration(view, candidateCount, unreadTotal, op
   };
 }
 
+const lookupIndexes = new WeakMap();
+
+function lookupById(rows, id) {
+  if (!rows?.length) return undefined;
+  let index = lookupIndexes.get(rows);
+  if (!index || index.length !== rows.length) {
+    index = { length: rows.length, records: new Map(rows.map((row) => [row.id, row])) };
+    lookupIndexes.set(rows, index);
+  }
+  return index.records.get(id);
+}
+
 function rawFeed(feedId) {
-  return (appData.feedsRaw || []).find((feed) => feed.id === feedId);
+  return lookupById(appData.feedsRaw, feedId);
 }
 
 function prioritizeFeedIcon(feed) {
@@ -4151,7 +4128,7 @@ function categoryNames(accountId) {
 }
 
 function categoryById(categoryId) {
-  return (appData.categories || []).find((category) => category.id === categoryId);
+  return lookupById(appData.categories, categoryId);
 }
 
 function categorySummary(categoryId) {
@@ -4441,20 +4418,18 @@ function renderTabs(options = {}) {
   nav.setAttribute('role', 'tablist');
   const views = appData.views || [];
   if (options.stable) {
-    const renderedKeys = [...nav.querySelectorAll('.view-tab[data-view-key]')]
-      .map((button) => button.dataset.viewKey);
-    const viewKeys = views.map((view) => view.key);
-    if (renderedKeys.length === viewKeys.length && renderedKeys.every((key, index) => key === viewKeys[index])) {
-      views.forEach((view) => {
-        const button = nav.querySelector(`.view-tab[data-view-key="${CSS.escape(view.key)}"]`);
-        if (!button) return;
+    const buttons = [...nav.querySelectorAll('.view-tab[data-view-key]')];
+    if (buttons.length === views.length && buttons.every((button, index) => button.dataset.viewKey === views[index].key)) {
+      views.forEach((view, index) => {
+        const button = buttons[index];
         const active = view.key === state.view;
-        button.className = `view-tab view-${view.key}${active ? ' active' : ''}`;
         const badge = button.querySelector('.vt-badge');
         if (badge) {
-          badge.textContent = view.badge || '';
+          if (badge.textContent !== (view.badge || '')) badge.textContent = view.badge || '';
           badge.classList.toggle('is-empty', !Number(view.unreadCount) && !Number.parseInt(view.badge, 10));
         }
+        if (button.classList.contains('active') === active) return;
+        button.classList.toggle('active', active);
         button.setAttribute('aria-selected', active ? 'true' : 'false');
         if (active) button.setAttribute('aria-current', 'page');
         else button.removeAttribute('aria-current');
@@ -4493,50 +4468,95 @@ function renderTabs(options = {}) {
   });
 }
 
-async function selectCategory(category) {
-  if (!category?.id) return;
-  noteInteraction();
-  state.activeAccountId = category.accountId || categoryById(category.id)?.accountId || '';
-  state.activeCategoryId = category.id;
-  state.activeFeedId = '';
-  state.showFavorites = false;
-  state.showNotes = false;
-  state.showRadar = false;
-  resetUnreadListRetention();
-  if (isMedia(state.view)) {
-    await loadMediaListPage({ reset: true });
-    state.activeVideo = '';
-    state.activePicture = '';
-  } else {
-    await loadArticleListPage({ reset: true });
-    const first = currentListItems()[0];
-    state.activeArticle = first?.id || '';
-  }
-  renderAll();
-  if (!isMedia(state.view) && state.activeArticle) openArticle(state.activeArticle, { passive: true });
-}
-
-async function selectGlobalScope() {
-  state.activeAccountId = directSyncAccount()?.id || null;
-  state.activeFeedId = '';
-  state.activeCategoryId = '';
-  state.showFavorites = false;
-  state.showNotes = false;
-  state.showRadar = false;
-  resetUnreadListRetention();
-  if (isMedia(state.view)) {
-    await loadMediaListPage({ reset: true });
-    state.activeVideo = '';
-    state.activePicture = '';
+// A scope change does not change the subscription tree. Keep the original
+// buttons, image requests, keyboard focus and scroll position intact.
+function updateFeedSelection() {
+  const root = $('#feedsBody');
+  if (!root || state.feedTreeSource !== appData || state.feedTreeView !== state.view) {
     renderFeeds();
-    renderContent();
     return;
   }
-  await loadArticleListPage({ reset: true });
-  const first = currentListItems()[0];
-  state.activeArticle = first?.id || '';
-  renderAll();
-  if (state.activeArticle) openArticle(state.activeArticle, { passive: true });
+  for (const node of root.querySelectorAll('.feed-fav-entry, .feed-group, .feed-item, .feed-account')) {
+    const { feedAction, categoryId, feedId, accountId } = node.dataset;
+    let active = false;
+    let button = node;
+    if (feedAction) {
+      active = feedAction === 'favorite' ? state.showFavorites : feedAction === 'notes' ? state.showNotes : state.showRadar;
+      if (feedAction === 'favorite') {
+        const badge = node.querySelector('.ffe-num');
+        const count = collectAllArticles().filter((article) => article.starred).length;
+        if (badge) badge.textContent = count || '';
+        const row = state.feedTreeRows.find((row) => row.kind === 'favorite');
+        if (row) row.count = count;
+      }
+    } else if (categoryId) {
+      active = categoryId === state.activeCategoryId;
+      button = node.querySelector('.feed-group-select');
+    } else if (accountId) {
+      active = !state.showFavorites && !state.showRadar && !state.showNotes && !state.activeFeedId
+        && !state.activeCategoryId && state.activeAccountId === (accountId === '__local__' ? '' : accountId);
+      button = node.querySelector('.feed-account-select');
+    } else {
+      active = !!feedId && feedId === state.activeFeedId;
+    }
+    if (node.classList.contains('active') === active) continue;
+    node.classList.toggle('active', active);
+    button?.setAttribute('aria-current', active ? 'page' : 'false');
+  }
+}
+
+function beginScopeChange(busy = true) {
+  noteInteraction();
+  state.viewSwitchGeneration = (state.viewSwitchGeneration || 0) + 1;
+  $('#listBody')?.setAttribute('aria-busy', String(busy));
+  return state.viewSwitchGeneration;
+}
+
+async function selectReaderScope({ accountId, categoryId = '', feedId = '', favorites = false }) {
+  const generation = beginScopeChange();
+  state.activeAccountId = accountId;
+  state.activeCategoryId = categoryId;
+  state.activeFeedId = feedId;
+  state.showFavorites = favorites;
+  state.showNotes = false;
+  state.showRadar = false;
+  resetUnreadListRetention();
+  renderViewMeta();
+  updateFeedSelection();
+  try {
+    const media = isMedia(state.view);
+    if (media) await loadMediaListPage({ reset: true });
+    else await loadArticleListPage({ reset: true });
+    if (generation !== state.viewSwitchGeneration) return;
+    if (media) {
+      state.activeVideo = '';
+      state.activePicture = '';
+      renderContent();
+    } else {
+      const first = currentListItems()[0];
+      renderList();
+      if (first) openArticle(first.id, { passive: true });
+      else {
+        state.activeArticle = '';
+        renderContent();
+      }
+    }
+    updateRefreshButtons();
+  } finally {
+    if (generation === state.viewSwitchGeneration) $('#listBody')?.setAttribute('aria-busy', 'false');
+  }
+}
+
+async function selectCategory(category) {
+  if (!category?.id) return;
+  return selectReaderScope({
+    accountId: category.accountId || categoryById(category.id)?.accountId || '',
+    categoryId: category.id
+  });
+}
+
+function selectGlobalScope() {
+  return selectReaderScope({ accountId: directSyncAccount()?.id || null });
 }
 
 function accountTreeDescriptors() {
@@ -4614,9 +4634,9 @@ function feedTreeRows() {
     rows.push({ kind: 'radar', count: currentRadarItems().length });
   }
   const directAccount = directSyncAccount();
-  const scopedRows = filteredFeedTreeRows((appData.feeds?.[state.view] || []).filter((row) => (
-    !directAccount || row.accountId === directAccount.id
-  )));
+  const viewRows = appData.feeds?.[state.view] || [];
+  const scopedRows = filteredFeedTreeRows(directAccount
+    ? viewRows.filter((row) => row.accountId === directAccount.id) : viewRows);
   if (!accountTreeEnabled()) {
     let collapsed = false;
     for (const feed of scopedRows) {
@@ -4629,13 +4649,17 @@ function feedTreeRows() {
     }
     return rows;
   }
-  const visibleFeeds = new Map(filteredFeedTreeRows(appData.feeds?.[state.view] || [])
-    .filter((row) => row.type !== 'group')
-    .map((row) => [row.id, row]));
+  const visibleFeeds = new Map(scopedRows.filter((row) => row.type !== 'group').map((row) => [row.id, row]));
+  const byAccount = new Map();
+  for (const feed of (appData.feedsRaw || [])) {
+    if (!visibleFeeds.has(feed.id)) continue;
+    const accountId = feed.accountId || '';
+    if (!byAccount.has(accountId)) byAccount.set(accountId, []);
+    byAccount.get(accountId).push(feed);
+  }
   const categoryOrder = new Map((appData.categories || []).map((category, index) => [category.id, index]));
   for (const account of accountTreeDescriptors()) {
-    const accountFeeds = (appData.feedsRaw || [])
-      .filter((feed) => (feed.accountId || '') === account.id && visibleFeeds.has(feed.id));
+    const accountFeeds = byAccount.get(account.id) || [];
     const accountCollapsed = state.collapsedAccountIds.has(account.id || '__local__');
     const count = accountFeeds.reduce((sum, feed) => sum + (Number(visibleFeeds.get(feed.id)?.num) || 0), 0);
     rows.push({ kind: 'account', account, count, collapsed: accountCollapsed });
@@ -4669,7 +4693,7 @@ function feedTreeRowMarkup(row) {
   }
   if (row.kind === 'account') {
     const key = row.account.id || '__local__';
-    const active = !state.showFavorites && !state.showRadar && !state.activeFeedId && !state.activeCategoryId && state.activeAccountId === row.account.id;
+    const active = !state.showFavorites && !state.showRadar && !state.showNotes && !state.activeFeedId && !state.activeCategoryId && state.activeAccountId === row.account.id;
     const name = row.account.name || t('syncAccounts.defaultName');
     const toggleLabel = row.collapsed
       ? t('accounts.expand', { name })
@@ -4742,24 +4766,12 @@ function reconcileFeedTreeRows(container, rows) {
   existing.forEach((node) => node.remove());
 }
 
-async function selectFavoriteScope() {
-  state.activeAccountId = directSyncAccount()?.id || null;
-  state.showFavorites = true;
-  state.showNotes = false;
-  state.showRadar = false;
-  state.activeFeedId = '';
-  state.activeCategoryId = '';
-  resetUnreadListRetention();
-  await loadArticleListPage({ reset: true });
-  state.activeArticle = currentListItems()[0]?.id || '';
-  renderViewMeta();
-  renderFeeds();
-  renderList();
-  renderContent();
-  if (state.activeArticle) openArticle(state.activeArticle, { passive: true });
+function selectFavoriteScope() {
+  return selectReaderScope({ accountId: directSyncAccount()?.id || null, favorites: true });
 }
 
 function selectRadarScope() {
+  beginScopeChange(false);
   state.activeAccountId = directSyncAccount()?.id || null;
   state.showRadar = true;
   state.showFavorites = false;
@@ -4778,29 +4790,7 @@ function selectRadarScope() {
 async function selectFeedScope(feed) {
   if (!feed) return;
   prioritizeFeedIcon(feed);
-  state.activeFeedId = feed.id;
-  state.activeCategoryId = '';
-  state.activeAccountId = rawFeed(feed.id)?.accountId || feed.accountId || '';
-  state.showFavorites = false;
-  state.showNotes = false;
-  state.showRadar = false;
-  resetUnreadListRetention();
-  if (isMedia(state.view)) {
-    await loadMediaListPage({ reset: true });
-    state.activeVideo = '';
-    state.activePicture = '';
-    renderViewMeta();
-    renderFeeds();
-    renderContent();
-    return;
-  }
-  await loadArticleListPage({ reset: true });
-  state.activeArticle = currentListItems()[0]?.id || '';
-  renderViewMeta();
-  renderFeeds();
-  renderList();
-  renderContent();
-  if (state.activeArticle) openArticle(state.activeArticle, { passive: true });
+  return selectReaderScope({ feedId: feed.id, accountId: rawFeed(feed.id)?.accountId || feed.accountId || '' });
 }
 
 async function jumpToArticleFeed(article = null) {
@@ -4888,25 +4878,8 @@ function wireFeedTreeDelegation(body) {
   });
 }
 
-async function selectAccountScope(accountId) {
-  noteInteraction();
-  state.activeAccountId = accountId || '';
-  state.activeFeedId = '';
-  state.activeCategoryId = '';
-  state.showFavorites = false;
-  state.showNotes = false;
-  state.showRadar = false;
-  resetUnreadListRetention();
-  if (isMedia(state.view)) {
-    await loadMediaListPage({ reset: true });
-    state.activeVideo = '';
-    state.activePicture = '';
-  } else {
-    await loadArticleListPage({ reset: true });
-    state.activeArticle = currentListItems()[0]?.id || '';
-  }
-  renderAll();
-  if (!isMedia(state.view) && state.activeArticle) openArticle(state.activeArticle, { passive: true });
+function selectAccountScope(accountId) {
+  return selectReaderScope({ accountId: accountId || '' });
 }
 
 function renderFeedTreeWindow(force = false, options = {}) {
@@ -4942,6 +4915,8 @@ function renderFeeds(options = {}) {
   wireFeedTreeDelegation(body);
   const wasVirtual = state.feedTreeVirtualActive;
   const scrollTop = body.scrollTop;
+  state.feedTreeSource = appData;
+  state.feedTreeView = state.view;
   state.feedTreeRows = feedTreeRows();
   body.classList.toggle('has-account-tree', accountTreeEnabled());
   state.feedTreeVirtualActive = state.feedTreeRows.length > FEED_TREE_VIRTUAL_THRESHOLD;
@@ -5836,6 +5811,46 @@ async function refreshActiveArticle() {
   ]);
 }
 
+async function markCurrentQueryRead(spec, targets) {
+  if (!api?.markQueryRead || state.showRadar) return markEntriesRead(targets, true);
+  // An empty feedIds array represents an unfiltered query in the service.
+  if (state.activeCategoryId && !spec.feedIds.length) return;
+  const markedMedia = isMedia(spec.view) ? {
+    generation: state.viewSwitchGeneration, view: spec.view,
+    key: JSON.stringify(spec), items: visibleMediaItems(appData[spec.view] || [])
+  } : null;
+  retainReadsInCurrentUnreadList(targets);
+  const changed = setLocalReadStates(targets, true);
+  updateRenderedArticleReadStates(changed, true);
+  refreshReadChrome();
+  reconcileReadProjection();
+  try {
+    await api.markQueryRead(spec, true);
+  } catch (error) {
+    setLocalReadStates(changed, false);
+    changed.forEach((id) => state.unreadRetainedReadIds.delete(id));
+    updateRenderedArticleReadStates(changed, false);
+    refreshReadChrome();
+    reconcileReadProjection();
+    toast(errorText(error), 'error');
+    return;
+  }
+  try {
+    await loadSnapshot({ keepSelection: true, silent: true, markedMedia });
+    const preservePlayer = markedMedia?.generation === state.viewSwitchGeneration
+      && ((state.activeVideo && $('.video-watch')) || (state.activePicture && $('.pic-detail')));
+    if (preservePlayer) {
+      refreshReadChrome();
+      reconcileReadProjection();
+    } else {
+      renderAll({ preserveReaderScroll: true, preserveContent: true, stableProjection: true });
+    }
+  } catch (error) {
+    // The write already succeeded. Never undo it on a subsequent reload error.
+    toast(errorText(error), 'error');
+  }
+}
+
 async function markEntriesRead(ids, read = true, options = {}) {
   const entryIds = [...new Set((ids || []).map((id) => String(id || '')).filter(Boolean))];
   if (!entryIds.length) return { updated: 0 };
@@ -5845,7 +5860,7 @@ async function markEntriesRead(ids, read = true, options = {}) {
   if (retain) retainReadsInCurrentUnreadList(entryIds);
   else entryIds.forEach((id) => state.unreadRetainedReadIds.delete(id));
 
-  setLocalReadStates(entryIds, read);
+  const changed = setLocalReadStates(entryIds, read);
   updateRenderedArticleReadStates(entryIds, read);
   if (state.activeArticle && entryIds.includes(state.activeArticle)) updateArticleToolbarState(appData.content?.[state.activeArticle]);
   refreshReadChrome();
@@ -5867,8 +5882,9 @@ async function markEntriesRead(ids, read = true, options = {}) {
       state.scrollReadEntryIds.delete(id);
       state.unreadRetainedReadIds.delete(id);
     });
-    setLocalReadStates(entryIds, !read);
-    updateRenderedArticleReadStates(entryIds, !read);
+    setLocalReadStates(changed, !read);
+    updateRenderedArticleReadStates(changed, !read);
+    if (changed.includes(state.activeArticle)) updateArticleToolbarState(appData.content?.[state.activeArticle]);
     refreshReadChrome();
     reconcileReadProjection();
     if (!options.silent) toast(errorText(error), 'error');
@@ -5882,7 +5898,7 @@ async function markRead(id, read = true, options = {}) {
   const retain = read && (options.retainInUnreadList || appliesUnreadFilter());
   if (retain) retainReadInCurrentUnreadList(id);
   else state.unreadRetainedReadIds.delete(id);
-  setLocalReadState(id, read);
+  const changed = setLocalReadStates([id], read);
   updateRenderedArticleReadState(id, read);
   if (state.activeArticle === id) updateArticleToolbarState(appData.content?.[id]);
   refreshReadChrome();
@@ -5903,8 +5919,8 @@ async function markRead(id, read = true, options = {}) {
         state.scrollReadEntryIds.delete(id);
         state.unreadRetainedReadIds.delete(id);
       }
-      setLocalReadState(id, !read);
-      updateRenderedArticleReadState(id, !read);
+      setLocalReadStates(changed, !read);
+      if (changed.length) updateRenderedArticleReadState(id, !read);
       if (state.activeArticle === id) updateArticleToolbarState(appData.content?.[id]);
       refreshReadChrome();
       reconcileReadProjection();
@@ -7374,8 +7390,9 @@ function renderMediaHead(title) {
     saveSettings({ general: { hideRead: !settings().general?.hideRead } });
   });
   $('#btnMarkAllReadMedia')?.addEventListener('click', async () => {
-    const ids = visibleMediaItems(collectMediaItems()).filter((item) => item.unread).map((item) => item.id);
-    await markEntriesRead(ids, true, { silent: true });
+    if (!isMedia(state.view)) return;
+    const ids = visibleMediaItems(appData[state.view] || []).filter((item) => item.unread).map((item) => item.id);
+    await markCurrentQueryRead(mediaListQuerySpec(), ids);
   });
 }
 
@@ -8040,9 +8057,7 @@ function wireMediaEmptyState(body, type) {
 }
 
 async function switchView(view) {
-  noteInteraction();
-  const generation = (state.viewSwitchGeneration || 0) + 1;
-  state.viewSwitchGeneration = generation;
+  const generation = beginScopeChange();
   if (isMedia(view) && !savedHead) savedHead = $('#contentHead').innerHTML;
   if (isMedia(view)) clearVisibleFeedScope();
   state.view = view;
@@ -8057,21 +8072,25 @@ async function switchView(view) {
   state.activePicture = '';
   if (view !== 'videos') state.activeVideo = '';
   $('#app').classList.toggle('media', isMedia(view));
-  $('#listBody')?.setAttribute('aria-busy', 'true');
-  renderTabs();
+  renderTabs({ stable: true });
   renderViewMeta();
   try {
-    await new Promise((resolve) => nextFrame(resolve));
-    if (isMedia(view)) await loadMediaListPage({ reset: true });
-    else await loadArticleListPage({ reset: true });
+    // Start IPC while the tab feedback is being painted. Keep the old list
+    // in place until the new one is ready and still belongs to this action.
+    await Promise.all([
+      new Promise((resolve) => nextFrame(resolve)),
+      isMedia(view) ? loadMediaListPage({ reset: true }) : loadArticleListPage({ reset: true })
+    ]);
     if (generation !== state.viewSwitchGeneration) return;
-    const set = appData.articles?.[view];
-    if (set?.items?.length) {
-      const firstArticle = set.items.find((item) => !item.isBrief) || set.items[0];
-      state.activeArticle = firstArticle.id;
+    const items = isMedia(view) ? [] : currentListItems();
+    const first = items.find((item) => !item.isBrief) || items[0];
+    renderFeeds();
+    renderList();
+    if (first) openArticle(first.id, { passive: true });
+    else {
+      if (!isMedia(view)) state.activeArticle = '';
+      renderContent();
     }
-    renderAll();
-    if (!isMedia(view) && state.activeArticle) openArticle(state.activeArticle, { passive: true, contentRendered: true });
   } finally {
     if (generation === state.viewSwitchGeneration) $('#listBody')?.setAttribute('aria-busy', 'false');
   }
@@ -10425,7 +10444,7 @@ function feedManagerRows(feeds = appData.feedsRaw || []) {
 function renderFeedManager() {
   const directAccountId = directSyncAccount()?.id || '';
   const feeds = (appData.feedsRaw || []).filter((feed) => !directAccountId || feed.accountId === directAccountId);
-  const categories = categoryNames(directAccountId);
+  const categories = directAccountId ? categoryNames(directAccountId) : categoryNames();
   const accountOptions = accountTreeDescriptors();
   const rows = feedManagerRows(feeds);
   const renderedRows = rows.slice(0, Math.max(FEED_MANAGER_BATCH_SIZE, state.feedRenderLimit));
@@ -11243,7 +11262,7 @@ async function deleteSelectedFeeds() {
 }
 
 async function updateSelectedFeeds(patch, label) {
-  const ids = [...state.selectedFeedIds].filter((feedId) => (appData.feedsRaw || []).some((feed) => feed.id === feedId));
+  const ids = [...state.selectedFeedIds].filter((feedId) => rawFeed(feedId));
   if (!ids.length) return;
   await run(label, () => Promise.all(ids.map((feedId) => api.updateFeed(feedId, patch))));
   await loadSnapshot();
@@ -11316,7 +11335,7 @@ function feedMigrationDialog({ mode, accountName, summary = {}, items = [] }) {
 async function migrateSelectedFeeds(targetAccountId, feedIds = null) {
   if (state.feedMigrationBusy || !api?.previewFeedMigration || !api?.migrateFeedsToSyncAccount) return;
   const ids = (feedIds || [...state.selectedFeedIds])
-    .filter((feedId) => (appData.feedsRaw || []).some((feed) => feed.id === feedId && !feed.accountId));
+    .filter((feedId) => { const feed = rawFeed(feedId); return feed && !feed.accountId; });
   if (!ids.length) return;
   const account = enabledSyncAccounts().find((item) => item.id === targetAccountId);
   if (!account) return;
@@ -11895,27 +11914,7 @@ function wireGlobalEvents() {
     const targets = currentListItems()
       .filter((article) => !article.isBrief && !String(article.id).startsWith('problem:') && article.unread)
       .map((article) => article.id);
-    if (api?.markQueryRead && !state.showRadar) {
-      retainReadsInCurrentUnreadList(targets);
-      setLocalReadStates(targets, true);
-      updateRenderedArticleReadStates(targets, true);
-      refreshReadChrome();
-      reconcileReadProjection();
-      try {
-        await api.markQueryRead(articleListQuerySpec(), true);
-        await loadSnapshot({ keepSelection: true, silent: true });
-        renderAll({ preserveReaderScroll: true, preserveContent: true, stableProjection: true });
-      } catch (error) {
-        setLocalReadStates(targets, false);
-        targets.forEach((id) => state.unreadRetainedReadIds.delete(id));
-        updateRenderedArticleReadStates(targets, false);
-        refreshReadChrome();
-        reconcileReadProjection();
-        toast(errorText(error), 'error');
-      }
-    } else {
-      await markEntriesRead(targets, true, { silent: true });
-    }
+    await markCurrentQueryRead(articleListQuerySpec(), targets);
   });
   $('#importOpmlTool')?.addEventListener('click', () => importOpml().catch(() => {}));
   $('#btnSettings').addEventListener('click', openSettings);

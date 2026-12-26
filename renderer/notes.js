@@ -406,6 +406,7 @@ async function openNote(note, { thought = false } = {}) {
   } catch (error) { if (request === noteUi.openRequest && state.showNotes) { renderNoteContext(note, `notes.error.${noteErrorKey(error)}`); noteError(error); } }
 }
 async function selectNotesScope() {
+  beginScopeChange(false);
   state.showFavorites = false;
   state.showRadar = false;
   state.showNotes = true;

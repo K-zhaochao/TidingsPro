@@ -12163,7 +12163,8 @@ class TidingsService {
 
   markEntriesRead(entryIds, read = true) {
     const expanded = this.expandCanonicalEntryIds(entryIds);
-    const entries = this.data.entries.filter((entry) => expanded.includes(entry.id) && entry.read !== !!read);
+    const expandedIds = new Set(expanded);
+    const entries = this.data.entries.filter((entry) => expandedIds.has(entry.id) && entry.read !== !!read);
     const accountIds = this.enqueueRemoteEntryChanges(entries, 'entry.read', 'read', !!read);
     const result = this.store.updateEntriesRead(expanded, read);
     this.flushRemoteEntryChanges(accountIds, 'sync-entries-read');

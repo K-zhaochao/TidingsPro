@@ -481,6 +481,15 @@ test('keeps only the latest list across rapid asynchronous view and scope querie
     page.on('pageerror', (error) => pageErrors.push(error.message));
     await expect(page.locator('#listBody')).toContainText('Latest C articles sentinel');
 
+    const feedback = await page.locator('[data-view-key="videos"]').evaluate(async (tab) => {
+      tab.click();
+      await new Promise(requestAnimationFrame);
+      return [tab.isConnected, tab.getAttribute('aria-selected'), document.querySelector('#listBody').getAttribute('aria-busy')];
+    });
+    expect(feedback).toEqual([true, 'true', 'true']);
+    await page.locator('[data-view-key="articles"]').click();
+    await expect(page.locator('#listBody')).toHaveAttribute('aria-busy', 'false');
+
     await page.evaluate((ids) => {
       const click = (selector) => document.querySelector(selector)?.click();
       click(`.feed-group[data-category-id="${CSS.escape(ids.A)}"] .feed-group-select`);
@@ -7848,6 +7857,70 @@ test('closes the large video player back to the previous list scroll position', 
     await expect(target).toBeVisible();
   } finally {
     await app.close();
+  }
+});
+
+test('keeps full media counts and marks only the selected query across pages without closing playback', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-e2e-media-counts-'));
+  const store = new JsonStore(dataDir);
+  store.load();
+  function addFeed(name, type, count) {
+    const feed = store.upsertFeed({
+      category: name, title: name, xmlUrl: `http://127.0.0.1:1/${name}.xml`, type
+    });
+    store.upsertEntries(feed.id, Array.from({ length: count }, (_, index) => ({
+      id: `${name}-${index}`, title: `${name} ${index}`, type, sourceTitle: name,
+      publishedAt: new Date(Date.UTC(2026, 5, 30) - index * 60000).toISOString(),
+      link: `http://127.0.0.1:1/${name}/${index}`,
+      ...(type === 'videos' ? { videoUrl: `http://127.0.0.1:1/${name}-${index}.mp4` } : {}),
+      ...(type === 'pictures' ? { imageUrl: `http://127.0.0.1:1/${name}-${index}.jpg` } : {}),
+      body: []
+    })));
+    return feed;
+  }
+  const target = addFeed('Cinema', 'videos', 215);
+  addFeed('Other', 'videos', 2);
+  addFeed('Photos', 'pictures', 3);
+  addFeed('News', 'articles', 2);
+  const app = await electron.launch({ args: ['.'], env: launchEnv(dataDir) });
+  try {
+    const page = await app.firstWindow();
+    const counts = () => page.evaluate(() => ['videos', 'pictures', 'articles', 'all'].map(unreadCountForView));
+    await expect(page.locator('.art-item').first()).toBeVisible();
+    await expect.poll(counts).toEqual([217, 3, 2, 222]);
+    await page.locator('[data-view-key="pictures"]').click();
+    await expect(page.locator('.pic-card')).toHaveCount(3);
+    await page.locator('[data-view-key="videos"]').click();
+    await expect(page.locator('.video-card').first()).toBeVisible();
+    const button = page.locator(`.feed-item[data-feed-id="${target.id}"]`);
+    const original = await button.elementHandle();
+    await button.click();
+    await expect(button).toHaveClass(/active/);
+    await expect(page.locator('#listBody')).toHaveAttribute('aria-busy', 'false');
+    expect(await original.evaluate((node) => node.isConnected)).toBe(true);
+    expect(await page.evaluate(() => appData.videos.length)).toBe(200);
+    expect(await counts()).toEqual([217, 3, 2, 222]);
+    await page.locator('.video-card').first().click();
+    const watch = page.locator('.video-watch');
+    await expect(watch).toBeVisible();
+    const player = await watch.elementHandle();
+    await expect.poll(counts).toEqual([216, 3, 2, 221]);
+    await page.locator('#btnMarkAllReadMedia').click();
+    await expect.poll(counts).toEqual([2, 3, 2, 7]);
+    expect(await player.evaluate((node) => node.isConnected)).toBe(true);
+    await page.locator('#videoClose').click();
+    await expect(page.locator('.video-card').first()).toBeVisible();
+    await expect(page.locator('.video-card.unread')).toHaveCount(0);
+    await page.locator('[data-view-key="pictures"]').click();
+    await expect(page.locator('.pic-card.unread')).toHaveCount(3);
+    const saved = await page.evaluate(async () => {
+      const { views } = await window.tidings.getShellSnapshot();
+      return ['videos', 'pictures', 'articles', 'all'].map((key) => views.find((view) => view.key === key)?.unreadCount);
+    });
+    expect(saved).toEqual([2, 3, 2, 7]);
+  } finally {
+    await app.close();
+    fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
 

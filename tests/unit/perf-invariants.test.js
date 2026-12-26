@@ -304,13 +304,15 @@ test('low usage mode staggers background parse admission so parked workers do no
   assert.ok(gaps.every((gap) => gap >= 12), `low usage parse admissions resumed too closely: ${gaps.join(', ')}`);
 });
 
-test('cross-view switching paints feedback before querying and does not synchronously render content twice', () => {
+test('cross-view switching overlaps tab feedback with the query and renders the final selection once', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../../renderer/app.js'), 'utf8');
   const switchBody = source.match(/async function switchView\(view\) \{([\s\S]*?)\n\}\n\nfunction toggleReading/)?.[1] || '';
   const openBody = source.match(/function openArticle\(id, options = \{\}\) \{([\s\S]*?)\n\}\n\nasync function enrichActiveArticle/)?.[1] || '';
 
-  assert.match(switchBody, /renderTabs\(\);[\s\S]*await new Promise\(\(resolve\) => nextFrame\(resolve\)\);[\s\S]*loadArticleListPage/);
-  assert.match(switchBody, /openArticle\(state\.activeArticle, \{ passive: true, contentRendered: true \}\)/);
+  assert.match(switchBody, /renderTabs\(\{ stable: true \}\);[\s\S]*await Promise\.all\(\[[\s\S]*nextFrame\(resolve\)[\s\S]*loadArticleListPage/);
+  assert.match(switchBody, /if \(generation !== state.viewSwitchGeneration\) return;[\s\S]*renderList\(\);/);
+  assert.doesNotMatch(switchBody, /renderAll\(/);
+  assert.match(switchBody, /if \(first\) openArticle\(first.id, \{ passive: true \}\);\s*else \{[^}]*renderContent\(\);/);
   assert.match(openBody, /if \(!options\.contentRendered\) renderContent\(\)/);
 });
 

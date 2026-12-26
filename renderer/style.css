@@ -173,6 +173,9 @@ html, body {
   .list .list-actions .icon-btn { width: 29px; }
 }
 .global-search-btn { color: var(--text-2); }
+/* The three scroll panes get their sizes from the column layout. Keep
+   incoming feed icons and reader images from invalidating adjacent columns. */
+.feeds-body, .list-body, .app:not(.media) .content-body { contain: strict; }
 .feeds-body { flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
 .feeds-body.is-virtual { position: relative; padding: 4px 8px 12px; }
 .feed-tree-spacer { width: 1px; pointer-events: none; }
@@ -543,7 +546,7 @@ button[data-tooltip]:not(.read-exit):not(.modal-close) { position: relative; }
 @keyframes refreshPulse { 50% { opacity: .45; transform: scale(.78); } }
 @keyframes summarySpin { to { transform: rotate(360deg); } }
 .list-body { flex: 1; overflow-y: auto; }
-.list-body.is-virtual { position: relative; overflow-anchor: none; contain: layout paint style; }
+.list-body.is-virtual { position: relative; overflow-anchor: none; }
 .list-virtual-spacer { width: 1px; opacity: 0; pointer-events: none; }
 .list-virtual-window {
   position: absolute;
@@ -2046,10 +2049,10 @@ button[data-tooltip]:not(.read-exit):not(.modal-close) { position: relative; }
 }
 
 /* ============ Settings Modal ============ */
+/* Keep the scrolling reader out of the settings compositing pass. */
 .settings-mask {
-  position: fixed; inset: 0; background: rgba(0,0,0,.3);
+  position: fixed; inset: 0; background: rgba(0,0,0,.36);
   display: none; align-items: center; justify-content: center; z-index: 120;
-  backdrop-filter: blur(3px);
 }
 .settings-mask.prepared { display: flex; visibility: hidden; opacity: 0; pointer-events: none; }
 .settings-mask.open { display: flex; visibility: visible; opacity: 1; pointer-events: auto; }
@@ -3670,7 +3673,7 @@ body:has(> .settings-mask.open, > .modal-mask.open, > .global-search-mask.open, 
 .note-editor-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .note-editor-footer [data-note-save] { background: var(--brand); color: #fff; }
 .app.notes-mode { --list-w: clamp(280px, 27vw, 350px); }
-.notes-mode .list-body { contain: layout paint style; overscroll-behavior: contain; }
+.notes-mode .list-body { overscroll-behavior: contain; }
 @media (max-width: 900px) { .app.notes-mode { --list-w: clamp(236px, 30vw, 268px); } }
 .notes-tools {
   flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
