@@ -28,6 +28,7 @@ const {
 const { EntryPersistenceAdapter } = require('./entry-persistence-adapter');
 const { testApiEnabled } = require('./runtime-mode');
 const { platformCapabilities } = require('../shared/platform-capabilities');
+const { EntryTranslation } = require('./entry-translation');
 const { ArticleExtractorPool } = require('./article-extractor-pool');
 const { parseFeedUrl, fetchReadableArticle, fetchImageDataUrl, textExcerpt, resolveFeedInput, resolveFeedIcon, isValidIconDataUrl, contentBlocks, normalizeAssetUrl, hasEscapedFeedHtmlStructure, normalizeFeedHtml, isEscapedImagePlaceholder, isNaturalLanguagePreText, isUnsupportedWechatOpenBlock, readableTextFromHtml, plainTextExcerptFromHtml, isIntentionallyBodylessEntry } = require('./feed-service');
 const {
@@ -6965,7 +6966,8 @@ class TidingsService {
   toContent(entry, formattedDate = displayDate(entryTimelineAt(entry))) {
     const bodyExpected = entryExpectsBody(entry);
     const remoteAuthoritative = !!entry.accountId;
-    const translation = entry.translations?.[translationLanguage(this.data.settings)] || {};
+    const language = translationLanguage(this.data.settings);
+    const translation = entry.translations?.[language] || {};
     const storedBody = entry.body || [];
     const escapedFeedContent = hasEscapedFeedContent(entry);
     const needsSemanticRepair = !!entry.contentHtml
@@ -7023,7 +7025,8 @@ class TidingsService {
       needsFullTextRefresh: !remoteAuthoritative && needsFullTextRefresh,
       needsFullTextFetch: !remoteAuthoritative && bodyExpected && (needsFullTextRefresh || (!hasReadableFeedContent && !checkedFeedFallback)),
       canRetryFullTextFetch: !remoteAuthoritative && canRetryFullTextFetch,
-      translationStatus: translation.status || '',
+      translationStatus: this.entryTranslation?.running(entry.id, language) ? 'running'
+        : (translation.status === 'running' ? 'partial' : translation.status || ''),
       translationDone: translation.done || 0,
       translationTotal: translation.total || 0,
       attachments: entry.attachments || {},
@@ -9595,74 +9598,10 @@ class TidingsService {
 
   async translate(entryId, options = {}) {
     if (!this.data.settings.ai.translateEnabled) throw productError('AI_TRANSLATE_DISABLED', uiCopy(this.data.settings, 'aiTranslateOff'));
-    const entry = await this.entryPayload(entryId);
     this.assertAiProviderConsent('translate');
     const lang = translationLanguage(this.data.settings);
-    const writeTranslation = (build) => {
-      const queues = this.translationWriteQueues ||= new Map();
-      const previous = queues.get(entryId) || Promise.resolve();
-      const pending = previous.catch(() => {}).then(async () => {
-        const latest = await this.entryPayload(entryId);
-        const translations = { ...(latest.translations || {}) };
-        const next = build(translations[lang] || {});
-        this.store.updateEntry(entryId, { translations: { ...translations, [lang]: next } });
-        return next;
-      });
-      queues.set(entryId, pending);
-      const release = () => {
-        if (queues.get(entryId) === pending) queues.delete(entryId);
-      };
-      pending.then(release, release);
-      return pending;
-    };
-    const updateTranslation = (patch) => writeTranslation((current) => {
-      const paragraphs = [...(current.paragraphs || [])];
-      if (Number.isInteger(patch.index)) paragraphs[patch.index] = patch.text || paragraphs[patch.index] || '';
-      return {
-        title: patch.title ?? current.title ?? '',
-        paragraphs,
-        status: patch.status || current.status || 'running',
-        total: patch.total ?? current.total ?? 0,
-        done: patch.done ?? current.done ?? 0,
-        error: patch.error || current.error || ''
-      };
-    });
-
-    await updateTranslation({ status: 'running', total: 0, done: 0 });
-    options.onProgress?.({ entryId, lang, phase: 'start', total: 0, done: 0 });
-    let progress = Promise.resolve();
-    let result;
-    try {
-      result = await aiService.translateParagraphs(this.data.settings, entry, lang, {
-        signal: this.shutdownController.signal,
-        concurrency: options.concurrency || 4,
-        onProgress: (event) => {
-          let patch;
-          if (event.phase === 'item') {
-            patch = event.kind === 'title'
-              ? { title: event.text, total: event.total, done: event.done }
-              : { index: event.index, text: event.text, total: event.total, done: event.done, error: event.error };
-          } else if (event.phase === 'start') {
-            patch = { total: event.total, done: event.done, title: event.title };
-          }
-          if (patch) progress = progress.then(async () => {
-            const next = await updateTranslation({ ...patch, status: 'running' });
-            options.onProgress?.({ entryId, lang, ...event, translation: next });
-          });
-        }
-      });
-    } catch (error) {
-      await progress.catch(() => {});
-      throw error;
-    }
-    await progress;
-    const finished = await writeTranslation(() => ({
-      title: result.title, paragraphs: result.paragraphs,
-      status: 'done', total: result.total, done: result.done, error: ''
-    }));
-    this.store.updateSettings({ ai: { tokenUsed: this.data.settings.ai.tokenUsed + result.usage } });
-    options.onProgress?.({ entryId, lang, phase: 'done', translation: finished, usage: result.usage });
-    return finished;
+    this.entryTranslation ||= new EntryTranslation(this);
+    return this.entryTranslation.run(entryId, lang, options);
   }
 
   async chat(entryId, question) {

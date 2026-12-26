@@ -555,73 +555,125 @@ async function translate(settings, entry, targetLanguage, options = {}) {
   };
 }
 
+// Prefer a sentence boundary in the last half of each request. Hard splits
+// are needed for minified text and long code blocks, never inside a surrogate.
+function* translationChunks(value, limit) {
+  const text = String(value || '');
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(start + limit, text.length);
+    if (end < text.length) {
+      const middle = start + Math.floor(limit / 2);
+      let whitespace = 0;
+      for (let i = end - 1; i >= middle; i -= 1) {
+        if (/[。！？!?\n]/.test(text[i]) || (text[i] === '.' && /\s/.test(text[i + 1]))) {
+          end = i + 1;
+          break;
+        }
+        if (!whitespace && /\s/.test(text[i])) whitespace = i;
+        if (i === middle && whitespace) end = whitespace;
+      }
+      if (/[\ud800-\udbff]/.test(text[end - 1]) && /[\udc00-\udfff]/.test(text[end])) end -= 1;
+    }
+    const part = text.slice(start, end);
+    start = end;
+    if (part.trim()) yield part;
+  }
+}
+
 async function translateText(settings, text, targetLanguage, options = {}) {
-  const result = await chatCompletion(settings, [
-    { role: 'system', content: `把用户文本翻译为${targetLanguage}。只返回译文，不要解释，不要添加引号。` },
-    { role: 'user', content: String(text || '').slice(0, options.maxLength || 4000) }
-  ], { scene: 'translate', signal: options.signal });
-  return {
-    text: result.content.trim(),
-    usage: result.usage
-  };
+  const limit = Math.max(2, Math.min(4000, Math.floor(options.maxLength) || 4000));
+  const parts = [];
+  let usage = 0;
+  let separator = '';
+  for (const part of translationChunks(text, limit)) {
+    options.signal?.throwIfAborted();
+    options.beforeRequest?.();
+    const result = await chatCompletion(settings, [
+      { role: 'system', content: `把用户文本翻译为${targetLanguage}。只返回译文，不要解释，不要添加引号。` },
+      { role: 'user', content: part }
+    ], { scene: 'translate', signal: options.signal });
+    usage += result.usage;
+    options.onUsage?.(result.usage);
+    const translated = result.content.trim();
+    if (!translated) throw aiError('AI_PROVIDER_INVALID_RESPONSE');
+    if (parts.length) parts.push(separator || part.match(/^\s+/)?.[0] || '');
+    parts.push(translated);
+    separator = part.match(/\s+$/)?.[0] || '';
+  }
+  return { text: parts.join(''), usage };
 }
 
 async function translateParagraphs(settings, entry, targetLanguage, options = {}) {
+  options.signal?.throwIfAborted();
   const existing = entry.translations?.[targetLanguage] || {};
-  const paragraphs = [...(existing.paragraphs || [])];
-  const tasks = [];
-  if (!existing.title && entry.title) {
-    tasks.push({ kind: 'title', text: entry.title });
+  const paragraphs = Array.isArray(existing.paragraphs) ? [...existing.paragraphs] : [];
+  const groups = new Map();
+  let total = 0;
+  function addTask(text, task) {
+    if (typeof text !== 'string' || !text.trim()) return;
+    if (!groups.has(text)) groups.set(text, []);
+    groups.get(text).push(task);
+    total += 1;
   }
+  if (!existing.title) addTask(entry.title, { kind: 'title' });
   (entry.body || []).forEach((block, index) => {
     if (!['p', 'quote', 'h2', 'list', 'pre', 'html', 'table'].includes(block.t)) return;
-    if (isEscapedImagePlaceholder(block.zh || block.html || '')) return;
-    if (!block.zh || paragraphs[index]) return;
-    tasks.push({ kind: 'paragraph', index, text: block.zh });
+    if (isEscapedImagePlaceholder(block.zh || block.html || '') || paragraphs[index]) return;
+    addTask(block.zh, { kind: 'paragraph', index });
   });
 
-  const total = tasks.length;
-  let done = 0;
-  let usage = 0;
-  const concurrency = Math.max(1, Math.min(options.concurrency || 4, 8));
-  let cursor = 0;
   let title = existing.title || '';
+  let done = 0;
+  let failed = 0;
+  let usage = 0;
+  let terminalError = '';
+  const queue = groups.entries();
+  const concurrency = Math.max(1, Math.min(Math.floor(options.concurrency) || 4, 8));
+  const ai = settings.ai || {};
+  const beforeRequest = () => {
+    if (terminalError) throw aiError(terminalError);
+    if (ai.tokenLimit > 0 && usage + (Number(ai.tokenUsed) || 0) >= ai.tokenLimit) {
+      throw aiError('AI_TOKEN_LIMIT_REACHED');
+    }
+  };
+  options.onProgress?.({ phase: 'start', total, done, title, paragraphs: [...paragraphs] });
 
-  options.onProgress?.({ phase: 'start', total, done, title, paragraphs });
-
-  const worker = async () => {
-    while (cursor < tasks.length && !options.signal?.aborted) {
-      const task = tasks[cursor++];
+  async function worker() {
+    for (const [text, tasks] of queue) {
+      if (options.signal?.aborted) return;
+      let translated;
+      let error = '';
       try {
-        const translated = await translateText(settings, task.text, targetLanguage, { signal: options.signal });
-        usage += translated.usage;
+        translated = await translateText(settings, text, targetLanguage, {
+          signal: options.signal, beforeRequest, onUsage: (tokens) => { usage += tokens; }
+        });
+      } catch (failure) {
+        if (options.signal?.aborted) return;
+        error = failure.code || 'AI_PROVIDER_INVALID_RESPONSE';
+        // Retrying every paragraph with a rejected credential or exhausted
+        // quota is expensive. Preserve any successful work for manual retry.
+        if ([401, 403, 429].includes(failure.status) || ['AI_TOKEN_LIMIT_REACHED',
+          'AI_PROVIDER_DISABLED', 'AI_PROVIDER_CONFIG_INCOMPLETE'].includes(error)) terminalError = error;
+      }
+      for (const task of tasks) {
         done += 1;
-        if (task.kind === 'title') {
-          title = translated.text;
-          options.onProgress?.({ phase: 'item', kind: 'title', text: title, total, done, usage });
-        } else {
-          paragraphs[task.index] = translated.text;
-          options.onProgress?.({ phase: 'item', kind: 'paragraph', index: task.index, text: translated.text, total, done, usage });
-        }
-      } catch (error) {
-        done += 1;
+        if (error) failed += 1;
+        else if (task.kind === 'title') title = translated.text;
+        else paragraphs[task.index] = translated.text;
         options.onProgress?.({
-          phase: 'item',
-          kind: task.kind,
-          index: task.index,
-          error: error.message || String(error),
-          total,
-          done,
-          usage
+          phase: 'item', ...task, ...(error ? { error } : { text: translated.text }),
+          total, done, failed, usage
         });
       }
     }
-  };
+  }
 
-  await Promise.all(Array.from({ length: Math.min(concurrency, tasks.length || 1) }, () => worker()));
+  await Promise.all(Array.from({ length: Math.min(concurrency, groups.size) }, worker));
   options.signal?.throwIfAborted();
-  options.onProgress?.({ phase: 'done', total, done, title, paragraphs, usage });
-  return { title, paragraphs, usage, total, done };
+  const result = { title, paragraphs, usage, total, done, failed };
+  options.onProgress?.({ phase: 'done', ...result });
+  return result;
 }
 
 async function chat(settings, entry, question, options = {}) {
@@ -1071,7 +1123,7 @@ async function briefUnread(settings, input, options = {}) {
     },
     {
       role: 'user',
-      content: JSON.stringify(userPayload, null, 2)
+      content: JSON.stringify(userPayload)
     }
   ], { scene: 'brief', signal: options.signal, maxTokens, timeoutMs: options.timeoutMs || 240000 });
 }
@@ -1091,7 +1143,7 @@ async function repairRadarLines(settings, payload = {}, options = {}) {
           ? 'You are a precise factual copy editor. Return JSON only: {"lines":[{"index":0,"text":"replacement markdown line"}]}. Remove unsupported numbers, causality, performance, use cases, effects, and generic value claims. Preserve the Markdown role and only existing citation IDs. “Aims to,” “may,” and “could be used for” do not rescue an unsupported inference; delete the clause unless a reference explicitly attributes it to the project. Keep at most four citations per line. Add no facts or commentary.'
           : '你是严谨的事实编辑。只返回 JSON：{"lines":[{"index":0,"text":"替换后的 Markdown 整行"}]}。逐行删除无原文依据的数字、因果、性能、用途和效果断言；删除“解决痛点”“填补空白”“提供参考”“推动行业”“提升用户体验”等广告式价值结论。保留原有 Markdown 角色，只能使用该行已有的引用编号。“旨在”“可能”“用于”不能挽救无证据外推；证据不支持就删除整个从句，只有原文明确归因时才能写“项目方称”。每行最多保留四个引用。不要增加事实或解释。')
     },
-    { role: 'user', content: JSON.stringify(payload, null, 2) }
+    { role: 'user', content: JSON.stringify(payload) }
   ], { scene: 'brief', signal: options.signal, timeoutMs: 45000 });
 }
 
@@ -1121,7 +1173,7 @@ async function verifyRadarClaims(settings, payload = {}, options = {}) {
           ? 'You are a strict citation-entailment verifier. Return JSON only: {"issues":[{"index":0,"code":"EVIDENCE_MISMATCH","reason":"short reason"}]}. Compare every factual, causal, capability, performance, legal, trend, and use-case claim only with its cited titles and excerpts. For evidenceLevel=title_only, flag every mechanism, use case, effect, or industry implication beyond the title-level event; “aims to,” “may,” and “could be used for” are not exemptions. For role=key-signal or core-judgment, a clause explicitly introduced as editorial advice (for example “teams can compare these published facts before choosing order”) is not a source claim: validate the concrete factual objects before it, but never require the cited sources to prescribe that reader, comparison, or order. The advice remains allowed only when it adds no new fact, capability, effect, or use case. Check every supplied line, including short claims, headings, blockquotes, Worth Reading, and Quick Scan. Do not judge theme membership, rewrite, or use outside knowledge.'
           : '你是严格的引用蕴含核验员。只返回 JSON：{"issues":[{"index":0,"code":"EVIDENCE_MISMATCH","reason":"简短原因"}]}。逐行把事实、因果、能力、性能、法律结论、趋势和用途，与该行所引 references 的标题和摘录逐项对照；evidenceLevel=title_only 时，除标题直接表达的事件外，任何机制、用途、效果或行业意义都必须标记。“旨在”“可能”“用于”不能豁免无依据外推。role=key-signal 或 core-judgment 时，以“建议”“可据此……再决定”等措辞明确引出的编辑建议不属于来源事实：只核验其前面的具体事实对象，不要求原文提出该读者身份、对照动作或排序；但建议部分也不得新增能力、效果、用途或其他事实。必须检查全部输入行，包括短声明、标题、引用块、值得细看与快速扫过。不要判断主题归属，不要改写正文，不得使用外部知识。')
     },
-    { role: 'user', content: JSON.stringify(payload, null, 2) }
+    { role: 'user', content: JSON.stringify(payload) }
   ], { scene: 'brief', signal: options.signal });
 }
 

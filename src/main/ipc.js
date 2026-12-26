@@ -371,7 +371,9 @@ function registerIpc(service, hooks = {}) {
     return { ok: true };
   });
   handle('translate', (event, entryId) => service.translate(entryId, {
-    onProgress: (progress) => event.sender.send('tidings:translationProgress', progress)
+    onProgress: (progress) => {
+      if (!event.sender.isDestroyed?.()) event.sender.send('tidings:translationProgress', progress);
+    }
   }));
   handle('chat', (_event, entryId, question) => service.chat(entryId, question));
   const chats = new Map();

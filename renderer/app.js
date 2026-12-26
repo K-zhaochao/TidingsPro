@@ -5716,7 +5716,10 @@ function openArticle(id, options = {}) {
   state.activeArticle = id;
   state.translated = false;
   state.originalView = false;
+  const pendingChat = state.assistantMessages.find((message) => message.streaming);
+  if (pendingChat) api?.cancelChat?.(pendingChat.requestId).catch(() => {});
   state.assistantMessages = [];
+  state.assistantBusy = false;
   $('#contentBody').scrollTop = 0;
   ensureArticleVisibleInList(id);
   updateRenderedArticleSelection(previousId, id);
@@ -6960,9 +6963,8 @@ function renderContent() {
     : (content.fullTextStatus === 'full'
       ? `<span class="content-note ok">${esc(t('article.fullTextReady'))}</span>`
       : (content.fullTextStatus === 'error' ? `<span class="content-note warn">${esc(t('article.fullTextFailed', { error: fullTextErrorText(content.fullTextError) }))}</span>` : ''));
-  const translationNote = translating
-    ? `<div class="content-note" data-translation-note>${esc(t('article.translationProgress', { done: content.translationDone || 0, total: content.translationTotal || '...' }))}</div>`
-    : '';
+  const translationNote = translated && (translating || content.translationStatus === 'partial')
+    ? '<div class="content-note" data-translation-note></div>' : '';
   const briefReturn = state.briefReturnContext?.entryId === content.id
     ? `<button class="brief-return-button" id="btnReturnToBrief" type="button">${esc(t('brief.backToRadar'))}</button>`
     : '';
@@ -6981,6 +6983,7 @@ function renderContent() {
       <div data-article-comments>${renderForumComments(content)}</div>
     </div>`;
 
+  if (translationNote) updateTranslationNote(body.querySelector('[data-translation-note]'), content, translating);
   const summary = $('#btnAiSummary');
   if (summary) summary.addEventListener('click', generateSummary);
   $('#btnReturnToBrief')?.addEventListener('click', returnToBrief);
@@ -8104,7 +8107,7 @@ function updateReadingModeTooltip() {
 
 function needsTranslation(content) {
   if (!content) return false;
-  if (!content.titleTrans) return true;
+  if (content.title && !content.titleTrans) return true;
   return (content.body || []).some((block) => isTextBlock(block) && !block.en);
 }
 
@@ -8120,7 +8123,30 @@ function setTranslationLine(line, text, pending = false) {
   return true;
 }
 
-function patchActiveTranslationProgress(entryId) {
+function updateTranslationNote(note, content, translating) {
+  note.classList.toggle('warn', !translating);
+  if (translating) {
+    note.textContent = t('article.translationProgress', {
+      done: content.translationDone || 0, total: content.translationTotal || '...'
+    });
+    return;
+  }
+  note.textContent = t('article.translationPartial');
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.className = 'content-note-action';
+  retry.textContent = t('article.translationRetry');
+  retry.addEventListener('click', async () => {
+    if (!getSetting('ai.translateEnabled')) return toast(t('toast.translationOff'), 'error');
+    if (!requireAiSceneProvider('translate') || !await ensureAiProviderConsent('translate')) return;
+    if (state.activeArticle !== content.id || !state.translated || state.translating.has(content.id)) return;
+    startArticleTranslation(content.id);
+    renderContentPreservingScroll();
+  });
+  note.append(retry);
+}
+
+function patchActiveTranslationProgress(entryId, progress = null) {
   if (!state.translated || state.activeArticle !== entryId) return false;
   const content = appData.content?.[entryId];
   const body = $('#contentBody');
@@ -8129,21 +8155,24 @@ function patchActiveTranslationProgress(entryId) {
   if (!content || !wrap || !articleBody) return false;
 
   const translating = state.translating.has(entryId) || content.translationStatus === 'running';
-  const noteText = t('article.translationProgress', {
-    done: content.translationDone || 0,
-    total: content.translationTotal || '...'
-  });
   let note = wrap.querySelector('[data-translation-note]');
-  if (translating) {
+  if (translating || content.translationStatus === 'partial') {
     if (!note) {
       note = document.createElement('div');
       note.className = 'content-note';
       note.dataset.translationNote = '';
       wrap.insertBefore(note, wrap.querySelector('.ai-card') || wrap.querySelector('.cb-title') || null);
     }
-    note.textContent = noteText;
+    updateTranslationNote(note, content, translating);
   } else {
     note?.remove();
+  }
+
+  if (progress?.phase === 'item' && progress.kind === 'paragraph' && Number.isInteger(progress.index)) {
+    const line = articleBody.querySelector(`[data-trans-block="${progress.index}"]`);
+    setTranslationLine(line, content.body?.[progress.index]?.en, false);
+    scheduleReaderHeadingTopRefresh();
+    return true;
   }
 
   const title = wrap.querySelector('.cb-title');
@@ -8156,10 +8185,9 @@ function patchActiveTranslationProgress(entryId) {
   }
   setTranslationLine(titleLine, content.titleTrans, translating && !content.titleTrans);
 
-  (content.body || []).forEach((block, index) => {
-    if (!isTextBlock(block)) return;
-    const line = articleBody.querySelector(`[data-trans-block="${index}"]`);
-    setTranslationLine(line, block.en, translating && !block.en);
+  articleBody.querySelectorAll('[data-trans-block]').forEach((line) => {
+    const text = content.body?.[Number(line.dataset.transBlock)]?.en;
+    setTranslationLine(line, text, translating && !text);
   });
   scheduleReaderHeadingTopRefresh();
   return true;
@@ -8176,6 +8204,13 @@ function renderContentPreservingScroll() {
 }
 
 function applyTranslationProgress(progress) {
+  if (progress.phase === 'done') {
+    state.translating.delete(progress.entryId);
+    if (progress.usage && appData.settings?.ai) {
+      appData.settings.ai.tokenUsed = (Number(appData.settings.ai.tokenUsed) || 0) + Number(progress.usage);
+      invalidateSettings({ pane: true });
+    }
+  }
   const content = appData.content?.[progress.entryId];
   if (!content) return;
   if (progress.translation) {
@@ -8191,15 +8226,11 @@ function applyTranslationProgress(progress) {
   if (progress.kind === 'paragraph' && Number.isInteger(progress.index) && progress.text && content.body?.[progress.index]) {
     content.body[progress.index].en = progress.text;
   }
-  content.translationStatus = progress.phase === 'done' ? 'done' : (content.translationStatus || 'running');
+  content.translationStatus = progress.phase === 'done' ? progress.translation?.status || 'done' : 'running';
   content.translationTotal = progress.total ?? content.translationTotal ?? 0;
   content.translationDone = progress.done ?? content.translationDone ?? 0;
-  if (progress.phase === 'done') state.translating.delete(progress.entryId);
-  if (state.activeArticle === progress.entryId) {
-    if (state.translated) {
-      if (!patchActiveTranslationProgress(progress.entryId)) renderContentPreservingScroll();
-    }
-    renderAssistant();
+  if (state.activeArticle === progress.entryId && state.translated) {
+    if (!patchActiveTranslationProgress(progress.entryId, progress)) renderContentPreservingScroll();
   }
 }
 
@@ -8209,19 +8240,13 @@ function startArticleTranslation(entryId) {
   const content = appData.content?.[entryId];
   if (content) {
     content.translationStatus = 'running';
-    content.translationDone = content.translationDone || 0;
+    content.translationDone = 0;
+    content.translationTotal = 0;
   }
   toast(t('toast.translationRunning'));
   api.translate(entryId)
-    .then(async () => {
-      await loadSnapshot();
-      state.translating.delete(entryId);
-      if (state.activeArticle === entryId) {
-        if (state.translated) {
-          if (!patchActiveTranslationProgress(entryId)) renderContentPreservingScroll();
-        }
-      }
-      renderAssistant();
+    .then((translation) => {
+      if (state.translating.has(entryId)) applyTranslationProgress({ entryId, phase: 'done', translation });
     })
     .catch((error) => {
       state.translating.delete(entryId);
@@ -8247,6 +8272,7 @@ async function toggleTranslate() {
   }
   if (needsTranslation(content) && !requireAiSceneProvider('translate')) return;
   if (needsTranslation(content) && !await ensureAiProviderConsent('translate')) return;
+  if (content.id !== state.activeArticle) return;
   state.translated = true;
   $('#btnTranslate')?.classList.add('on');
   if (needsTranslation(content)) startArticleTranslation(content.id);
@@ -8402,7 +8428,7 @@ function renderAssistant() {
     ? `<div class="assistant-summary" data-summary-content>${renderSummaryValue(content.id, content.ai, { buttonId: 'assistantSummary', buttonClass: 'assistant-action' })}</div>`
     : `<div class="assistant-empty">${esc(t('assistant.summaryOff'))}</div>`;
   const messages = state.assistantMessages.map((message) => `
-    <div class="assistant-msg ${message.role}">
+    <div class="assistant-msg ${message.role}"${message.requestId ? ` data-chat-request="${esc(message.requestId)}"` : ''}>
       <div class="assistant-avatar">${message.role === 'user' ? esc(t('assistant.user')) : 'AI'}</div>
       <div class="assistant-bubble">${renderMarkdown(message.text)}${message.streaming ? '<span class="typing-caret"></span>' : ''}</div>
     </div>`).join('');
@@ -8430,7 +8456,7 @@ function renderAssistant() {
       </div>
       <footer class="assistant-compose">
         <textarea id="assistantInput" placeholder="${esc(t('assistant.placeholder'))}"></textarea>
-        <button id="assistantSend" ${state.assistantBusy || !getSetting('ai.chatEnabled') ? 'disabled' : ''}>➤</button>
+        <button id="assistantSend" aria-label="${esc(t('assistant.send'))}" ${state.assistantBusy || !getSetting('ai.chatEnabled') ? 'disabled' : ''}>➤</button>
       </footer>
     </section>`;
 
@@ -8448,6 +8474,7 @@ function renderAssistant() {
   $('#assistantSummary')?.addEventListener('click', generateSummary);
   $('#assistantSend').addEventListener('click', sendAssistantChat);
   $('#assistantInput').addEventListener('keydown', (event) => {
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       sendAssistantChat();
@@ -8463,11 +8490,13 @@ function renderAssistant() {
 async function sendAssistantChat() {
   if (state.assistantBusy) return;
   if (!getSetting('ai.chatEnabled')) return toast(t('toast.chatOff'), 'error');
+  const entryId = state.activeArticle;
   const input = $('#assistantInput');
   const question = input.value.trim();
   if (!question) return;
   if (!requireAiSceneProvider('chat')) return;
   if (!await ensureAiProviderConsent('chat')) return;
+  if (state.activeArticle !== entryId || state.assistantBusy || !state.assistantOpen) return;
   const requestId = `chat:${Date.now()}:${Math.random().toString(16).slice(2)}`;
   state.assistantMessages.push({ role: 'user', text: question });
   state.assistantMessages.push({ role: 'assistant', text: '', streaming: true, requestId });
@@ -8476,14 +8505,14 @@ async function sendAssistantChat() {
   renderAssistant();
   try {
     if (api.chatStream) {
-      const result = await run(t('ai.scene.chat.title'), () => api.chatStream(requestId, state.activeArticle, question));
+      const result = await run(t('ai.scene.chat.title'), () => api.chatStream(requestId, entryId, question));
       const message = state.assistantMessages.find((item) => item.requestId === requestId);
       if (message) {
         message.text = result.answer || message.text;
         message.streaming = false;
       }
     } else {
-      const result = await run(t('ai.scene.chat.title'), () => api.chat(state.activeArticle, question));
+      const result = await run(t('ai.scene.chat.title'), () => api.chat(entryId, question));
       const message = state.assistantMessages.find((item) => item.requestId === requestId);
       if (message) {
         message.text = result.answer;
@@ -8497,9 +8526,25 @@ async function sendAssistantChat() {
       message.streaming = false;
     }
   } finally {
-    state.assistantBusy = false;
-    renderAssistant();
+    const message = state.assistantMessages.find((item) => item.requestId === requestId);
+    if (message) {
+      state.assistantBusy = state.assistantMessages.some((item) => item.streaming);
+      patchAssistantMessage(message);
+    }
   }
+}
+
+function patchAssistantMessage(message) {
+  if (!state.assistantOpen) return;
+  const bubble = document.querySelector(`[data-chat-request="${CSS.escape(message.requestId)}"] .assistant-bubble`);
+  if (!bubble) return;
+  const body = bubble.closest('.assistant-body');
+  const atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 48;
+  bubble.innerHTML = renderMarkdown(message.text) + (message.streaming ? '<span class="typing-caret"></span>' : '');
+  wireMarkdownLinks(bubble);
+  const send = $('#assistantSend');
+  if (send) send.disabled = state.assistantBusy || !getSetting('ai.chatEnabled');
+  if (atBottom) body.scrollTop = body.scrollHeight;
 }
 
 function applyChatStreamProgress(progress) {
@@ -8518,7 +8563,7 @@ function applyChatStreamProgress(progress) {
     message.streaming = false;
     state.assistantBusy = false;
   }
-  renderAssistant();
+  patchAssistantMessage(message);
 }
 
 function wireContentHead() {

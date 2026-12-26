@@ -7241,6 +7241,7 @@ test('renders subtitles for video entries when captions are available', async ()
 
 test('starts article translation immediately and renders paragraph progress', async () => {
   const systemPrompts = [];
+  const inputs = [];
   const aiServer = require('node:http').createServer((req, res) => {
     let body = '';
     req.on('data', (chunk) => { body += chunk; });
@@ -7248,6 +7249,11 @@ test('starts article translation immediately and renders paragraph progress', as
       const request = JSON.parse(body || '{}');
       systemPrompts.push(request.messages?.[0]?.content || '');
       const text = request.messages?.[1]?.content || '';
+      inputs.push(text);
+      if (text === '缺失段' && inputs.filter((item) => item === text).length === 1) {
+        res.writeHead(500).end();
+        return;
+      }
       const delay = text === '第一段需要慢一点' ? 700 : 80;
       setTimeout(() => {
         res.setHeader('content-type', 'application/json');
@@ -7292,6 +7298,7 @@ test('starts article translation immediately and renders paragraph progress', as
     body: [
       { t: 'p', lead: true, zh: '第一段需要慢一点' },
       { t: 'p', zh: '第二段很快' },
+      { t: 'p', zh: '缺失段' },
       ...Array.from({ length: 30 }, (_, index) => ({
         t: 'p',
         zh: `第 ${index + 3} 段用于拉长文章，验证翻译进度更新时不会把阅读位置拉回顶部。这里补充足够长的正文，让内容区可以稳定滚动。`
@@ -7338,6 +7345,13 @@ test('starts article translation immediately and renders paragraph progress', as
     await expect(page.locator('.trans-line', { hasText: '译文-第一段需要慢一点' })).toBeVisible({ timeout: 5000 });
     await expect.poll(() => page.locator('#contentBody').evaluate((node) => node.scrollTop), { timeout: 5000 }).toBeGreaterThan(scrollBefore - 40);
     expect(systemPrompts.some((prompt) => prompt.includes('English'))).toBeTruthy();
+    const retry = page.getByRole('button', { name: 'Retry missing text' });
+    await expect(retry).toBeVisible();
+    await retry.click();
+    await expect(page.locator('.trans-line', { hasText: '译文-缺失段' })).toBeVisible();
+    await expect(page.locator('[data-translation-note]')).toHaveCount(0);
+    expect(inputs.filter((text) => text === '缺失段')).toHaveLength(2);
+    expect(inputs.filter((text) => text === '第一段需要慢一点')).toHaveLength(1);
   } finally {
     await app.close();
     await new Promise((resolve) => aiServer.close(resolve));
@@ -7369,7 +7383,7 @@ test('streams article chat tokens into the assistant panel', async () => {
         res.write('data: {"choices":[{"delta":{"content":"\\n- **翻译**\\n\\n[原文](https://example.com)"}}]}\n\n');
         res.write('data: [DONE]\n\n');
         res.end();
-      }, 120);
+      }, 450);
     });
   });
   await new Promise((resolve) => aiServer.listen(0, resolve));
@@ -7414,6 +7428,8 @@ test('streams article chat tokens into the assistant panel', async () => {
     await expect(page.locator('#assistantTranslate')).toHaveCount(0);
     await expect(page.locator('.assistant-summary .md-content h3')).toContainText('摘要');
     await page.locator('#assistantInput').fill('文章验证了什么？');
+    await page.locator('#assistantInput').dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+    await expect(page.locator('.ai-consent-dialog')).toHaveCount(0);
     await page.locator('#assistantSend').click();
     await page.locator('[data-ai-consent-cancel]').click();
     expect(calls).toBe(0);
@@ -7431,6 +7447,13 @@ test('streams article chat tokens into the assistant panel', async () => {
     await expect(page.locator('#assistantSend')).toBeEnabled();
     await page.locator('#assistantInput').fill('文章验证了什么？');
     await page.locator('#assistantSend').click();
+    await expect(page.locator('#assistantSend')).toBeDisabled();
+    await page.locator('#assistantInput').evaluate((input) => {
+      input.dataset.inputMarker = 'preserve';
+      input.focus();
+      input.value = '下一条提问';
+      input.setSelectionRange(1, 3);
+    });
     const answer = page.locator('.assistant-msg.assistant .assistant-bubble').last();
     await expect(answer).toContainText('总结', { timeout: 5000 });
     await expect(answer).toContainText('翻译', { timeout: 5000 });
@@ -7442,6 +7465,11 @@ test('streams article chat tokens into the assistant panel', async () => {
       const body = document.querySelector('.assistant-body');
       return body ? body.scrollTop + body.clientHeight >= body.scrollHeight - 2 : false;
     })).toBe(true);
+    await expect(page.locator('#assistantInput')).toHaveAttribute('data-input-marker', 'preserve');
+    await expect(page.locator('#assistantInput')).toHaveValue('下一条提问');
+    await expect(page.locator('#assistantInput')).toBeFocused();
+    expect(await page.locator('#assistantInput').evaluate((input) =>
+      [input.selectionStart, input.selectionEnd])).toEqual([1, 3]);
     expect(sawStreamRequest).toBe(true);
   } finally {
     await app.close();
