@@ -7704,7 +7704,7 @@ class TidingsService {
         ? (this.data.settings.sync?.accounts || []).find((item) => item.id === feed.accountId)
         : null;
       const policyRoot = remoteAuthoritative ? (account?.serverUrl || feed.iconSourceUrl) : feed.xmlUrl;
-      const networkPolicy = await childPolicyForRoot(policyRoot, { timeoutMs });
+      const networkPolicy = await childPolicyForRoot(policyRoot, { timeoutMs, signal: this.shutdownController.signal });
       const iconFeed = !feed.iconUrl && feed.iconSourceUrl
         ? { ...feed, iconUrl: feed.iconSourceUrl }
         : feed;
@@ -8211,7 +8211,7 @@ class TidingsService {
     const timeoutMs = options.timeoutMs || 15000;
     let networkPolicyPromise = null;
     const getNetworkPolicy = () => {
-      if (!networkPolicyPromise) networkPolicyPromise = childPolicyForRoot(feed?.xmlUrl || entry.link, { timeoutMs });
+      if (!networkPolicyPromise) networkPolicyPromise = childPolicyForRoot(feed?.xmlUrl || entry.link, { timeoutMs, signal: this.shutdownController.signal });
       return networkPolicyPromise;
     };
     const fullTextPatch = needsFullText ? (async () => {
@@ -8241,7 +8241,8 @@ class TidingsService {
       }
       try {
         const networkPolicy = await getNetworkPolicy();
-        const extractOptions = { timeoutMs, networkPolicy };
+        if (this.shuttingDown) return {};
+        const extractOptions = { timeoutMs, networkPolicy, signal: this.shutdownController.signal };
         const full = this.articleExtractor
           ? await this.articleExtractor.run(entry.link, extractOptions, options.background ? 0 : 10)
           : await fetchReadableArticle(entry.link, extractOptions);
@@ -8265,6 +8266,7 @@ class TidingsService {
           fullTextFetchedAt: new Date().toISOString()
         };
       } catch (error) {
+        if (this.shuttingDown) return {};
         const fallbackBody = entry.contentHtml ? contentBlocks(normalizeFeedHtml(entry.contentHtml), entry.text || '', []) : [];
         const hasRichFallback = fallbackBody.some((block) => block.html || ['html', 'list', 'table'].includes(block.t));
         const fallbackPatch = hasRichFallback ? { body: fallbackBody } : {};
@@ -8295,10 +8297,8 @@ class TidingsService {
       })
       : Promise.resolve({});
 
-    const patch = {
-      ...(await fullTextPatch),
-      ...(await attachmentPatch)
-    };
+    const [text, attachments] = await Promise.all([fullTextPatch, attachmentPatch]);
+    const patch = { ...text, ...attachments };
 
     if (this.shuttingDown) return entry;
     if (!Object.keys(patch).length) return entry;
@@ -8380,7 +8380,7 @@ class TidingsService {
     if (!entry.link || !hasEntryAttachmentProvider(entry, { key: FORUM_COMMENT_ATTACHMENT_KEY })) return entry;
     const feed = this.data.feeds.find((item) => item.id === entry.feedId);
     const timeoutMs = options.timeoutMs || 10000;
-    const networkPolicyPromise = childPolicyForRoot(feed?.xmlUrl || entry.link, { timeoutMs });
+    const networkPolicyPromise = childPolicyForRoot(feed?.xmlUrl || entry.link, { timeoutMs, signal: this.shutdownController.signal });
     const patch = await enrichEntryAttachments(entry, {
       ...options,
       key: FORUM_COMMENT_ATTACHMENT_KEY,
@@ -9337,6 +9337,7 @@ class TidingsService {
 
     const feed = this.data.feeds.find((item) => item.id === entry.feedId);
     const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, this.shutdownController.signal]);
     const timeout = setTimeout(() => controller.abort(), 30 * 60 * 1000);
     timeout.unref?.();
     const temporaryPath = path.join(
@@ -9347,12 +9348,12 @@ class TidingsService {
     try {
       fs.mkdirSync(path.dirname(result.filePath), { recursive: true });
       const policy = await childPolicyForRoot(entryNetworkRoot(this.data, entry, feed), {
-        signal: controller.signal,
+        signal,
         timeoutMs: 15000
       });
       response = await fetchWithPolicy(source, {
         policy,
-        signal: controller.signal,
+        signal,
         maxRedirects: 3,
         ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
         headers: {
@@ -9369,7 +9370,7 @@ class TidingsService {
       }
       const body = response.body?.getReader ? Readable.fromWeb(response.body) : response.body;
       if (!body) throw new Error('Upstream audio body is unavailable');
-      await pipeline(body, fs.createWriteStream(temporaryPath, { flags: 'wx', mode: PRIVATE_EXPORT_MODE }));
+      await pipeline(body, fs.createWriteStream(temporaryPath, { flags: 'wx', mode: PRIVATE_EXPORT_MODE }), { signal });
       fs.chmodSync(temporaryPath, PRIVATE_EXPORT_MODE);
       fs.renameSync(temporaryPath, result.filePath);
       return {
@@ -9635,7 +9636,7 @@ class TidingsService {
   async testAi() {
     this.assertAiProviderConsent('test');
     const original = this.data.settings;
-    const result = await aiService.testConnection(original);
+    const result = await aiService.testConnection(original, { signal: this.shutdownController.signal });
     this.store.updateSettings({
       ai: { tokenUsed: original.ai.tokenUsed + result.usage }
     });
@@ -9650,6 +9651,7 @@ class TidingsService {
     if (!candidate) throw productError('ENTRY_NOT_FOUND', uiCopy(this.data.settings, 'entryMissing'));
     const entry = await this.enrichEntry(entryId);
     const result = await aiService.summarize(this.data.settings, entry, {
+      signal: this.shutdownController.signal,
       onToken: (token) => options.onToken?.({ entryId, token })
     });
     this.store.updateEntry(entryId, { aiSummary: result.content });
@@ -9698,6 +9700,7 @@ class TidingsService {
     let result;
     try {
       result = await aiService.translateParagraphs(this.data.settings, entry, lang, {
+        signal: this.shutdownController.signal,
         concurrency: options.concurrency || 4,
         onProgress: (event) => {
           let patch;
@@ -9735,7 +9738,7 @@ class TidingsService {
     this.assertAiProviderConsent('chat');
     if (!candidate) throw productError('ENTRY_NOT_FOUND', uiCopy(this.data.settings, 'entryMissing'));
     const entry = await this.enrichEntry(entryId);
-    const result = await aiService.chat(this.data.settings, entry, question);
+    const result = await aiService.chat(this.data.settings, entry, question, { signal: this.shutdownController.signal });
     this.store.updateSettings({ ai: { tokenUsed: this.data.settings.ai.tokenUsed + result.usage } });
     return { answer: result.content, usage: result.usage };
   }
@@ -9748,7 +9751,7 @@ class TidingsService {
     if (!candidate) throw productError('ENTRY_NOT_FOUND', uiCopy(this.data.settings, 'entryMissing'));
     const entry = await this.enrichEntry(entryId);
     const result = await aiService.chatStream(this.data.settings, entry, question, {
-      signal: options.signal,
+      signal: options.signal ? AbortSignal.any([this.shutdownController.signal, options.signal]) : this.shutdownController.signal,
       onToken: (token) => options.onToken?.({ entryId, token })
     });
     this.store.updateSettings({ ai: { tokenUsed: this.data.settings.ai.tokenUsed + result.usage } });
@@ -9756,6 +9759,11 @@ class TidingsService {
   }
 
   async generateRadarMarkdown(input, { view, viewLabel, qualityMode = 'delivery' }) {
+    // Keep cancellation out of the user payload, including verification and repair retries.
+    const signal = this.shutdownController?.signal;
+    const briefUnread = (payload, options) => aiService.briefUnread(this.data.settings, payload, { ...options, signal });
+    const repairRadarLines = (payload) => aiService.repairRadarLines(this.data.settings, payload, { signal });
+    const verifyRadarClaims = (payload) => aiService.verifyRadarClaims(this.data.settings, payload, { signal });
     const custom = input.settings.style === 'custom' && !!input.settings.customPrompt;
     const style = input.settings.style;
     const config = radarBatchConfig(style, input.references.length);
@@ -9911,7 +9919,7 @@ class TidingsService {
           let parsed = { valid: false, issues: [], error: 'not-run' };
           for (let verifierAttempt = 1; verifierAttempt <= 2; verifierAttempt += 1) {
             try {
-              const verification = await aiService.verifyRadarClaims(this.data.settings, {
+              const verification = await verifyRadarClaims({
                 ...payload,
                 verifierAttempt,
                 retryReason: verifierAttempt === 2 ? `上一响应无效：${parsed.error}` : ''
@@ -10076,7 +10084,7 @@ class TidingsService {
       attempts.push({ ...attemptMetrics(result, gate, 'initial'), accepted: true });
       while (gate && repairPasses < 3) {
         const repairInput = compactDailyBriefInput(buildBriefRepairInput(input, result.content, batchResults, gate), RADAR_REPAIR_INPUT_CHARS, { preserveReferenceIndex: true });
-        const repairResult = await aiService.briefUnread(this.data.settings, repairInput, {
+        const repairResult = await briefUnread(repairInput, {
           view,
           viewLabel,
           style,
@@ -10135,7 +10143,7 @@ class TidingsService {
         ].map((record) => [record.id, record])).values()].slice(0, 18);
         if (!problemRecords.length) break;
         const referenceIds = new Set(problemRecords.flatMap((record) => [...record.text.matchAll(/\[(\d+)\]/g)].map((match) => match[1])));
-        const lineEditResult = await aiService.repairRadarLines(this.data.settings, {
+        const lineEditResult = await repairRadarLines({
           kind: 'tidings-ai-radar-line-edit-input',
           lines: problemRecords.map((record, index) => ({ index, text: record.text })),
           references: input.references.filter((ref) => referenceIds.has(String(ref.ref)))
@@ -10162,7 +10170,7 @@ class TidingsService {
         const coreRecords = radarLineRecordsForTexts(result.content, gate.coreDecisionIssues).slice(0, 5);
         if (coreRecords.length) {
           const referenceIds = new Set(coreRecords.flatMap((record) => [...record.text.matchAll(/\[(\d+)\]/g)].map((match) => match[1])));
-          const repair = await aiService.repairRadarLines(this.data.settings, {
+          const repair = await repairRadarLines({
             kind: 'tidings-ai-radar-factual-line-repair-input',
             mode: 'entailment',
             lines: coreRecords.map((record, index) => ({
@@ -10221,7 +10229,7 @@ class TidingsService {
         const worthRecords = radarLineRecordsForTexts(result.content, gate.worthReadingEditorialIssues).slice(0, 8);
         if (worthRecords.length) {
           const referenceIds = new Set(worthRecords.flatMap((record) => [...record.text.matchAll(/\[(\d+)\]/g)].map((match) => match[1])));
-          const repair = await aiService.repairRadarLines(this.data.settings, {
+          const repair = await repairRadarLines({
             kind: 'tidings-ai-radar-factual-line-repair-input',
             mode: 'entailment',
             lines: worthRecords.map((record, index) => ({
@@ -10341,7 +10349,7 @@ class TidingsService {
         if (repairableIssues.length) {
           const problemLines = repairableIssues.map((issue) => issue.text);
           const issueReferenceIds = new Set(problemLines.flatMap((line) => [...line.matchAll(/\[(\d+)\]/g)].map((match) => match[1])));
-          const repair = await aiService.repairRadarLines(this.data.settings, {
+          const repair = await repairRadarLines({
             kind: 'tidings-ai-radar-factual-line-repair-input',
             mode: 'entailment',
             lines: repairableIssues.map((issue, index) => ({ index, text: issue.text, reason: issue.reason })),
@@ -10526,7 +10534,7 @@ class TidingsService {
             const referenceIds = new Set(baselineVerification.issues.flatMap((issue) => (
               [...`${issue.text}\n${issue.coreJudgment || ''}`.matchAll(/\[(\d+)\]/g)].map((match) => match[1])
             )));
-            const repair = await aiService.repairRadarLines(this.data.settings, {
+            const repair = await repairRadarLines({
               kind: 'tidings-ai-radar-factual-line-repair-input',
               mode: 'entailment',
               lines: problemRecords.map((record, index) => ({
@@ -10755,7 +10763,7 @@ class TidingsService {
         const minimumFragmentChars = existingWorthChars + gate.missingChars + 120;
         if (worthReferences.length >= 12) {
           for (let worthPass = 1; worthPass <= 2; worthPass += 1) {
-            const worthResult = await aiService.briefUnread(this.data.settings, {
+            const worthResult = await briefUnread({
               modelInput: {
                 kind: 'tidings-ai-radar-supplement-input',
                 phase: 'supplement',
@@ -10837,7 +10845,7 @@ class TidingsService {
               const referenceIds = new Set(problemRecords.flatMap((record) => (
                 [...record.text.matchAll(/\[(\d+)\]/g)].map((match) => match[1])
               )));
-              const repair = await aiService.repairRadarLines(this.data.settings, {
+              const repair = await repairRadarLines({
                 kind: 'tidings-ai-radar-factual-line-repair-input',
                 mode: 'entailment',
                 lines: problemRecords.map((record, index) => ({
@@ -10907,7 +10915,7 @@ class TidingsService {
           const minimumFragmentChars = existingQuickChars + gate.missingChars + 80;
           const minimumReportChars = gate.minChars;
           for (let quickPass = 1; quickPass <= 2; quickPass += 1) {
-            const quickResult = await aiService.briefUnread(this.data.settings, {
+            const quickResult = await briefUnread({
               modelInput: {
                 kind: 'tidings-ai-radar-supplement-input',
                 phase: 'supplement',
@@ -10969,7 +10977,7 @@ class TidingsService {
                 const referenceIds = new Set(problemRecords.flatMap((record) => (
                   [...record.text.matchAll(/\[(\d+)\]/g)].map((match) => match[1])
                 )));
-                const repair = await aiService.repairRadarLines(this.data.settings, {
+                const repair = await repairRadarLines({
                   kind: 'tidings-ai-radar-factual-line-repair-input',
                   mode: 'entailment',
                   lines: problemRecords.map((record, index) => ({
@@ -11077,7 +11085,7 @@ class TidingsService {
           .find((references) => references.length >= 4) || [];
         const themeReferences = (coherentCandidates.length ? coherentCandidates : (groupedCandidates.length ? groupedCandidates : candidatePool)).slice(0, 12);
         if (themeReferences.length >= 2) {
-          let supplement = await aiService.briefUnread(this.data.settings, {
+          let supplement = await briefUnread({
             modelInput: {
               kind: 'tidings-ai-radar-supplement-input',
               phase: 'supplement',
@@ -11089,7 +11097,7 @@ class TidingsService {
           usage += supplement.usage || 0;
           let fragment = radarSupplementFragment(supplement.content, input.outputLanguage);
           if (!radarSupplementMeetsContract(fragment, 'themes')) {
-            supplement = await aiService.briefUnread(this.data.settings, {
+            supplement = await briefUnread({
               modelInput: {
                 kind: 'tidings-ai-radar-supplement-input',
                 phase: 'supplement',
@@ -11165,7 +11173,7 @@ class TidingsService {
               const referenceIds = new Set(problemRecords.flatMap((record) => (
                 [...record.text.matchAll(/\[(\d+)\]/g)].map((match) => match[1])
               )));
-              const repair = await aiService.repairRadarLines(this.data.settings, {
+              const repair = await repairRadarLines({
                 kind: 'tidings-ai-radar-factual-line-repair-input',
                 mode: 'entailment',
                 lines: problemRecords.map((record, index) => ({
@@ -11231,7 +11239,7 @@ class TidingsService {
           RADAR_REPAIR_INPUT_CHARS,
           { preserveReferenceIndex: true }
         );
-        const repairResult = await aiService.briefUnread(this.data.settings, repairInput, {
+        const repairResult = await briefUnread(repairInput, {
           view,
           viewLabel,
           style,
@@ -11309,7 +11317,7 @@ class TidingsService {
         const referenceIds = new Set(problemRecords.flatMap((record) => (
           [...record.text.matchAll(/\[(\d+)\]/g)].map((match) => match[1])
         )));
-        const repair = await aiService.repairRadarLines(this.data.settings, {
+        const repair = await repairRadarLines({
           kind: 'tidings-ai-radar-factual-line-repair-input',
           mode: 'entailment',
           lines: problemRecords.map((record, index) => ({
@@ -12004,7 +12012,7 @@ class TidingsService {
     };
     if (!config) {
       const compacted = compactDailyBriefInput(cloneJson(input));
-      const result = await aiService.briefUnread(this.data.settings, compacted, {
+      const result = await briefUnread(compacted, {
         view,
         viewLabel,
         style,
@@ -12028,7 +12036,7 @@ class TidingsService {
         RADAR_BATCH_INPUT_CHARS,
         { preserveReferenceIndex: true }
       );
-      const result = await aiService.briefUnread(this.data.settings, batchInput, {
+      const result = await briefUnread(batchInput, {
         view,
         viewLabel,
         style,
@@ -12046,7 +12054,7 @@ class TidingsService {
     });
 
     const mergeInput = compactDailyBriefInput(buildBriefMergeInput(input, batchResults), RADAR_MERGE_INPUT_CHARS, { preserveReferenceIndex: true });
-    const result = await aiService.briefUnread(this.data.settings, mergeInput, {
+    const result = await briefUnread(mergeInput, {
       view,
       viewLabel,
       style,

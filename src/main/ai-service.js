@@ -357,6 +357,7 @@ async function completionFromJsonResponse(response, messages, providerType = '')
 }
 
 async function chatCompletion(settings, messages, options = {}) {
+  options.signal?.throwIfAborted();
   const { provider, url } = resolveProvider(settings, options);
   const body = requestBody(provider, messages, options);
   const response = await fetchSameOrigin(url, {
@@ -515,7 +516,7 @@ async function testConnection(settings, options = {}) {
   const result = await chatCompletion(settings, [
     { role: 'system', content: '你是 Tidings 的连通性测试助手。' },
     { role: 'user', content: '请只回复 ok。' }
-  ], { scene: 'test', providerId: options.providerId });
+  ], { scene: 'test', providerId: options.providerId, signal: options.signal });
   return {
     ok: true,
     message: result.content.trim() || 'ok',
@@ -528,10 +529,10 @@ async function summarize(settings, entry, options = {}) {
   return chatCompletion(settings, [
     { role: 'system', content: `你是 RSS 阅读器里的严谨编辑。用${language}在 3 条以内总结文章，保留关键信息，不要编造。` },
     { role: 'user', content: articlePrompt(entry) }
-  ], { scene: 'summary', stream: true, onToken: options.onToken });
+  ], { scene: 'summary', stream: true, onToken: options.onToken, signal: options.signal });
 }
 
-async function translate(settings, entry, targetLanguage) {
+async function translate(settings, entry, targetLanguage, options = {}) {
   const paragraphs = (entry.body || [])
     .filter((block) => block.t === 'p' || block.t === 'quote' || block.t === 'h2' || block.t === 'list' || block.t === 'pre' || block.t === 'html' || block.t === 'table')
     .filter((block) => !isEscapedImagePlaceholder(block.zh || block.html || ''))
@@ -540,7 +541,7 @@ async function translate(settings, entry, targetLanguage) {
   const result = await chatCompletion(settings, [
     { role: 'system', content: `把用户给出的 JSON 数组逐项翻译为${targetLanguage}。只返回 JSON 数组字符串，不要解释。` },
     { role: 'user', content: JSON.stringify([entry.title, ...paragraphs]) }
-  ], { scene: 'translate' });
+  ], { scene: 'translate', signal: options.signal });
   let parsed = [];
   try {
     parsed = JSON.parse(result.content.replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
@@ -558,7 +559,7 @@ async function translateText(settings, text, targetLanguage, options = {}) {
   const result = await chatCompletion(settings, [
     { role: 'system', content: `把用户文本翻译为${targetLanguage}。只返回译文，不要解释，不要添加引号。` },
     { role: 'user', content: String(text || '').slice(0, options.maxLength || 4000) }
-  ], { scene: 'translate' });
+  ], { scene: 'translate', signal: options.signal });
   return {
     text: result.content.trim(),
     usage: result.usage
@@ -589,10 +590,10 @@ async function translateParagraphs(settings, entry, targetLanguage, options = {}
   options.onProgress?.({ phase: 'start', total, done, title, paragraphs });
 
   const worker = async () => {
-    while (cursor < tasks.length) {
+    while (cursor < tasks.length && !options.signal?.aborted) {
       const task = tasks[cursor++];
       try {
-        const translated = await translateText(settings, task.text, targetLanguage);
+        const translated = await translateText(settings, task.text, targetLanguage, { signal: options.signal });
         usage += translated.usage;
         done += 1;
         if (task.kind === 'title') {
@@ -618,16 +619,17 @@ async function translateParagraphs(settings, entry, targetLanguage, options = {}
   };
 
   await Promise.all(Array.from({ length: Math.min(concurrency, tasks.length || 1) }, () => worker()));
+  options.signal?.throwIfAborted();
   options.onProgress?.({ phase: 'done', total, done, title, paragraphs, usage });
   return { title, paragraphs, usage, total, done };
 }
 
-async function chat(settings, entry, question) {
+async function chat(settings, entry, question, options = {}) {
   const language = settings.ai?.outputLanguage || '简体中文';
   return chatCompletion(settings, [
     { role: 'system', content: `You are the article Q&A assistant inside Tidings. Answer in ${language}. Use only the article content; if the evidence is insufficient, say you are not sure.` },
     { role: 'user', content: `${articlePrompt(entry)}\n\n问题: ${question}` }
-  ], { scene: 'chat' });
+  ], { scene: 'chat', signal: options.signal });
 }
 
 async function chatStream(settings, entry, question, options = {}) {
@@ -1071,10 +1073,10 @@ async function briefUnread(settings, input, options = {}) {
       role: 'user',
       content: JSON.stringify(userPayload, null, 2)
     }
-  ], { scene: 'brief', maxTokens, timeoutMs: options.timeoutMs || 240000 });
+  ], { scene: 'brief', signal: options.signal, maxTokens, timeoutMs: options.timeoutMs || 240000 });
 }
 
-async function repairRadarLines(settings, payload = {}) {
+async function repairRadarLines(settings, payload = {}, options = {}) {
   const language = settings.ai?.outputLanguage || '简体中文';
   const english = isEnglishOutput(language);
   const entailmentRepair = payload.mode === 'entailment';
@@ -1090,7 +1092,7 @@ async function repairRadarLines(settings, payload = {}) {
           : '你是严谨的事实编辑。只返回 JSON：{"lines":[{"index":0,"text":"替换后的 Markdown 整行"}]}。逐行删除无原文依据的数字、因果、性能、用途和效果断言；删除“解决痛点”“填补空白”“提供参考”“推动行业”“提升用户体验”等广告式价值结论。保留原有 Markdown 角色，只能使用该行已有的引用编号。“旨在”“可能”“用于”不能挽救无证据外推；证据不支持就删除整个从句，只有原文明确归因时才能写“项目方称”。每行最多保留四个引用。不要增加事实或解释。')
     },
     { role: 'user', content: JSON.stringify(payload, null, 2) }
-  ], { scene: 'brief', timeoutMs: 45000 });
+  ], { scene: 'brief', signal: options.signal, timeoutMs: 45000 });
 }
 
 function radarEditorialVerifierPrompt(english) {
@@ -1101,7 +1103,7 @@ function radarEditorialVerifierPrompt(english) {
   return `你是 AI 信息雷达条目的最终编辑价值门禁。${contract} 只根据每行的 role/section/theme/coreJudgment 上下文和所引标题/摘录判断。role=key-signal 或 core-judgment 时，只有正文写出至少两个引用来源的具体对象及原文直接支持的事实差异，并给出有边界用户决策，才可 KEEP；“核实/关注这些条目，再决定优先级”这类没有具体事实的任务模板必须判为 NO_CONCRETE_CHANGE。theme-evidence、worth、quick、evidence 等事实角色不要求附带用户决策：明确的工具或模型发布、漏洞或风险、能力、兼容或迁移事件、性能实测结果本身就是具体变化，必须 KEEP；只有不存在这类具体可核实变化或结果时，才使用 NO_CONCRETE_CHANGE。重点主题条目与 theme/coreJudgment 不能改变同类用户对同一对象的同一决策时，使用 THEME_DECISION_MISMATCH；仅共享厂商、技术领域或宽泛类别不算一致。只有讨论、频道、帖子或引导跳转时使用 LOW_VALUE_SOCIAL；装饰性新奇内容使用 NOVELTY_DECORATION；仅布局或文案变化使用 UI_ONLY。真实的强制策略、授权、拒绝、工具执行、运行时、生命周期、迁移、安全、构建、存储、部署、数据库、性能或 Agent 能力变化必须 KEEP。不得使用外部知识或改写正文。`;
 }
 
-async function verifyRadarClaims(settings, payload = {}) {
+async function verifyRadarClaims(settings, payload = {}, options = {}) {
   const language = settings.ai?.outputLanguage || '简体中文';
   const english = isEnglishOutput(language);
   const themeMode = payload.mode === 'theme';
@@ -1120,7 +1122,7 @@ async function verifyRadarClaims(settings, payload = {}) {
           : '你是严格的引用蕴含核验员。只返回 JSON：{"issues":[{"index":0,"code":"EVIDENCE_MISMATCH","reason":"简短原因"}]}。逐行把事实、因果、能力、性能、法律结论、趋势和用途，与该行所引 references 的标题和摘录逐项对照；evidenceLevel=title_only 时，除标题直接表达的事件外，任何机制、用途、效果或行业意义都必须标记。“旨在”“可能”“用于”不能豁免无依据外推。role=key-signal 或 core-judgment 时，以“建议”“可据此……再决定”等措辞明确引出的编辑建议不属于来源事实：只核验其前面的具体事实对象，不要求原文提出该读者身份、对照动作或排序；但建议部分也不得新增能力、效果、用途或其他事实。必须检查全部输入行，包括短声明、标题、引用块、值得细看与快速扫过。不要判断主题归属，不要改写正文，不得使用外部知识。')
     },
     { role: 'user', content: JSON.stringify(payload, null, 2) }
-  ], { scene: 'brief' });
+  ], { scene: 'brief', signal: options.signal });
 }
 
 module.exports = {

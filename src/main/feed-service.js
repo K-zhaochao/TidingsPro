@@ -1791,6 +1791,7 @@ async function fetchReadableArticleSource(url, options = {}) {
   const fetched = await fetchText(url, {
     timeoutMs: options.timeoutMs || 15000,
     maxBytes: options.maxBytes || HTML_MAX_BYTES,
+    signal: options.signal,
     networkPolicy: options.networkPolicy || derivedPublicPolicy()
   });
   if (!/html/i.test(fetched.contentType) && !/<html|<article|<main|<p[\s>]/i.test(fetched.text)) {
