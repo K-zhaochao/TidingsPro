@@ -5,6 +5,8 @@
 function snapshotValue(value) {
   if (!value || typeof value !== 'object') return value;
   if (Array.isArray(value)) return value.map(snapshotValue);
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return structuredClone(value);
   const copy = { ...value };
   for (const key of Object.keys(copy)) {
     const item = copy[key];
@@ -13,4 +15,8 @@ function snapshotValue(value) {
   return copy;
 }
 
-module.exports = { snapshotValue };
+function carriesEntries(method) {
+  return method === 'upsertEntries' || method === 'replaceEntries';
+}
+
+module.exports = { snapshotValue, carriesEntries };

@@ -1,6 +1,6 @@
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { performance } = require('node:perf_hooks');
-const { snapshotValue } = require('./entry-snapshot');
+const { snapshotValue, carriesEntries } = require('./entry-snapshot');
 
 async function snapshotValuesChunked(values = [], options = {}) {
   const chunkSize = Math.max(1, Number(options.chunkSize) || 32);
@@ -83,10 +83,10 @@ class EntryPersistenceAdapter {
 
   enqueue(method, args, options = {}) {
     this.assertWritable();
-    // Upserts carry plain JSON entry records. Copy their containers now,
+    // Entry batches carry plain JSON records. Copy their containers now,
     // sharing immutable strings until the worker serializes each bounded frame.
     // Ordinary writes must still enter the worker queue before the next read.
-    const snapshot = options.prepared === true || method === 'upsertEntries';
+    const snapshot = options.prepared === true || carriesEntries(method);
     const command = {
       method,
       args: options.preparedSnapshot === true ? args : (snapshot ? snapshotValue(args) : structuredClone(args))

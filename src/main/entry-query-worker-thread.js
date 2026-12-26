@@ -17,10 +17,9 @@ const {
 
 const readOnly = workerData.readOnly === true;
 const entryStateDb = readOnly ? null : new EntryStateDb(workerData.dataDir);
-const db = entryStateDb?.db || new DatabaseSync(
-  path.join(workerData.dataDir, 'tidings-entries.sqlite3'),
-  { readOnly: true }
-);
+// The reader can start before a new library exists. Open its connection on
+// demand so startup never creates a file or pins a snapshot ahead of a read.
+let db = entryStateDb?.db;
 const candidateBarrierReleases = new Map();
 const writeBarrierReleases = new Map();
 const COPY_SUMMARY_LIMIT = 64;
@@ -29,7 +28,7 @@ const LOAD_RESULT_FRAME_BYTES = 512 * 1024;
 let activeWrite = null;
 let activeLoadResult = null;
 let shellAggregateCache = null;
-db.exec('PRAGMA busy_timeout = 5000');
+db?.exec('PRAGMA busy_timeout = 5000');
 function cursorStaleError() {
   const error = new Error('Entry query cursor is stale');
   error.code = 'ENTRY_QUERY_CURSOR_STALE';
@@ -842,9 +841,13 @@ parentPort.on('message', async (message) => {
     if (type === 'close') {
       rollbackActiveWrite();
       if (entryStateDb) entryStateDb.close();
-      else db.close();
+      else db?.close();
       parentPort.postMessage({ id, ok: true, result: null });
       return;
+    }
+    if (readOnly && !db) {
+      db = new DatabaseSync(path.join(workerData.dataDir, 'tidings-entries.sqlite3'), { readOnly: true });
+      db.exec('PRAGMA busy_timeout = 5000');
     }
     if (payload?.testDelayMs) await delay(Number(payload.testDelayMs) || 0);
     if (type === 'queryEntries' || type === 'queryShellAggregate'

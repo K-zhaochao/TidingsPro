@@ -661,3 +661,19 @@ test('ordinary upserts enter the worker queue immediately and isolate mutable ne
   await adapter.flush();
   assert.deepEqual(submitted[0].args, [[before]]);
 });
+
+test('ordinary replacements isolate entry containers and structured values', async () => {
+  const submitted = [];
+  const adapter = new EntryPersistenceAdapter({
+    async applyEntryCommands(commands) { submitted.push(...commands); },
+    async flush() {}
+  });
+  const item = { id: 'item', body: [{ zh: 'initial' }], data: new Uint8Array([42]), date: new Date(0) };
+  const expected = structuredClone(item);
+  adapter.replaceEntries([item]);
+  item.body[0].zh = 'updated';
+  item.data[0] = 0;
+  item.date.setTime(10);
+  await adapter.flush();
+  assert.deepEqual(submitted, [{ method: 'replaceEntries', args: [[expected]] }]);
+});

@@ -887,15 +887,19 @@ test('serves a committed WAL snapshot while a large write transaction is paused'
     );
     await paused;
 
-    const startedAt = performance.now();
-    const snapshot = await worker.queryEntries({ view: 'all', limit: 10 });
-    const queryMs = performance.now() - startedAt;
-    assert.equal(snapshot.total, 1);
-    assert.deepEqual(snapshot.items.map((item) => item.id), [before.id]);
-    assert.ok(queryMs < 100, `query took ${queryMs.toFixed(1)}ms during an active write`);
-
-    release();
-    await write;
+    try {
+      const startedAt = performance.now();
+      const snapshot = await worker.queryEntries({ view: 'all', limit: 10 });
+      const queryMs = performance.now() - startedAt;
+      assert.equal(snapshot.total, 1);
+      assert.deepEqual(snapshot.items.map((item) => item.id), [before.id]);
+      assert.ok(queryMs < 100, `query took ${queryMs.toFixed(1)}ms during an active write`);
+    } finally {
+      // Never mask the original query failure with a close timeout on the
+      // deliberately paused writer.
+      release();
+      await write;
+    }
     assert.equal((await worker.queryEntries({ view: 'all', limit: 1 })).total, large.length + 1);
   });
 });
@@ -1589,6 +1593,53 @@ test('request timeout terminates and rejects an unresponsive active write after 
     assert.equal(workers.length, 2);
     assert.equal(workers.every((instance) => instance.terminateCalls === 1), true);
     assert.equal(worker.pending.size, 0);
+  } finally {
+    await worker.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('direct upserts and replacements keep the submitted nested data until every frame is sent', async () => {
+  await withWorker([], async (worker) => {
+    for (const method of ['upsertEntries', 'replaceEntries']) {
+      const original = entry(method, '2026-08-24T13:00:00.000Z', {
+        text: '重复正文'.repeat(100000), body: [{ t: 'p', zh: '原始段落' }],
+        attachments: { pages: [{ title: 'original' }] }
+      });
+      const rows = [original];
+      const command = { method, args: [rows] };
+      const write = worker.applyEntryCommands([command]);
+      original.text = '';
+      original.body[0].zh = 'changed';
+      original.attachments.pages[0].title = 'changed';
+      command.method = 'removeEntries';
+      rows.length = 0;
+      await write;
+      const stored = await worker.queryEntryPayload(method);
+      assert.equal(stored.text, '重复正文'.repeat(100000));
+      assert.equal(stored.body[0].zh, '原始段落');
+      assert.equal(stored.attachments.pages[0].title, 'original');
+    }
+  });
+});
+
+test('a bulk write can create a library when the optional reader cannot start yet', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-new-library-'));
+  const EntryQueryWorker = queryWorker();
+  let attempts = 0;
+  const worker = new EntryQueryWorker(dir, {
+    workerFactory(file, options) {
+      if (options.workerData.readOnly && ++attempts === 1) throw new Error('reader temporarily unavailable');
+      return new Worker(file, options);
+    }
+  });
+  try {
+    const rows = Array.from({ length: 150 }, (_, i) => entry('new-' + i, '2026-08-24T13:00:00Z'));
+    await worker.applyEntryCommands([{ method: 'upsertEntries', args: [rows] }]);
+    assert.equal(attempts, 1);
+    assert.equal((await worker.queryEntries({ view: 'all', limit: 10 })).total, rows.length);
+    assert.equal(attempts, 2);
+    assert.equal(worker.readDiagnostics().attempts.applyEntryCommands, 1);
   } finally {
     await worker.close();
     fs.rmSync(dir, { recursive: true, force: true });

@@ -1,6 +1,6 @@
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
-const { snapshotValue } = require('./entry-snapshot');
+const { snapshotValue, carriesEntries } = require('./entry-snapshot');
 const { MIN_TEXT_UNITS, prepareTextFrames, nextTextFrame } = require('./entry-text-frames');
 const { deserialize, serialize } = require('node:v8');
 
@@ -337,7 +337,11 @@ class EntryQueryWorker {
       : null;
     const payload = {
       ...options,
-      commands: options.preparedSnapshot === true ? commands : structuredClone(commands)
+      // Capture mutable containers now, but leave the immutable article text
+      // for the bounded write frames. A whole-batch clone duplicates every
+      // string on the main thread before a queued read can even start.
+      commands: options.preparedSnapshot === true ? commands : commands.map((command) =>
+        carriesEntries(command?.method) ? snapshotValue(command) : structuredClone(command))
     };
     delete payload.testChunkObserver;
     delete payload.testWriteBarrier;
@@ -436,6 +440,13 @@ class EntryQueryWorker {
     const queryLane = lane === 'query';
     if (queryLane) this.activeQueryJob = job;
     else this.activeJob = job;
+    // Start the independent reader alongside a bulk writer so the first
+    // interactive query during import need not wait for worker startup.
+    if (job.type === 'applyEntryCommands' && !this.queryWorker && !this.queryRestartPromise
+        && job.payload.commands.some((item) => carriesEntries(item?.method)
+          && item.args?.[0]?.length > DEFAULT_WRITE_CHUNK_ITEMS)) {
+      try { this.startQueryWorker(); } catch { /* A read can retry without interrupting this write. */ }
+    }
     let worker;
     try {
       worker = queryLane ? this.startQueryWorker() : this.startWorker();

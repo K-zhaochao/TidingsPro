@@ -39,6 +39,11 @@ jobs:
           tests/unit/html-fragment.test.js tests/unit/forum-comments.test.js
           tests/unit/entry-translation.test.js tests/unit/freshrss-client.test.js
           tests/unit/windows-packaging.test.js
+      - name: Verify bulk storage and Unicode handling on Windows
+        run: >-
+          node --test --test-concurrency=1
+          --test-name-pattern="direct upserts|optional reader|ordinary replacements|oversized Unicode fields"
+          tests/unit/entry-query-worker.test.js tests/unit/entry-persistence-adapter.test.js
       - name: Build app and compile installer
         run: npm run build:win
       - name: Fetch the pinned upgrade fixture for this repository
