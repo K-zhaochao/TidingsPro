@@ -251,15 +251,28 @@ function patchSavedNoteRow(saved) {
   }
 }
 async function saveArticleNote(note, element) {
-  element.querySelectorAll('button').forEach((button) => { button.disabled = true; });
+  if (element.getAttribute('aria-busy') === 'true') return;
+  const buttons = element.querySelectorAll('button');
+  const input = element.querySelector('textarea');
+  const submitted = input?.value;
+  element.setAttribute('aria-busy', 'true');
+  buttons.forEach((button) => { button.disabled = true; });
   try {
-    const saved = await api.saveNote({ id: note.id, entryId: note.entryId, anchor: note.anchor, color: note.color, thought: note.thought });
-    // An earlier write can finish after the reader has started another note.
-    if (element.isConnected && element === $('#notePopover')) {
-      dismissNotePopover();
-      window.getSelection()?.removeAllRanges();
+    const id = Number(element.dataset.noteId) || note.id;
+    const saved = await api.saveNote({ id, entryId: note.entryId, anchor: note.anchor, color: note.color, thought: note.thought });
+    // Saving is asynchronous. Later keystrokes belong to the same note, even
+    // when the first insert has only just assigned its permanent id.
+    const current = element.isConnected && element === $('#notePopover');
+    const revised = current && input && (input.value !== submitted || input.dataset.composing === '1');
+    if (revised) {
+      element.dataset.noteId = saved.id;
+    } else {
+      if (current) {
+        dismissNotePopover();
+        window.getSelection()?.removeAllRanges();
+      }
+      toast(t('notes.saved'), 'success');
     }
-    toast(t('notes.saved'), 'success');
     if (state.activeArticle === note.entryId) applySavedArticleNote(saved);
     if (state.showNotes) {
       patchSavedNoteRow(saved);
@@ -268,34 +281,62 @@ async function saveArticleNote(note, element) {
     }
   } catch (error) {
     noteError(error);
-    element.querySelectorAll('button').forEach((button) => { button.disabled = false; });
+  } finally {
+    if (element.isConnected) {
+      element.removeAttribute('aria-busy');
+      buttons.forEach((button) => { button.disabled = false; });
+    }
   }
 }
+
+// Cache only the localized controls. A fresh element and fresh handlers for
+// each edit keep user text, selections and pending saves isolated.
+let noteEditorTemplate;
+function noteEditorFields() {
+  const locale = currentLocale();
+  if (noteEditorTemplate?.lang === locale) return document.importNode(noteEditorTemplate.content, true);
+  const template = document.createElement('template');
+  template.lang = locale;
+  template.innerHTML = `<strong>${esc(t('notes.write'))}</strong>
+    <blockquote></blockquote>
+    <textarea maxlength="10000" aria-label="${esc(t('notes.thought'))}" placeholder="${esc(t('notes.placeholder'))}"></textarea>
+    <div class="note-actions">${noteColors('')}</div>
+    <div class="note-editor-footer"><button type="button" data-note-cancel>${esc(t('common.cancel'))}</button><button type="button" data-note-save>${esc(t('common.save'))}</button></div>`;
+  noteEditorTemplate = template;
+  return document.importNode(template.content, true);
+}
+
 function editNote(note, rect) {
   const element = notePopover(rect);
   element.classList.add('note-editor');
   element.setAttribute('role', 'dialog');
   element.setAttribute('aria-label', t('notes.write'));
   element.dataset.entryId = note.entryId;
-  element.innerHTML = `<strong>${esc(t('notes.write'))}</strong>
-    ${note.anchor.exact ? `<blockquote>${esc(note.anchor.exact)}</blockquote>` : ''}
-    <textarea maxlength="10000" aria-label="${esc(t('notes.thought'))}" placeholder="${esc(t('notes.placeholder'))}">${esc(note.thought)}</textarea>
-    <div class="note-actions">${noteColors(note.color)}</div>
-    <div class="note-editor-footer"><button type="button" data-note-cancel>${esc(t('common.cancel'))}</button><button type="button" data-note-save>${esc(t('common.save'))}</button></div>`;
+  const fields = noteEditorFields();
+  const quote = fields.querySelector('blockquote');
+  if (note.anchor.exact) quote.textContent = note.anchor.exact;
+  else quote.remove();
+  const input = fields.querySelector('textarea');
+  input.value = note.thought || '';
+  input.addEventListener('compositionstart', () => { input.dataset.composing = '1'; });
+  input.addEventListener('compositionend', () => { delete input.dataset.composing; });
   let color = note.color;
-  element.querySelectorAll('[data-note-color]').forEach((button) => {
-    button.onclick = () => {
-      color = button.dataset.noteColor;
-      element.querySelectorAll('[data-note-color]').forEach((candidate) => {
-        candidate.classList.toggle('selected', candidate === button);
-        candidate.setAttribute('aria-pressed', String(candidate === button));
-      });
-    };
-  });
-  element.querySelector('[data-note-cancel]').onclick = dismissNotePopover;
-  element.querySelector('[data-note-save]').onclick = () => saveArticleNote({ ...note, color, thought: element.querySelector('textarea').value }, element);
-  applyFastTooltips(element);
-  element.querySelector('textarea').focus({ preventScroll: true });
+  const colors = fields.querySelectorAll('[data-note-color]');
+  const selectColor = (value) => {
+    color = value;
+    for (const button of colors) {
+      const selected = button.dataset.noteColor === value;
+      button.classList.toggle('selected', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    }
+  };
+  selectColor(color);
+  for (const button of colors) button.onclick = () => selectColor(button.dataset.noteColor);
+  fields.querySelector('[data-note-cancel]').onclick = dismissNotePopover;
+  fields.querySelector('[data-note-save]').onclick = () => saveArticleNote({ ...note, color, thought: input.value }, element);
+  applyFastTooltips(fields);
+  element.append(fields);
+  input.focus({ preventScroll: true });
 }
 function restoreNoteSource() {
   const source = noteUi.source;

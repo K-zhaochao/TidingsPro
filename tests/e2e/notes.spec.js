@@ -467,3 +467,44 @@ test('a pending save keeps the next note editor, its draft and IME focus intact'
     await expect(draft).toHaveCount(0);
   } finally { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('typing during the first save keeps the draft and updates the inserted note only once', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-notes-edit-race-'));
+  seed(dir);
+  const app = await launch(dir);
+  try {
+    const page = await app.firstWindow();
+    await page.locator('#listBody .art-item').first().click();
+    await expect.poll(() => page.evaluate(() => noteUi.loaded)).toBe(true);
+    const first = await page.evaluate(async () => {
+      const note = {
+        entryId: state.activeArticle, color: 'green', thought: 'Initial thought',
+        anchor: { exact: 'thoughtful reader', start: 2, prefix: '', suffix: '' }
+      };
+      editNote(note);
+      const popover = document.querySelector('#notePopover');
+      const input = popover.querySelector('textarea');
+      const pending = saveArticleNote(note, popover);
+      input.value = '保存期间新增的文字 <em>仍为纯文本</em>';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await pending;
+      return (await tidings.listNotes({ entryId: note.entryId })).items;
+    });
+    expect(first).toHaveLength(1);
+    expect(first[0].thought).toBe('Initial thought');
+    const editor = page.locator('#notePopover');
+    await expect(editor.locator('textarea')).toHaveValue('保存期间新增的文字 <em>仍为纯文本</em>');
+    await expect(editor.locator('textarea')).toBeFocused();
+    await editor.locator('[data-note-color="blue"]').click();
+    await editor.locator('[data-note-save]').click();
+    await expect(editor).toHaveCount(0);
+    const saved = await page.evaluate(async () => (await tidings.listNotes({ entryId: state.activeArticle })).items);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({
+      id: first[0].id, color: 'blue', thought: '保存期间新增的文字 <em>仍为纯文本</em>'
+    });
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
