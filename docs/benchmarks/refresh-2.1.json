@@ -1,0 +1,342 @@
+{
+  "system": "Linux x64",
+  "screen": "1920 \u00d7 1080 (virtual)",
+  "command": "npm run test:perf:refresh-gate",
+  "evidenceClass": "synthetic",
+  "releaseEvidenceEligible": false,
+  "runs": [
+    {
+      "source": "8412af3daedf981ba5ce0a105581fa543d2cebec",
+      "version": "2.1.0",
+      "generatedAt": "2026-12-26T09:16:38.451Z",
+      "results": [
+        {
+          "name": "refresh-write",
+          "passed": false,
+          "failures": [
+            "300 feeds (paced): event-loop max 125.11ms exceeds 50ms"
+          ]
+        },
+        {
+          "name": "refresh-soak-1",
+          "passed": true,
+          "failures": []
+        },
+        {
+          "name": "refresh-soak-2",
+          "passed": true,
+          "failures": []
+        },
+        {
+          "name": "refresh-soak-3",
+          "passed": true,
+          "failures": []
+        },
+        {
+          "name": "refresh-overlap-low-manual",
+          "passed": true,
+          "failures": [],
+          "requestedFeeds": 300,
+          "ok": 300,
+          "click": {
+            "samples": 12,
+            "p50Ms": 34.3,
+            "p95Ms": 39.3,
+            "maxMs": 39.3
+          },
+          "scroll": {
+            "samples": 717,
+            "p50Ms": 16.7,
+            "p95Ms": 16.8,
+            "maxMs": 50,
+            "intervalsOver20Ms": 2
+          },
+          "rendererLongTasksMs": [],
+          "completionLongTaskCount": 0
+        },
+        {
+          "name": "refresh-overlap-low-auto",
+          "passed": false,
+          "failures": [
+            "renderer Long Task reached 62.0ms during the overlap window"
+          ],
+          "requestedFeeds": 300,
+          "ok": 300,
+          "click": {
+            "samples": 12,
+            "p50Ms": 34.7,
+            "p95Ms": 41.7,
+            "maxMs": 41.7
+          },
+          "scroll": {
+            "samples": 716,
+            "p50Ms": 16.7,
+            "p95Ms": 16.8,
+            "maxMs": 66.6,
+            "intervalsOver20Ms": 3
+          },
+          "rendererLongTasksMs": [
+            62
+          ],
+          "completionLongTaskCount": 0
+        },
+        {
+          "name": "refresh-overlap-balanced-manual",
+          "passed": true,
+          "failures": [],
+          "requestedFeeds": 300,
+          "ok": 300,
+          "click": {
+            "samples": 12,
+            "p50Ms": 34.8,
+            "p95Ms": 37.2,
+            "maxMs": 37.2
+          },
+          "scroll": {
+            "samples": 716,
+            "p50Ms": 16.7,
+            "p95Ms": 16.7,
+            "maxMs": 49.9,
+            "intervalsOver20Ms": 3
+          },
+          "rendererLongTasksMs": [],
+          "completionLongTaskCount": 0
+        },
+        {
+          "name": "refresh-overlap-balanced-auto",
+          "passed": false,
+          "failures": [
+            "renderer Long Task reached 89.0ms during the overlap window",
+            "click-to-visible-frame p95 124.7ms must be below 100ms"
+          ],
+          "requestedFeeds": 300,
+          "ok": 300,
+          "click": {
+            "samples": 12,
+            "p50Ms": 33.8,
+            "p95Ms": 124.7,
+            "maxMs": 124.7
+          },
+          "scroll": {
+            "samples": 713,
+            "p50Ms": 16.7,
+            "p95Ms": 16.8,
+            "maxMs": 83.3,
+            "intervalsOver20Ms": 5
+          },
+          "rendererLongTasksMs": [
+            89
+          ],
+          "completionLongTaskCount": 0
+        },
+        {
+          "name": "refresh-overlap-performance-manual",
+          "passed": true,
+          "failures": [],
+          "requestedFeeds": 300,
+          "ok": 300,
+          "click": {
+            "samples": 12,
+            "p50Ms": 33.9,
+            "p95Ms": 36.6,
+            "maxMs": 36.6
+          },
+          "scroll": {
+            "samples": 719,
+            "p50Ms": 16.7,
+            "p95Ms": 16.8,
+            "maxMs": 33.4,
+            "intervalsOver20Ms": 1
+          },
+          "rendererLongTasksMs": [],
+          "completionLongTaskCount": 0
+        },
+        {
+          "name": "refresh-overlap-performance-auto",
+          "passed": false,
+          "failures": [
+            "renderer Long Task reached 52.0ms during the overlap window"
+          ],
+          "requestedFeeds": 300,
+          "ok": 300,
+          "click": {
+            "samples": 12,
+            "p50Ms": 33.2,
+            "p95Ms": 43.6,
+            "maxMs": 43.6
+          },
+          "scroll": {
+            "samples": 713,
+            "p50Ms": 16.7,
+            "p95Ms": 16.8,
+            "maxMs": 83.4,
+            "intervalsOver20Ms": 5
+          },
+          "rendererLongTasksMs": [
+            52
+          ],
+          "completionLongTaskCount": 0
+        }
+      ]
+    },
+    {
+      "source": "dd2802d094713467deb2b909f35b09b52ad25a65",
+      "version": "2.1.1",
+      "generatedAt": "2026-12-26T09:38:15.398Z",
+      "results": [
+        {
+          "name": "refresh-write",
+          "passed": true,
+          "failures": []
+        },
+        {
+          "name": "refresh-soak-1",
+          "passed": true,
+          "failures": []
+        },
+        {
+          "name": "refresh-soak-2",
+          "passed": true,
+          "failures": []
+        },
+        {
+          "name": "refresh-soak-3",
+          "passed": true,
+          "failures": []
+        },
+        {
+          "name": "refresh-overlap-low-manual",
+          "passed": true,
+          "failures": [],
+          "requestedFeeds": 300,
+          "ok": 300,
+          "click": {
+            "samples": 12,
+            "p50Ms": 34.1,
+            "p95Ms": 42,
+            "maxMs": 42
+          },
+          "scroll": {
+            "samples": 717,
+            "p50Ms": 16.7,
+            "p95Ms": 16.8,
+            "maxMs": 33.4,
+            "intervalsOver20Ms": 3
+          },
+          "rendererLongTasksMs": [],
+          "completionLongTaskCount": 0
+        },
+        {
+          "name": "refresh-overlap-low-auto",
+          "passed": true,
+          "failures": [],
+          "requestedFeeds": 300,
+          "ok": 300,
+          "click": {
+            "samples": 12,
+            "p50Ms": 32.6,
+            "p95Ms": 65.9,
+            "maxMs": 65.9
+          },
+          "scroll": {
+            "samples": 714,
+            "p50Ms": 16.7,
+            "p95Ms": 16.8,
+            "maxMs": 33.4,
+            "intervalsOver20Ms": 7
+          },
+          "rendererLongTasksMs": [],
+          "completionLongTaskCount": 0
+        },
+        {
+          "name": "refresh-overlap-balanced-manual",
+          "passed": true,
+          "failures": [],
+          "requestedFeeds": 300,
+          "ok": 300,
+          "click": {
+            "samples": 12,
+            "p50Ms": 33.3,
+            "p95Ms": 44.4,
+            "maxMs": 44.4
+          },
+          "scroll": {
+            "samples": 711,
+            "p50Ms": 16.7,
+            "p95Ms": 16.8,
+            "maxMs": 33.4,
+            "intervalsOver20Ms": 9
+          },
+          "rendererLongTasksMs": [],
+          "completionLongTaskCount": 0
+        },
+        {
+          "name": "refresh-overlap-balanced-auto",
+          "passed": true,
+          "failures": [],
+          "requestedFeeds": 300,
+          "ok": 300,
+          "click": {
+            "samples": 12,
+            "p50Ms": 33.6,
+            "p95Ms": 39.6,
+            "maxMs": 39.6
+          },
+          "scroll": {
+            "samples": 718,
+            "p50Ms": 16.7,
+            "p95Ms": 16.8,
+            "maxMs": 33.4,
+            "intervalsOver20Ms": 3
+          },
+          "rendererLongTasksMs": [],
+          "completionLongTaskCount": 0
+        },
+        {
+          "name": "refresh-overlap-performance-manual",
+          "passed": true,
+          "failures": [],
+          "requestedFeeds": 300,
+          "ok": 300,
+          "click": {
+            "samples": 12,
+            "p50Ms": 34,
+            "p95Ms": 44.6,
+            "maxMs": 44.6
+          },
+          "scroll": {
+            "samples": 719,
+            "p50Ms": 16.7,
+            "p95Ms": 16.8,
+            "maxMs": 33.3,
+            "intervalsOver20Ms": 2
+          },
+          "rendererLongTasksMs": [],
+          "completionLongTaskCount": 0
+        },
+        {
+          "name": "refresh-overlap-performance-auto",
+          "passed": true,
+          "failures": [],
+          "requestedFeeds": 300,
+          "ok": 300,
+          "click": {
+            "samples": 12,
+            "p50Ms": 35,
+            "p95Ms": 45.1,
+            "maxMs": 45.1
+          },
+          "scroll": {
+            "samples": 718,
+            "p50Ms": 16.7,
+            "p95Ms": 16.7,
+            "maxMs": 50,
+            "intervalsOver20Ms": 2
+          },
+          "rendererLongTasksMs": [],
+          "completionLongTaskCount": 0
+        }
+      ]
+    }
+  ]
+}

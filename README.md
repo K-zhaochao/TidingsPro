@@ -11,8 +11,8 @@
   </p>
   <p><strong>永久开源免费（Apache 2.0）</strong> · <strong>AI 原生</strong> · <strong>本地优先</strong> · <strong>无需注册</strong> · <strong>不限订阅</strong></p>
   <p>
-    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.0/TidingsPro-2.1.0-Windows-x64-Setup.exe"><strong>下载 Windows x64 安装程序</strong></a> ·
-    <a href="docs/releases/2.1.0.md">2.1.0 更新说明</a> ·
+    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.1/TidingsPro-2.1.1-Windows-x64-Setup.exe"><strong>下载 Windows x64 安装程序</strong></a> ·
+    <a href="docs/releases/2.1.1.md">2.1.1 更新说明</a> ·
     <a href="https://github.com/K-zhaochao/TidingsPro/releases/latest"><strong>GitHub Releases</strong></a>
   </p>
   <p>
@@ -149,8 +149,8 @@ YouTube、B 站等视频源自动以封面卡片呈现，视觉类与摄影订�
 
 ### 下载与安装
 
-- **Windows x64** 可直接下载 [TidingsPro 2.1.0 安装程序](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.0/TidingsPro-2.1.0-Windows-x64-Setup.exe)。安装向导支持简体中文和英语，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\TidingsPro`。升级前请先退出程序并备份阅读库，然后覆盖安装。卸载会保留阅读库。
-  - 安装包未做代码签名，Windows SmartScreen 可能提示发布者未知。可用 PowerShell 的 `Get-FileHash .\TidingsPro-2.1.0-Windows-x64-Setup.exe -Algorithm SHA256` 与 [SHA256SUMS.txt](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.0/SHA256SUMS.txt) 核对。
+- **Windows x64** 可直接下载 [TidingsPro 2.1.1 安装程序](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.1/TidingsPro-2.1.1-Windows-x64-Setup.exe)。安装向导支持简体中文和英语，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\TidingsPro`。升级前请先退出程序并备份阅读库，然后覆盖安装。卸载会保留阅读库。
+  - 安装包未做代码签名，Windows SmartScreen 可能提示发布者未知。可用 PowerShell 的 `Get-FileHash .\TidingsPro-2.1.1-Windows-x64-Setup.exe -Algorithm SHA256` 与 [SHA256SUMS.txt](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.1/SHA256SUMS.txt) 核对。
 - **上游 macOS（12 及以上）**：点击左上角苹果菜单 →「关于本机」，M 系列芯片下载 [Apple 芯片版（arm64）](https://tidings.info/download/macos?arch=arm64)，Intel 处理器下载 [Intel 版（x64）](https://tidings.info/download/macos?arch=x64)。解压 ZIP 后将 `Tidings.app` 拖入「应用程序」即可。
   - **上游 Mac 安装包**已使用 Developer ID 签名并通过 Apple 公证。你可以通过 [GitHub Releases 与 SHA256SUMS](https://github.com/fuxiaoai/tidings/releases/latest) 核对文件校验值，或者按下方指南从源码自行构建。
 

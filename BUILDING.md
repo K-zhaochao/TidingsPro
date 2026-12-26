@@ -69,9 +69,9 @@ Get-Content .\dist\SHA256SUMS.txt
 
 Windows 版只从 `resources\app.asar` 启动。构建时会把归档头的 SHA-256 摘要嵌入 `Tidings.exe`，Electron 在读取应用文件时校验完整性。修改源代码后请重新构建并同时更新主程序和归档文件。从 2.0.0 升级后，即使保留了 `resources\app` 旧目录，新版也不会加载它。安装包未做代码签名。
 
-[Windows installer 工作流](.github/workflows/windows-release.yml)使用相同的构建命令。手动选择非 main 分支时只生成工作流附件，适合发布前验证。本仓库的手动构建会核对 2.0.0 安装包的固定摘要，测试旧版升级。推送与 `package.json` 版本匹配的 `vX.Y.Z` 标签时，工作流验证全新安装、同版覆盖、重启和卸载，随后发布安装程序和摘要。手动运行 main 也会尝试发布，已存在的 Release 会保留。发布说明取自 `docs/releases/X.Y.Z.md`。
+[Windows installer 工作流](.github/workflows/windows-release.yml)使用相同的构建命令。手动选择非 main 分支时只生成工作流附件，适合发布前验证。本仓库手动构建时可在 `upgrade_from` 中选择从 2.1.0（默认）或 2.0.0 升级。工作流先核对指定旧版的 SHA-256，再执行覆盖安装并验证阅读库。推送与 `package.json` 版本匹配的 `vX.Y.Z` 标签时，工作流验证全新安装、同版覆盖、重启和卸载，随后发布安装程序和摘要。手动运行 main 也会尝试发布，已存在的 Release 会保留。发布说明取自 `docs/releases/X.Y.Z.md`。
 
-手动勾选 `benchmark` 可以在同一台 Windows 运行器上，对比覆盖安装前后的文章、全局搜索、视频、图片和雷达性能。此选项只做验证，不创建 Release。检查 `windows-performance` 工作流附件中的 `previous` 和 `current` 报告。新版还会在独立阅读库中检查 10、50、200 和 2,000 条笔记的滚动、编辑、定位和翻页，详细结果在 `current/notes.json`。旧版性能超限会产生警告，新版未达标会在保存报告和检查卸载后使该次工作流失败。
+手动勾选 `benchmark` 可以在同一台 Windows 运行器上，对比覆盖安装前后的文章、全局搜索、视频、图片和雷达性能。`list-scroll.json` 另记录逐行滚动和大跨度跳转时的列表更新、布局耗时和节点变化。此选项只做验证，不创建 Release。检查 `windows-performance` 工作流附件中的 `previous` 和 `current` 报告。新版还会在独立阅读库中检查 10、50、200 和 2,000 条笔记的滚动、编辑、定位和翻页，详细结果在 `current/notes.json`。旧版性能超限会产生警告，新版未达标会在保存报告和检查卸载后使该次工作流失败。
 
 ## 4. 校验构建结果
 

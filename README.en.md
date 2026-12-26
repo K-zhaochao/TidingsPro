@@ -11,8 +11,8 @@
   </p>
   <p><strong>Free &amp; Open Source Forever (Apache 2.0)</strong> · <strong>AI-Native</strong> · <strong>Local-First</strong> · <strong>No Account</strong> · <strong>Unlimited Feeds</strong></p>
   <p>
-    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.0/TidingsPro-2.1.0-Windows-x64-Setup.exe"><strong>Download for Windows x64</strong></a> ·
-    <a href="docs/releases/2.1.0.md">2.1.0 release notes (中文)</a> ·
+    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.1/TidingsPro-2.1.1-Windows-x64-Setup.exe"><strong>Download for Windows x64</strong></a> ·
+    <a href="docs/releases/2.1.1.md">2.1.1 release notes (中文)</a> ·
     <a href="https://github.com/K-zhaochao/TidingsPro/releases/latest"><strong>GitHub Releases</strong></a>
   </p>
   <p>
@@ -147,8 +147,8 @@ For supported communities such as V2EX and LINUX DO, Tidings fetches and display
 
 ### Installation
 
-- **Windows x64** — Download [TidingsPro 2.1.0 Setup](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.0/TidingsPro-2.1.0-Windows-x64-Setup.exe). Choose English or Simplified Chinese. The installer defaults to `%LOCALAPPDATA%\Programs\TidingsPro` for the current user. To upgrade, exit the app, back up your library and install over the previous version. Uninstalling keeps your library.
-  - The installer is unsigned and may trigger a SmartScreen warning. Run `Get-FileHash .\TidingsPro-2.1.0-Windows-x64-Setup.exe -Algorithm SHA256` in PowerShell and compare the result with [SHA256SUMS.txt](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.0/SHA256SUMS.txt).
+- **Windows x64** — Download [TidingsPro 2.1.1 Setup](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.1/TidingsPro-2.1.1-Windows-x64-Setup.exe). Choose English or Simplified Chinese. The installer defaults to `%LOCALAPPDATA%\Programs\TidingsPro` for the current user. To upgrade, exit the app, back up your library and install over the previous version. Uninstalling keeps your library.
+  - The installer is unsigned and may trigger a SmartScreen warning. Run `Get-FileHash .\TidingsPro-2.1.1-Windows-x64-Setup.exe -Algorithm SHA256` in PowerShell and compare the result with [SHA256SUMS.txt](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.1.1/SHA256SUMS.txt).
 - **Upstream macOS (12 or later)**: Open **Apple menu → About This Mac**. Download [Apple Silicon (arm64)](https://tidings.info/download/macos?arch=arm64) for M-series chips or [Intel (x64)](https://tidings.info/download/macos?arch=x64) for Intel processors. Unzip the archive and drag `Tidings.app` into **Applications**.
   - **Upstream Mac downloads** are signed with Developer ID and notarized by Apple. Verify checksums against [GitHub Releases & SHA256SUMS](https://github.com/fuxiaoai/tidings/releases/latest), or build locally from source below.
 
