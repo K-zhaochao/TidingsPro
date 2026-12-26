@@ -1,4 +1,4 @@
-const { JSDOM } = require('jsdom');
+const { parseFragment } = require('./html-fragment');
 const { contentBlocks, extractImages, fetchText, parseFeedUrl, readableTextFromHtml } = require('./feed-service');
 
 const linuxDoJsonTasks = new Map();
@@ -24,14 +24,15 @@ function compactText(value = '') {
 }
 
 function pickTexts(document, selectors, limit) {
-  const texts = [];
-  selectors.forEach((selector) => {
-    document.querySelectorAll(selector).forEach((node) => {
-      const text = compactText(node.textContent);
-      if (text && !texts.includes(text)) texts.push(text.slice(0, 500));
-    });
-  });
-  return texts.slice(0, limit);
+  const texts = new Set();
+  for (const selector of selectors) {
+    for (const node of document.querySelectorAll(selector)) {
+      const text = compactText(node.textContent).slice(0, 500);
+      if (text) texts.add(text);
+      if (texts.size >= limit) return [...texts];
+    }
+  }
+  return [...texts];
 }
 
 function parseNumber(text = '', pattern) {
@@ -41,8 +42,8 @@ function parseNumber(text = '', pattern) {
 
 function parseForumComments(source, html, options = {}) {
   const maxComments = Math.max(1, Math.min(Number(options.maxComments) || 15, 30));
-  const dom = new JSDOM(html || '');
-  const { document } = dom.window;
+  const document = parseFragment(html || '');
+  document.querySelectorAll('title,script,style,noscript').forEach((node) => node.remove());
   if (source === 'hackernews') {
     const subtext = compactText(document.querySelector('.subtext, .subline')?.textContent || '');
     return {
@@ -53,7 +54,7 @@ function parseForumComments(source, html, options = {}) {
     };
   }
   if (source === 'v2ex') {
-    const pageText = compactText(document.body?.textContent || '');
+    const pageText = compactText(document.textContent || '');
     return {
       source,
       points: 0,
@@ -62,7 +63,7 @@ function parseForumComments(source, html, options = {}) {
     };
   }
   if (source === 'linuxdo') {
-    const pageText = compactText(document.body?.textContent || '');
+    const pageText = compactText(document.textContent || '');
     return {
       source,
       points: 0,
@@ -71,7 +72,7 @@ function parseForumComments(source, html, options = {}) {
     };
   }
   if (source === 'lobsters') {
-    const pageText = compactText(document.body?.textContent || '');
+    const pageText = compactText(document.textContent || '');
     return {
       source,
       points: parseNumber(pageText, /(\d+)\s+points?/i),
@@ -112,8 +113,7 @@ function commentFromHtml({ source, id, floor, author, publishedAt, html, baseUrl
 }
 
 function parseV2exThreadComments(html, options = {}) {
-  const dom = new JSDOM(html || '');
-  const { document } = dom.window;
+  const document = parseFragment(html || '');
   const baseUrl = options.baseUrl || '';
   return Array.from(document.querySelectorAll('.cell[id^="r_"], .cell[id^="reply"]'))
     .map((cell, index) => {

@@ -3,8 +3,7 @@ const { decodeHTMLStrict } = require('entities');
 const iconv = require('iconv-lite');
 const parseSrcset = require('parse-srcset');
 const sanitizeHtml = require('sanitize-html');
-const { JSDOM, VirtualConsole } = require('jsdom');
-const { Readability } = require('@mozilla/readability');
+const { articleRoot, parseFragment } = require('./html-fragment');
 const { stableId } = require('./store');
 const { parseFeedInWorker, acquireFeedParserAdmission } = require('./feed-parser-pool');
 const { parseRetryAfterMs, sanitizeHeaderValue } = require('./feed-refresh-scheduler');
@@ -244,9 +243,7 @@ function codeBlockTextFromNode(node) {
 
 function readableTextFromHtml(html = '') {
   if (!html) return '';
-  const dom = new JSDOM(`<main>${sanitizeContent(html)}</main>`);
-  try { return readableTextFromNode(dom.window.document.querySelector('main')); }
-  finally { dom.window.close(); }
+  return readableTextFromNode(articleRoot(sanitizeContent(html)));
 }
 
 function sanitizeContent(html = '') {
@@ -559,19 +556,16 @@ async function discoverHtmlIconCandidates(siteUrl = '', timeoutMs = 5000, networ
   try {
     const fetched = await fetchText(siteUrl, { timeoutMs, signal, networkPolicy, maxBytes: HTML_MAX_BYTES, networkClient, fetchImpl });
     if (!/html/i.test(fetched.contentType) && !/<html|<head|<link/i.test(fetched.text)) return [];
-    const dom = new JSDOM(fetched.text, {
-      url: fetched.url,
-      virtualConsole: new VirtualConsole()
-    });
-    return [...dom.window.document.querySelectorAll('link[rel][href]')]
+    const links = parseFragment(fetched.text).querySelectorAll('link[rel][href]');
+    const candidates = [...links]
       .map((node) => ({
         url: safeAbsoluteUrl(node.getAttribute('href') || '', fetched.url),
         score: iconRelScore(node.getAttribute('rel') || '')
       }))
       .filter((item) => item.url && item.score)
       .sort((a, b) => b.score - a.score)
-      .map((item) => item.url)
-      .filter((url, index, list) => list.indexOf(url) === index);
+      .map((item) => item.url);
+    return [...new Set(candidates)];
   } catch {
     return [];
   }
@@ -680,10 +674,8 @@ function extractImages(html = '', item = {}, baseUrl = '') {
     if (/^image\//i.test(enclosure.type || '')) push(enclosure.url);
   }
   if (!/<(?:img|source)\b/i.test(html)) return out;
-  let dom;
   try {
-    dom = new JSDOM(`<main>${html}</main>`);
-    const root = dom.window.document.querySelector('main');
+    const root = articleRoot(html);
     root.querySelectorAll('img').forEach((image) => {
       if (isInlineEmojiImage(image)) return;
       push(articleImageSource(image, baseUrl));
@@ -697,17 +689,15 @@ function extractImages(html = '', item = {}, baseUrl = '') {
     const imgRe = /<img[^>]+src=["']([^"']+)["']/gi;
     let match;
     while ((match = imgRe.exec(html))) push(match[1]);
-  } finally { dom?.window.close(); }
+  }
   return out;
 }
 
 function normalizeArticleImageHtml(html = '', baseUrl = '') {
   if (!html) return '';
   if (!/<img\b/i.test(html)) return html;
-  let dom;
   try {
-    dom = new JSDOM(`<main>${html}</main>`);
-    const root = dom.window.document.querySelector('main');
+    const root = articleRoot(html);
     root.querySelectorAll('img').forEach((image) => {
       const source = articleImageSource(image, baseUrl);
       if (source) image.setAttribute('src', source);
@@ -715,7 +705,7 @@ function normalizeArticleImageHtml(html = '', baseUrl = '') {
     return root.innerHTML;
   } catch {
     return absolutizeHtml(html, baseUrl);
-  } finally { dom?.window.close(); }
+  }
 }
 
 function absolutizeHtml(html = '', baseUrl = '') {
@@ -1521,8 +1511,7 @@ function isUnsupportedWechatOpenElement(root) {
 
 function isUnsupportedWechatOpenBlock(block = {}) {
   if (normalizeReadableText(block.zh) !== '跳转微信打开' || !block.html) return false;
-  const dom = new JSDOM(`<main>${sanitizeContent(block.html)}</main>`);
-  return isUnsupportedWechatOpenElement(dom.window.document.querySelector('main'));
+  return isUnsupportedWechatOpenElement(articleRoot(sanitizeContent(block.html)));
 }
 
 function articleActionRole(label = '', href = '') {
@@ -1580,7 +1569,7 @@ function extractArticleActionLinks(document, baseUrl = '') {
       ? template.innerHTML
       : template.textContent;
     if (!source || !/<a\b/i.test(source)) return;
-    collectAnchors(new JSDOM(`<body>${source}</body>`, { url: baseUrl }).window.document);
+    collectAnchors(parseFragment(source));
   });
 
   if (links.length && !links.some((link) => link.role === 'source')) add(baseUrl, 'source');
@@ -1680,101 +1669,98 @@ function contentBlocks(html, text, images, translation, actionLinks = []) {
   };
 
   if (cleanHtml) {
-    const dom = new JSDOM(`<main>${cleanHtml}</main>`);
-    try {
-      const root = dom.window.document.querySelector('main');
-      const blockSelector = 'p, blockquote, h1, h2, h3, h4, h5, h6, pre, li, ul, ol, table, section, div';
-      const blockTags = new Set(['p', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'li']);
+    const root = articleRoot(cleanHtml);
+    const blockSelector = 'p, blockquote, h1, h2, h3, h4, h5, h6, pre, li, ul, ol, table, section, div';
+    const blockTags = new Set(['p', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'li']);
 
-      const pushBufferedText = (value) => {
-        const zh = normalizeReadableText(value);
-        if (!zh) return;
-        if (isEscapedImagePlaceholder(zh)) return;
-        blocks.push({
-          t: 'p',
-          lead: blocks.length === 0,
-          zh,
-          en: translation?.paragraphs?.[blocks.length] || ''
-        });
-      };
+    const pushBufferedText = (value) => {
+      const zh = normalizeReadableText(value);
+      if (!zh) return;
+      if (isEscapedImagePlaceholder(zh)) return;
+      blocks.push({
+        t: 'p',
+        lead: blocks.length === 0,
+        zh,
+        en: translation?.paragraphs?.[blocks.length] || ''
+      });
+    };
 
-      const walkChildren = (parent) => {
-        let buffer = '';
-        const flush = () => {
-          pushBufferedText(buffer);
-          buffer = '';
-        };
-        Array.from(parent.childNodes || []).forEach((node) => {
-          if (node.nodeType === 3) {
-            let value = node.textContent || '';
-            if (value.trim()) {
-              if (/\n$/.test(buffer)) value = value.replace(/^\s+/, '');
-              buffer += value;
-            }
-            return;
-          }
-          if (node.nodeType !== 1) return;
-          const tag = node.tagName.toLowerCase();
-          if (tag === 'br') {
-            buffer += '\n';
-            return;
-          }
-          if (tag === 'img') {
-            flush();
-            pushImage(node.getAttribute('src') || '', node);
-            return;
-          }
-          if (tag === 'figure') {
-            flush();
-            walkChildren(node);
-            return;
-          }
-          if (tag === 'table') {
-            flush();
-            pushRichBlock('table', node);
-            node.querySelectorAll('img').forEach((img) => pushImage(img.getAttribute('src') || '', img));
-            return;
-          }
-          if (tag === 'ul' || tag === 'ol') {
-            flush();
-            pushList(node);
-            node.querySelectorAll('img').forEach((img) => pushImage(img.getAttribute('src') || '', img));
-            return;
-          }
-          if (tag === 'section' || tag === 'div') {
-            const richText = readableTextFromNode(node);
-            if (hasPresentationStyle(node) && richText.length <= 1600) {
-              flush();
-              pushRichBlock('html', node);
-              node.querySelectorAll('img').forEach((img) => pushImage(img.getAttribute('src') || '', img));
-              return;
-            }
-          }
-          if (blockTags.has(tag)) {
-            flush();
-            const type = tag === 'blockquote'
-              ? 'quote'
-              : (tag.startsWith('h') ? tag : (tag === 'pre' && !isNaturalLanguagePreNode(node) ? 'pre' : 'p'));
-            pushText(type, node);
-            node.querySelectorAll('img').forEach((img) => pushImage(img.getAttribute('src') || '', img));
-            return;
-          }
-          if (node.querySelector(blockSelector)) {
-            flush();
-            walkChildren(node);
-            return;
-          }
-          const inlineText = readableTextFromNode(node);
-          if (inlineText) buffer += `${buffer && !/\s$/.test(buffer) ? ' ' : ''}${inlineText}`;
-          node.querySelectorAll('img').forEach((img) => {
-            flush();
-            pushImage(img.getAttribute('src') || '', img);
-          });
-        });
-        flush();
+    const walkChildren = (parent) => {
+      let buffer = '';
+      const flush = () => {
+        pushBufferedText(buffer);
+        buffer = '';
       };
-      walkChildren(root);
-    } finally { dom.window.close(); }
+      Array.from(parent.childNodes || []).forEach((node) => {
+        if (node.nodeType === 3) {
+          let value = node.textContent || '';
+          if (value.trim()) {
+            if (/\n$/.test(buffer)) value = value.replace(/^\s+/, '');
+            buffer += value;
+          }
+          return;
+        }
+        if (node.nodeType !== 1) return;
+        const tag = node.tagName.toLowerCase();
+        if (tag === 'br') {
+          buffer += '\n';
+          return;
+        }
+        if (tag === 'img') {
+          flush();
+          pushImage(node.getAttribute('src') || '', node);
+          return;
+        }
+        if (tag === 'figure') {
+          flush();
+          walkChildren(node);
+          return;
+        }
+        if (tag === 'table') {
+          flush();
+          pushRichBlock('table', node);
+          node.querySelectorAll('img').forEach((img) => pushImage(img.getAttribute('src') || '', img));
+          return;
+        }
+        if (tag === 'ul' || tag === 'ol') {
+          flush();
+          pushList(node);
+          node.querySelectorAll('img').forEach((img) => pushImage(img.getAttribute('src') || '', img));
+          return;
+        }
+        if (tag === 'section' || tag === 'div') {
+          const richText = readableTextFromNode(node);
+          if (hasPresentationStyle(node) && richText.length <= 1600) {
+            flush();
+            pushRichBlock('html', node);
+            node.querySelectorAll('img').forEach((img) => pushImage(img.getAttribute('src') || '', img));
+            return;
+          }
+        }
+        if (blockTags.has(tag)) {
+          flush();
+          const type = tag === 'blockquote'
+            ? 'quote'
+            : (tag.startsWith('h') ? tag : (tag === 'pre' && !isNaturalLanguagePreNode(node) ? 'pre' : 'p'));
+          pushText(type, node);
+          node.querySelectorAll('img').forEach((img) => pushImage(img.getAttribute('src') || '', img));
+          return;
+        }
+        if (node.querySelector(blockSelector)) {
+          flush();
+          walkChildren(node);
+          return;
+        }
+        const inlineText = readableTextFromNode(node);
+        if (inlineText) buffer += `${buffer && !/\s$/.test(buffer) ? ' ' : ''}${inlineText}`;
+        node.querySelectorAll('img').forEach((img) => {
+          flush();
+          pushImage(img.getAttribute('src') || '', img);
+        });
+      });
+      flush();
+    };
+    walkChildren(root);
   }
 
   if (!blocks.some((block) => block.t !== 'img') && text) pushBufferedFallback(text);
@@ -1822,6 +1808,8 @@ function parseReadableArticleSource(source = {}) {
   const fetchedUrl = String(source.url || '');
   const requestedUrl = String(source.requestedUrl || fetchedUrl);
   const html = String(source.text || '');
+  const { JSDOM } = require('jsdom');
+  const { Readability } = require('@mozilla/readability');
   const dom = new JSDOM(html, { url: fetchedUrl });
   try {
     const linuxDoArticle = extractLinuxDoTopicArticle(dom.window.document, requestedUrl);
@@ -2293,7 +2281,7 @@ function discoverFeedCandidates(html, pageUrl, limit = FEED_DISCOVERY_MAX_CANDID
   const seen = new Set();
   let document;
   try {
-    document = new JSDOM(String(html || ''), { url: pageUrl }).window.document;
+    document = parseFragment(String(html || ''));
   } catch {
     return candidates;
   }

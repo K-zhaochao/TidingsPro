@@ -304,3 +304,13 @@ test('propagates network and abort options through forum reference enrichment', 
   assert.equal(result.failures.length, 1);
   assert.equal(references[0].commentEnrichment.error, 'aborted');
 });
+
+test('forum previews ignore page metadata and bound unique excerpts after truncation', () => {
+  const long = 'A'.repeat(500);
+  const html = `<title>999 回复</title><script>888 回复</script><body>3 回复
+    <div class="reply_content">${long} one</div><div class="reply_content">${long} two</div>
+    <div class="reply_content">Last</div></body>`;
+  const preview = parseForumComments('v2ex', html, { maxComments: 2 });
+  assert.equal(preview.comments, 3);
+  assert.deepEqual(preview.topComments, [long, 'Last']);
+});

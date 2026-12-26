@@ -3,7 +3,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
-const { JSDOM } = require('jsdom');
+const { articleRoot } = require('./html-fragment');
 let electron = {};
 try {
   const loaded = require('electron');
@@ -4437,7 +4437,7 @@ function exportFormatLabel(format) {
 function htmlToMarkdown(html = '', fallback = '') {
   if (!html) return markdownEscape(fallback);
   try {
-    const root = new JSDOM(`<main>${html}</main>`).window.document.querySelector('main');
+    const root = articleRoot(html);
     const inline = (node) => {
       if (node.nodeType === 3) return String(node.textContent || '').replace(/\s+/g, ' ');
       if (node.nodeType !== 1) return '';

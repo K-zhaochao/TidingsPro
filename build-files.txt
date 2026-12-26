@@ -70,6 +70,7 @@ src/main/feed-parser-worker.js
 src/main/feed-refresh-scheduler.js
 src/main/feed-service.js
 src/main/forum-comments.js
+src/main/html-fragment.js
 src/main/freshrss-client.js
 src/main/ipc.js
 src/main/log-service.js
