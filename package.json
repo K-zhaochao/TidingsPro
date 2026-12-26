@@ -15,6 +15,7 @@
     "test:smoke": "node tests/smoke/opml-smoke.js",
     "test:e2e": "playwright test tests/e2e --workers=1",
     "test:perf": "node tests/perf/renderer-perf.js",
+    "test:perf:reader": "node tests/perf/reader-perf.js",
     "build": "node build.js",
     "test:perf:refresh-soak": "node --expose-gc tests/perf/refresh-soak-perf.js",
     "test:perf:refresh-gate": "node tests/perf/refresh-gate.js",
