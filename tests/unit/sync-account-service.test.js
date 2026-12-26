@@ -2663,3 +2663,93 @@ test('returns every remote import row and submits one URL per new subscription',
   assert.equal(invalid.abnormal, 1);
   assert.equal(posted.length, 1);
 });
+
+test('bulk flush preserves ordering across changes of tag, direction and the 200-row boundary', async (t) => {
+  const { dir, store } = setup();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const accountId = input().id;
+  store.upsertSyncAccount(input());
+  const sent = [];
+  const service = new SyncAccountService({
+    store,
+    clientFactory: () => emptyClient({
+      applyEntryStateBatch: async (rows) => sent.push(rows),
+      applyMutation: async (row) => sent.push([row])
+    })
+  });
+  const updates = Array.from({ length: 204 }, (_, i) => ({
+    accountId, type: 'entry.read', payload: { remoteId: 'i' + i, read: i < 202 }
+  }));
+  updates.push(
+    ...['i0', 'i1'].map((remoteId) => ({ accountId, type: 'entry.star', payload: { remoteId, starred: true } })),
+    { accountId, type: 'entry.read', payload: { remoteId: 'last', read: true } }
+  );
+  const before = store.dataRevision;
+  service.enqueueBatch(updates);
+  assert.equal(store.dataRevision - before, 1);
+  assert.deepEqual(await service.flush(accountId), { flushed: 207, pending: 0 });
+  assert.deepEqual(sent.map((batch) => batch.length), [200, 2, 2, 2, 1]);
+  assert.deepEqual(sent.flat().map((row) => row.payload), updates.map((row) => row.payload));
+  assert.ok(store.dataRevision - before <= 7);
+});
+
+test('in-flight bulk completion preserves newer state, including on throttling and a later retry', async (t) => {
+  for (const throttled of [false, true]) {
+    const { dir, store } = setup();
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const accountId = input().id;
+    store.upsertSyncAccount(input());
+    const gate = deferred();
+    const started = deferred();
+    const sent = [];
+    let now = Date.parse('2026-08-15T12:00:00.000Z');
+    const service = new SyncAccountService({
+      store, now: () => now, baseRetryMs: 100,
+      clientFactory: () => emptyClient({
+        applyEntryStateBatch: async (rows) => {
+          sent.push(rows);
+          if (sent.length > 1) return;
+          started.resolve();
+          await gate.promise;
+          if (throttled) throw Object.assign(new Error('rate limit'), { code: 'FRESHRSS_RATE_LIMITED', retryAfterMs: 60000 });
+        },
+        applyMutation: async (row) => sent.push([row])
+      })
+    });
+    t.after(() => service.setNetworkEnabled(false));
+    service.enqueueBatch(['one', 'two', 'three'].map((remoteId) => (
+      { accountId, type: 'entry.read', payload: { remoteId, read: true } }
+    )));
+    const pending = service.flush(accountId);
+    await started.promise;
+    service.enqueue(accountId, 'entry.read', { remoteId: 'two', read: false });
+    gate.resolve();
+    if (throttled) {
+      await assert.rejects(pending, { code: 'SYNC_RATE_LIMITED' });
+      const queue = store.getData().syncMutationQueue;
+      assert.deepEqual(queue.map((row) => row.attempts), [1, 0, 1]);
+      for (const row of queue.filter((item) => item.attempts)) {
+        assert.equal(Date.parse(row.nextAttemptAt), now + 60000);
+      }
+      now += 60001;
+      await service.flush(accountId);
+    } else {
+      await pending;
+    }
+    assert.deepEqual(sent[1].map((row) => row.payload), [{ remoteId: 'two', read: false }]);
+    if (throttled) assert.deepEqual(sent[2].map((row) => row.remoteId), ['one', 'three']);
+    assert.equal(store.getData().syncMutationQueue.length, 0);
+  }
+});
+
+test('invalid items in an outbox batch do not persist earlier rows or replace previous intent', (t) => {
+  const { dir, store } = setup();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const original = store.enqueueSyncMutation({ idempotencyKey: 'one', payload: { read: true } });
+  const revision = store.dataRevision;
+  assert.throws(() => store.enqueueSyncMutations([
+    { idempotencyKey: 'one', payload: { read: false } }, { idempotencyKey: 'two' }, {}
+  ]), /idempotencyKey/);
+  assert.equal(store.dataRevision, revision);
+  assert.deepEqual(store.getData().syncMutationQueue, [original]);
+});

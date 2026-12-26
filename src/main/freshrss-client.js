@@ -609,6 +609,23 @@ class FreshRssClient {
     }, { signal });
   }
 
+  async applyEntryStateBatch(mutations, options = {}) {
+    const type = mutations?.[0]?.type;
+    const field = type === 'entry.read' ? 'read' : type === 'entry.star' ? 'starred' : '';
+    const value = mutations?.[0]?.payload?.[field];
+    if (!Array.isArray(mutations) || !field || typeof value !== 'boolean'
+      || mutations.length > MUTATION_BATCH_SIZE
+      || mutations.some((item) => item?.type !== type || item.payload?.[field] !== value
+        || !String(item.payload.remoteId || '').trim())) {
+      throw freshRssError('FRESHRSS_MUTATION_INVALID', 'FreshRSS entry state batch is invalid');
+    }
+    const ids = mutations.map((item) => item.payload.remoteId);
+    return this._withSession(() => {
+      if (field === 'starred') return this.setStarred(ids, value, options);
+      return value ? this.markRead(ids, options) : this.markUnread(ids, options);
+    }, options);
+  }
+
   async applyMutation(mutation = {}, options = {}) {
     return this._withSession(async () => {
       const type = String(mutation.type || '');

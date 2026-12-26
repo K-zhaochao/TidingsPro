@@ -620,3 +620,33 @@ test('adapter mutation contract is idempotent for add/remove and routes entry ch
     (error) => error.code === 'FRESHRSS_MUTATION_INVALID'
   );
 });
+
+test('entry state batches send all ids in one edit, retry expired sessions and reject mixed operations', async () => {
+  const calls = [];
+  let tokens = 0;
+  const client = authorizedClient(async (url, options) => {
+    if (url.includes('/accounts/ClientLogin')) return response('SID=updated\nAuth=new-session');
+    if (url.includes('/api/0/token')) return response('T' + ++tokens);
+    if (!url.includes('/edit-tag')) return response({}, 404);
+    calls.push(new URLSearchParams(options.body));
+    return calls.length === 1 ? response('Expired', 401) : response('OK');
+  }, { credentialProvider: async () => ({ username: 'alice', password: 'secret' }) });
+  const rows = (type, state) => ['one', 'two', 'three'].map((remoteId) => ({ type, payload: { remoteId, ...state } }));
+  await client.applyEntryStateBatch(rows('entry.read', { read: true }));
+  await client.applyEntryStateBatch(rows('entry.read', { read: false }));
+  await client.applyEntryStateBatch(rows('entry.star', { starred: true }));
+  await client.applyEntryStateBatch(rows('entry.star', { starred: false }));
+  assert.equal(calls.length, 5);
+  assert.equal(calls[0].get('T'), 'T1');
+  assert.equal(calls[1].get('T'), 'T2');
+  for (const form of calls) assert.deepEqual(form.getAll('i'), ['one', 'two', 'three']);
+  assert.equal(calls[1].get('a'), ITEM_TAGS.READ);
+  assert.equal(calls[2].get('r'), ITEM_TAGS.READ);
+  assert.equal(calls[3].get('a'), ITEM_TAGS.STARRED);
+  assert.equal(calls[4].get('r'), ITEM_TAGS.STARRED);
+  const mixed = rows('entry.read', { read: true });
+  mixed[1].payload.read = false;
+  await assert.rejects(client.applyEntryStateBatch(mixed), { code: 'FRESHRSS_MUTATION_INVALID' });
+  await assert.rejects(client.applyEntryStateBatch([]), { code: 'FRESHRSS_MUTATION_INVALID' });
+  assert.equal(calls.length, 5);
+});

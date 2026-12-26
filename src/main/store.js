@@ -2103,23 +2103,34 @@ class JsonStore {
   }
 
   enqueueSyncMutation(mutation = {}) {
+    return this.enqueueSyncMutations([mutation])[0];
+  }
+
+  enqueueSyncMutations(mutations) {
+    if (!mutations.length) return [];
     const data = this.getData();
-    const normalized = normalizeSyncMutation(mutation, data.syncMutationQueue.length);
-    if (!normalized) throw new Error('Sync mutation idempotencyKey is required');
-    const current = data.syncMutationQueue.find((item) => item.idempotencyKey === normalized.idempotencyKey);
-    if (current) {
-      Object.assign(current, normalized, { createdAt: current.createdAt, attempts: 0, lastErrorCode: '' });
-    } else {
-      if (data.syncMutationQueue.length >= MAX_SYNC_MUTATIONS) {
+    const byKey = new Map(data.syncMutationQueue.map((item) => [item.idempotencyKey, item]));
+    // Build a new queue first so an invalid or over-capacity batch is atomic.
+    const accepted = mutations.map((mutation) => {
+      const item = normalizeSyncMutation(mutation, byKey.size);
+      if (!item) throw new Error('Sync mutation idempotencyKey is required');
+      const previous = byKey.get(item.idempotencyKey);
+      if (previous) {
+        item.createdAt = previous.createdAt;
+        item.attempts = 0;
+        item.lastErrorCode = '';
+      } else if (byKey.size >= MAX_SYNC_MUTATIONS) {
         const error = new Error('Sync mutation queue is full');
         error.code = 'SYNC_QUEUE_FULL';
         throw error;
       }
-      data.syncMutationQueue.push(normalized);
-    }
-    data.syncMutationQueue = normalizeSyncMutationQueue(data.syncMutationQueue);
+      delete item.order;
+      byKey.set(item.idempotencyKey, item);
+      return item;
+    });
+    data.syncMutationQueue = [...byKey.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     this.save();
-    return data.syncMutationQueue.find((item) => item.idempotencyKey === normalized.idempotencyKey) || null;
+    return accepted;
   }
 
   dueSyncMutations(options = {}) {
@@ -2148,13 +2159,22 @@ class JsonStore {
   }
 
   completeSyncMutation(idempotencyKey, expected = null) {
+    return this.completeSyncMutations(new Map([[idempotencyKey, expected]])) > 0;
+  }
+
+  completeSyncMutations(expectedByKey) {
     const data = this.getData();
-    const current = data.syncMutationQueue.find((item) => item.idempotencyKey === idempotencyKey);
-    if (!current || (expected && !sameSyncMutation(current, expected))) return false;
-    const before = data.syncMutationQueue.length;
-    data.syncMutationQueue = data.syncMutationQueue.filter((item) => item.idempotencyKey !== idempotencyKey);
-    if (data.syncMutationQueue.length !== before) this.save();
-    return data.syncMutationQueue.length !== before;
+    const remaining = data.syncMutationQueue.filter((item) => {
+      if (!expectedByKey.has(item.idempotencyKey)) return true;
+      const expected = expectedByKey.get(item.idempotencyKey);
+      return expected && !sameSyncMutation(item, expected);
+    });
+    const completed = data.syncMutationQueue.length - remaining.length;
+    if (completed) {
+      data.syncMutationQueue = remaining;
+      this.save();
+    }
+    return completed;
   }
 
   _migrationBackupPath(migration) {

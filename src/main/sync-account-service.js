@@ -802,29 +802,22 @@ class SyncAccountService {
         nextAttemptAt: new Date(this.now()).toISOString()
       };
     });
-    const existingKeys = new Set((data.syncMutationQueue || []).map((mutation) => mutation.idempotencyKey));
-    const newKeys = new Set(planned
-      .map((mutation) => mutation.idempotencyKey)
-      .filter((key) => !existingKeys.has(key)));
-    if ((data.syncMutationQueue || []).length + newKeys.size > this.maxQueueSize) {
-      throw new SyncAccountError('SYNC_QUEUE_FULL');
-    }
-    const mutations = this.store.withSaveBatchSync(() => planned.map((candidate) => {
-      if (candidate.type === 'subscription.update') {
-        const current = this.store.getData().syncMutationQueue
-          .find((mutation) => mutation.idempotencyKey === candidate.idempotencyKey);
-        if (current?.type === candidate.type) {
-          const removeCategoryIds = [...new Set([
-            ...(current.payload?.removeCategoryIds || []),
-            ...(candidate.payload?.removeCategoryIds || [])
-          ])];
-          candidate.payload = { ...current.payload, ...candidate.payload };
-          if (removeCategoryIds.length) candidate.payload.removeCategoryIds = removeCategoryIds;
-        }
+    const latest = new Map((data.syncMutationQueue || []).map((mutation) => [mutation.idempotencyKey, mutation]));
+    for (const candidate of planned) {
+      const current = latest.get(candidate.idempotencyKey);
+      if (candidate.type === 'subscription.update' && current?.type === candidate.type) {
+        const removeCategoryIds = [...new Set([
+          ...(current.payload?.removeCategoryIds || []),
+          ...(candidate.payload?.removeCategoryIds || [])
+        ])];
+        candidate.payload = { ...current.payload, ...candidate.payload };
+        if (removeCategoryIds.length) candidate.payload.removeCategoryIds = removeCategoryIds;
       }
-      const mutation = this.store.enqueueSyncMutation(candidate);
-      return { ...mutation, payload: { ...mutation.payload } };
-    }));
+      latest.set(candidate.idempotencyKey, candidate);
+    }
+    if (latest.size > this.maxQueueSize) throw new SyncAccountError('SYNC_QUEUE_FULL');
+    const mutations = this.store.enqueueSyncMutations(planned)
+      .map((mutation) => ({ ...mutation, payload: { ...mutation.payload } }));
     for (const mutation of mutations) {
       const activeIntents = this.pullMutationIntents.get(mutation.accountId);
       if (activeIntents) activeIntents.set(mutation.idempotencyKey, mutation);
@@ -862,23 +855,40 @@ class SyncAccountService {
     while (true) {
       const mutations = this.store.dueSyncMutations({ accountId: account.id, now: this.now(), limit: 200 });
       if (!mutations.length) break;
-      for (const mutation of mutations) {
+      for (let index = 0; index < mutations.length;) {
+        const first = mutations[index];
+        let end = index + 1;
+        // Combine only consecutive identical tag operations. Subscription edits
+        // and changes of direction stay ordered, even during a concurrent pull.
+        const field = first.type === 'entry.read' ? 'read' : first.type === 'entry.star' ? 'starred' : '';
+        if (field && typeof client.applyEntryStateBatch === 'function') {
+          while (end < mutations.length && mutations[end].type === first.type
+            && mutations[end].payload[field] === first.payload[field]) end += 1;
+        }
+        const batch = mutations.slice(index, end);
+        index = end;
         try {
-          await this._applyMutation(client, mutation, signal);
+          if (batch.length > 1) await client.applyEntryStateBatch(structuredClone(batch), { signal });
+          else await this._applyMutation(client, first, signal);
           this._assertOperationActive(signal);
-          if (this.store.completeSyncMutation(mutation.idempotencyKey, mutation)) flushed += 1;
+          flushed += this.store.completeSyncMutations(new Map(batch.map((item) => [item.idempotencyKey, item])));
           await this.store.flushEntryPersistence?.();
         } catch (error) {
           this._assertOperationActive(signal);
           const syncError = asSyncError(error, 'SYNC_PUSH_FAILED');
-          const backoff = Math.min(MAX_RETRY_MS, this.baseRetryMs * (2 ** Math.min(10, Number(mutation.attempts) || 0)));
-          const delay = Math.max(backoff, Number(syncError.retryAfterMs) || 0);
-          const failed = this.store.failSyncMutation(mutation.idempotencyKey, {
-            lastErrorCode: syncError.code,
-            nextAttemptAt: new Date(this.now() + delay).toISOString()
-          }, mutation);
+          let failed = 0;
+          this.store.withSaveBatchSync(() => {
+            for (const mutation of batch) {
+              const backoff = Math.min(MAX_RETRY_MS, this.baseRetryMs * (2 ** Math.min(10, Number(mutation.attempts) || 0)));
+              const delay = Math.max(backoff, Number(syncError.retryAfterMs) || 0);
+              if (this.store.failSyncMutation(mutation.idempotencyKey, {
+                lastErrorCode: syncError.code,
+                nextAttemptAt: new Date(this.now() + delay).toISOString()
+              }, mutation)) failed += 1;
+            }
+            if (failed) this._saveState(this._account(account.id), { status: 'error', lastErrorCode: syncError.code });
+          });
           if (!failed) continue;
-          this._saveState(this._account(account.id), { status: 'error', lastErrorCode: syncError.code });
           await this.store.flushEntryPersistence?.();
           this._scheduleRetry(account.id);
           throw syncError;
