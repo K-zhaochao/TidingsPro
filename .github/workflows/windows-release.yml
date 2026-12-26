@@ -38,12 +38,9 @@ jobs:
           tests/unit/article-export.test.js tests/unit/default-locale.test.js
           tests/unit/html-fragment.test.js tests/unit/forum-comments.test.js
           tests/unit/entry-translation.test.js tests/unit/freshrss-client.test.js
-      - run: npm run build
-      - name: Compile installer
-        run: |
-          $bundle = (Get-Item dist/reader-*/Tidings).FullName
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DAppVersion=$env:VERSION" "/DBundle=$bundle" packaging/windows.iss
-          if ($LASTEXITCODE) { throw 'Installer compilation failed' }
+          tests/unit/windows-packaging.test.js
+      - name: Build app and compile installer
+        run: npm run build:win
       - name: Fetch the pinned upgrade fixture for this repository
         if: github.repository == 'K-zhaochao/TidingsPro' && github.event_name == 'workflow_dispatch'
         env:

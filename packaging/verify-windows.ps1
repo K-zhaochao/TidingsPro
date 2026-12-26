@@ -1,5 +1,9 @@
 $ErrorActionPreference = 'Stop'
 $setup = Get-Item "dist/TidingsPro-$env:VERSION-Windows-x64-Setup.exe"
+$hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+if ((Get-Content dist/SHA256SUMS.txt -Raw).Trim() -cne "$hash  $($setup.Name)") {
+    throw 'Installer checksum mismatch'
+}
 $dest = Join-Path $env:RUNNER_TEMP 'Tidings 测试'
 $profileDir = Join-Path $env:RUNNER_TEMP ('测试阅读库 ' + [guid]::NewGuid())
 $exe = Join-Path $dest 'Tidings.exe'
@@ -35,5 +39,3 @@ if ($uninstall.ExitCode -ne 0 -or (Test-Path $exe)) { throw 'Uninstall failed' }
 foreach ($file in 'tidings-data.json','tidings-entries.sqlite3','tidings-notes.sqlite3') {
     if (!(Test-Path "$profileDir/$file")) { throw "Uninstall removed $file" }
 }
-$hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  $($setup.Name)" | Set-Content dist/SHA256SUMS.txt -Encoding ascii

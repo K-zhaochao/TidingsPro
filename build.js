@@ -6,9 +6,11 @@ const mac = process.platform === 'darwin';
 if (!mac && process.platform !== 'win32') throw Error('Build on macOS or Windows.');
 const macTargets = { arm64: 'Apple-Silicon', x64: 'Intel' };
 const requested = process.argv[2];
-if (requested && (!mac || !Object.hasOwn(macTargets, requested))) {
-  throw Error('On macOS, choose arm64 or x64.');
+const installer = !mac && requested === '--installer';
+if (requested && !installer && (!mac || !Object.hasOwn(macTargets, requested))) {
+  throw Error('Use arm64 or x64 on macOS, or --installer on Windows x64.');
 }
+const compiler = installer ? require('./packaging/windows-resources').findCompiler() : null;
 const out = path.resolve('dist');
 fs.mkdirSync(out, { recursive: true });
 const staging = fs.mkdtempSync(path.join(out, 'reader-'));
@@ -121,6 +123,10 @@ async function build() {
   }
   fs.rmSync(app, { recursive: true });
   console.log(path.relative(process.cwd(), bundle));
+  if (installer) {
+    const file = await require('./packaging/windows-resources').compileInstaller(compiler, bundle, out);
+    console.log(path.relative(process.cwd(), file));
+  }
 }
 
 build().catch(error => {
