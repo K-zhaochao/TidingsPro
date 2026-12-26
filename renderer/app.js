@@ -574,6 +574,7 @@ function updateArticleToolbarState(content = appData.content?.[state.activeArtic
   set('openExternal', { disabled: !url });
   set('star', { disabled: !content || isBrief, text: content?.starred ? '★' : '☆' });
   $('#btnStar')?.classList.toggle('starred', !!content?.starred);
+  $('#btnStar')?.setAttribute('aria-pressed', String(!!content?.starred));
   set('readMode', { disabled: !content });
   set('copyLink', { disabled: !url });
   set('copyTitleLink', { disabled: !url });
@@ -3027,7 +3028,7 @@ function articleListQuerySpec() {
             ? (appData.feedsRaw || []).filter((feed) => (feed.accountId || '') === accountId).map((feed) => feed.id)
             : []));
   return {
-    view: state.view,
+    view: state.showFavorites ? 'all' : state.view,
     feedIds,
     ...(accountId !== null ? { accountId } : {}),
     ...(state.showFavorites ? { starred: true } : {}),
@@ -3349,7 +3350,10 @@ function entryHasTruncatedCopies(id) {
     const visibleCount = Array.isArray(item?.copies)
       ? item.copies.length
       : (Array.isArray(item?.duplicateIds) ? item.duplicateIds.length : 1);
-    return item?.hasMoreCopies === true || Number(item?.totalCopyCount) > visibleCount;
+    // A write changes just one account. A combined row spanning multiple
+    // accounts needs the same re-query as a truncated copy group.
+    const mixedAccounts = item.copies?.some((copy) => (copy.accountId || '') !== (item.copies[0].accountId || ''));
+    return mixedAccounts || item?.hasMoreCopies === true || Number(item?.totalCopyCount) > visibleCount;
   });
 }
 
@@ -3457,12 +3461,13 @@ function currentListItems() {
   if (state.showRadar) {
     items = currentRadarItems();
   } else if (state.showFavorites) {
-    items = collectAllArticles().filter((article) => article.starred);
+    const favorites = api?.queryEntries ? appData.articles?.[state.view]?.items || [] : collectAllArticles();
+    items = favorites.filter((article) => article.starred);
   } else {
     const set = appData.articles?.[state.view] || appData.articles?.articles;
     items = set?.items || [];
   }
-  if (!state.showRadar) items = withPendingRadarItem(items, state.view);
+  if (!state.showRadar && !state.showFavorites) items = withPendingRadarItem(items, state.view);
   if (state.activeFeedId) items = items.filter((article) => itemFeedIds(article).includes(state.activeFeedId));
   if (state.activeCategoryId) {
     const feedIds = activeCategoryFeedIds();
@@ -4484,8 +4489,9 @@ function updateFeedSelection() {
       active = feedAction === 'favorite' ? state.showFavorites : feedAction === 'notes' ? state.showNotes : state.showRadar;
       if (feedAction === 'favorite') {
         const badge = node.querySelector('.ffe-num');
-        const count = collectAllArticles().filter((article) => article.starred).length;
-        if (badge) badge.textContent = count || '';
+        const count = favoriteCount();
+        const label = count ? String(count) : '';
+        if (badge && badge.textContent !== label) badge.textContent = label;
         const row = state.feedTreeRows.find((row) => row.kind === 'favorite');
         if (row) row.count = count;
       }
@@ -4626,10 +4632,17 @@ function filteredFeedTreeRows(rows = []) {
   return result;
 }
 
+function favoriteCount() {
+  const counts = appData.favoriteCounts;
+  if (!counts) return collectAllArticles().filter((article) => article.starred).length;
+  const account = directSyncAccount();
+  return account ? counts.byAccount[account.id] || 0 : counts.total;
+}
+
 function feedTreeRows() {
   const rows = [];
   if (!isMedia(state.view)) {
-    rows.push({ kind: 'favorite', count: collectAllArticles().filter((article) => article.starred).length });
+    rows.push({ kind: 'favorite', count: favoriteCount() });
     rows.push({ kind: 'notes' });
     rows.push({ kind: 'radar', count: currentRadarItems().length });
   }
@@ -7942,7 +7955,7 @@ function renderPictures(body) {
         <button class="usage-btn" id="btnPictureBack">${esc(t('picture.back'))}</button>
         <div class="pic-detail-title"><strong>${esc(active.title)}</strong><span>${esc(active.author)}</span></div>
         <div class="pic-detail-actions">
-          <button class="icon-btn ${active.starred ? 'starred' : ''}" id="btnPictureStar" title="${esc(t('actions.star'))}" aria-label="${esc(t('actions.star'))}">${active.starred ? '★' : '☆'}</button>
+          <button class="icon-btn ${active.starred ? 'starred' : ''}" id="btnPictureStar" aria-pressed="${!!active.starred}" title="${esc(t('actions.star'))}" aria-label="${esc(t('actions.star'))}">${active.starred ? '★' : '☆'}</button>
           <button class="usage-btn media-open" data-url="${esc(active.link || active.src)}">${esc(t('picture.openOriginal'))}</button>
         </div>
       </div>
@@ -7969,19 +7982,11 @@ function renderPictureCard(picture) {
 }
 
 async function togglePictureStar(id) {
-  const picture = appData.pictures?.find((item) => item.id === id);
+  const picture = runtimeIndex.mediaById.get(id)?.item;
   if (!picture) return;
   const previous = !!picture.starred;
   const needsAuthoritativeReload = entryHasTruncatedCopies(id);
-  const applyStarred = (starred) => {
-    picture.starred = starred;
-    const content = appData.content?.[id];
-    if (content) content.starred = starred;
-    collectAllArticles().filter((article) => article.id === id).forEach((article) => { article.starred = starred; });
-  };
-  applyStarred(!previous);
-  renderPictures($('#contentBody'));
-  renderFeeds();
+  setLocalStar(id, !previous);
   if (api) {
     try {
       const updated = await run(t('actions.star'), () => api.toggleStar(id));
@@ -7989,12 +7994,10 @@ async function togglePictureStar(id) {
         await reloadTruncatedCopyProjection();
         return;
       }
-      applyStarred(updated?.starred ?? !previous);
+      setLocalStar(id, updated?.starred ?? !previous);
     } catch {
-      applyStarred(previous);
+      setLocalStar(id, previous);
     }
-    renderPictures($('#contentBody'));
-    renderFeeds();
   }
 }
 
@@ -8984,20 +8987,49 @@ async function toggleStar() {
   await toggleArticleStar(id);
 }
 
-async function toggleArticleStar(id) {
+function starSource(id) {
+  ensureRuntimeIndex();
+  return runtimeIndex.articleCopies.get(id)?.[0] || runtimeIndex.mediaById.get(id)?.item || appData.content?.[id];
+}
+
+function setLocalStar(id, starred) {
+  const source = starSource(id);
+  if (!source) return;
+  const previous = !!source.starred;
+  for (const article of collectArticleCopies(id)) article.starred = starred;
+  const media = runtimeIndex.mediaById.get(id)?.item;
+  if (media) media.starred = starred;
   const content = appData.content?.[id];
-  const previous = !!content?.starred;
+  if (content) content.starred = starred;
+  if (previous !== starred && appData.favoriteCounts) {
+    const counts = appData.favoriteCounts;
+    const accountId = source.accountId || source.copies?.find((copy) => copy.id === id)?.accountId
+      || rawFeed(source.feedId)?.accountId || '';
+    const delta = starred ? 1 : -1;
+    counts.total = Math.max(0, counts.total + delta);
+    counts.byAccount[accountId] = Math.max(0, (counts.byAccount[accountId] || 0) + delta);
+  }
+  if (state.activePicture === id && state.view === 'pictures') {
+    const button = $('#btnPictureStar');
+    if (button) {
+      button.classList.toggle('starred', starred);
+      button.textContent = starred ? '★' : '☆';
+      button.setAttribute('aria-pressed', String(starred));
+    }
+  } else if (state.activeArticle === id && !isMedia(state.view)) {
+    updateArticleToolbarState(content);
+  }
+  if (previous === starred) return;
+  updateFeedSelection();
+  if (state.showFavorites) renderList({ stable: true });
+}
+
+async function toggleArticleStar(id) {
+  const source = starSource(id);
+  if (!source || source.isBrief) return;
+  const previous = !!source.starred;
   const needsAuthoritativeReload = entryHasTruncatedCopies(id);
-  const applyStarred = (starred) => {
-    if (content) content.starred = starred;
-    collectAllArticles().filter((article) => article.id === id).forEach((article) => { article.starred = starred; });
-    (appData.pictures || []).filter((item) => item.id === id).forEach((item) => { item.starred = starred; });
-    (appData.videos || []).filter((item) => item.id === id).forEach((item) => { item.starred = starred; });
-  };
-  applyStarred(!previous);
-  renderContent();
-  renderFeeds();
-  if (state.showFavorites) renderList();
+  setLocalStar(id, !previous);
   if (api) {
     try {
       const updated = await run(t('actions.star'), () => api.toggleStar(id));
@@ -9005,14 +9037,9 @@ async function toggleArticleStar(id) {
         await reloadTruncatedCopyProjection();
         return;
       }
-      applyStarred(updated?.starred ?? !previous);
-      renderContent();
-      if (state.showFavorites) renderList();
+      setLocalStar(id, updated?.starred ?? !previous);
     } catch {
-      applyStarred(previous);
-      renderContent();
-      renderFeeds();
-      if (state.showFavorites) renderList();
+      setLocalStar(id, previous);
     }
   }
 }
@@ -11985,7 +12012,9 @@ async function init() {
   if (api?.listSyncAccounts) await loadSyncAccounts({ silent: true }).catch(() => {});
   markSyncProjectionApplied(state.syncAccounts);
   applyCategoryDisplayMode();
+  applyStaticI18n();
   await switchView(resolveVisibleView('articles'));
+  applyFastTooltips();
   cancelSettingsWarm();
   await prepareSettingsLayout();
   $('#app')?.removeAttribute('inert');

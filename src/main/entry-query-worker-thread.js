@@ -277,18 +277,24 @@ function queryShellAggregate(options = {}) {
         SELECT
           type,
           MIN(is_read) OVER (PARTITION BY canonical_key) AS all_read,
+          MAX(is_starred) OVER (PARTITION BY canonical_key) AS any_starred,
           ROW_NUMBER() OVER (
             PARTITION BY canonical_key
             ORDER BY richness DESC, rowid ASC
           ) AS representative_rank
         FROM entries
       )
-      SELECT type, COUNT(*) AS total,
+      SELECT type, COUNT(*) AS total, SUM(any_starred) AS starred,
         SUM(CASE WHEN all_read = 0 THEN 1 ELSE 0 END) AS unread
       FROM ranked
       WHERE representative_rank = 1
       GROUP BY type
     `).all();
+    const starred = canonicalRows.reduce((count, row) => count + Number(row.starred || 0), 0);
+    const starsByAccount = starred ? db.prepare(`
+      SELECT account_id, COUNT(DISTINCT canonical_key) AS count
+      FROM entries WHERE is_starred = 1 GROUP BY account_id
+    `).all() : [];
     const feedRows = db.prepare(`
       SELECT feed_id, type, COUNT(*) AS total,
         SUM(CASE WHEN is_read = 0 THEN 1 ELSE 0 END) AS unread,
@@ -332,6 +338,10 @@ function queryShellAggregate(options = {}) {
       revision,
       views,
       feeds,
+      favoriteCounts: {
+        total: starred,
+        byAccount: Object.fromEntries(starsByAccount.map((row) => [row.account_id || '', Number(row.count)]))
+      },
       dockUnread: views.all.unread,
       cacheBytes: cacheBytes + smokeReportBytes
     };

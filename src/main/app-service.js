@@ -6101,7 +6101,13 @@ class TidingsService {
     const latestByFeed = new Map();
     const viewStats = new Map(VIEW_DEFS.map((view) => [view.key, { total: 0, unread: 0 }]));
     const feedViewStats = new Map();
+    const starsByAccount = new Map();
     for (const entry of entries) {
+      if (entry.starred) {
+        const accountId = entry.accountId || '';
+        if (!starsByAccount.has(accountId)) starsByAccount.set(accountId, new Set());
+        starsByAccount.get(accountId).add(canonicalEntryKey(entry) || `id:${entry.id}`);
+      }
       const timelineAt = timeValue(entryTimelineAt(entry));
       if (timelineAt > (latestByFeed.get(entry.feedId) || 0)) latestByFeed.set(entry.feedId, timelineAt);
       if (!feedViewStats.has(entry.feedId)) {
@@ -6236,6 +6242,10 @@ class TidingsService {
 
     return {
       views,
+      favoriteCounts: {
+        total: visibleEntries.reduce((sum, entry) => sum + (entry.starred ? 1 : 0), 0),
+        byAccount: Object.fromEntries([...starsByAccount].map(([id, keys]) => [id, keys.size]))
+      },
       sectionMeta,
       feeds,
       articles,
@@ -6369,6 +6379,7 @@ class TidingsService {
     }
     const snapshot = {
       views, sectionMeta, feeds, articles, content, videos: [], pictures: [],
+      favoriteCounts: aggregate.favoriteCounts,
       settingsNav: SETTINGS_NAV, settings: this.maskSettings(settings),
       platform: { ...this.platformCapabilities },
       dataStats: { cacheBytes: Number(aggregate.cacheBytes) || 0, cacheLimitMb: settings.data?.cacheLimitMb || DEFAULT_SETTINGS.data.cacheLimitMb },

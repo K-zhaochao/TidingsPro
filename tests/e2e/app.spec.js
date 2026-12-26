@@ -7860,6 +7860,55 @@ test('closes the large video player back to the previous list scroll position', 
   }
 });
 
+test('counts favorites outside loaded pages and opens all saved types without rebuilding the reader', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-e2e-saved-pages-'));
+  const store = new JsonStore(dataDir);
+  store.load();
+  const news = store.upsertFeed({ title: 'News', xmlUrl: 'http://127.0.0.1:1/news.xml', type: 'articles' });
+  store.upsertEntries(news.id, Array.from({ length: 215 }, (_, index) => ({
+    id: `saved-page-${index}`, title: `News Item ${index}`, type: 'articles',
+    publishedAt: new Date(Date.UTC(2026, 5, 30) - index * 60000).toISOString(),
+    link: `http://127.0.0.1:1/news/${index}`,
+    body: [{ type: 'p', text: 'Saved reader position' }]
+  })));
+  const other = store.upsertFeed({ title: 'Community', xmlUrl: 'http://127.0.0.1:1/community.xml', type: 'x' });
+  store.upsertEntries(other.id, [{
+    id: 'saved-community', title: 'Community favorite', type: 'x',
+    link: 'http://127.0.0.1:1/community', publishedAt: '2026-06-01T00:00:00Z', body: []
+  }]);
+  store.updateEntries(['saved-page-214', 'saved-community'], { starred: true, read: true });
+  store.updateSettings({ general: { hideRead: true } });
+  const app = await electron.launch({ args: ['.'], env: launchEnv(dataDir) });
+  try {
+    const page = await app.firstWindow();
+    const saved = page.locator('[data-feed-action="favorite"]');
+    const badge = saved.locator('.ffe-num');
+    await expect(badge).toHaveText('2');
+    await expect(page.locator('#listBody')).not.toContainText('News Item 214');
+    await saved.click();
+    await expect(page.locator('#listBody .art-item')).toHaveCount(2);
+    await expect(page.locator('#listBody')).toContainText('Community favorite');
+    await expect(page.locator('#listBody')).toContainText('News Item 214');
+    const reader = page.locator('.cb-wrap[data-entry-id="saved-page-214"]');
+    await expect(reader).toBeVisible();
+    const original = await reader.elementHandle();
+    const star = page.locator('#btnStar');
+    await expect(star).toHaveAttribute('aria-pressed', 'true');
+    await star.click();
+    await expect(badge).toHaveText('1');
+    await expect(page.locator('#listBody .art-item')).toHaveCount(1);
+    await expect(star).toHaveAttribute('aria-pressed', 'false');
+    expect(await original.evaluate((node) => node.isConnected)).toBe(true);
+    await expect.poll(() => page.evaluate(async () => (await window.tidings.getShellSnapshot()).favoriteCounts.total)).toBe(1);
+    await page.locator('#feedsTitle').click();
+    await expect(page.locator('#listBody')).toContainText('News Item 0');
+    await expect(page.locator('#listBody')).not.toContainText('Community favorite');
+  } finally {
+    await app.close();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
 test('keeps full media counts and marks only the selected query across pages without closing playback', async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-e2e-media-counts-'));
   const store = new JsonStore(dataDir);

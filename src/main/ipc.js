@@ -411,11 +411,15 @@ function registerIpc(service, hooks = {}) {
   handle('markRead', async (_event, entryId, read) => {
     const delayMs = testDelayMs('MARK_READ', allowTestApi);
     if (delayMs) await wait(delayMs);
-    return service.markRead(entryId, read);
+    const updated = await service.markRead(entryId, read);
+    return updated && { id: updated.id, read: !!updated.read };
   });
   handle('markEntriesRead', (_event, entryIds, read) => service.markEntriesRead(entryIds, read));
   handle('markFeedRead', (_event, feedId, read) => service.markFeedRead(feedId, read));
-  handle('toggleStar', (_event, entryId) => service.toggleStar(entryId));
+  handle('toggleStar', async (_event, entryId) => {
+    const updated = await service.toggleStar(entryId);
+    return updated && { id: updated.id, starred: !!updated.starred };
+  });
   handle('openBriefReference', async (_event, briefId, referenceNumber) => {
     const target = resolveBriefReference(service, briefId, referenceNumber);
     return {

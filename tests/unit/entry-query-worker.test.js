@@ -157,6 +157,21 @@ test('reports and resets completed worker storage calls and upsert volume', asyn
   });
 });
 
+test('counts saved canonical entries once globally and independently for each account', async () => {
+  const shared = { title: 'Shared', link: 'https://example.com/shared', starred: true };
+  const date = '2026-08-24T10:00:00Z';
+  await withWorker([
+    entry('local-one', date, { ...shared, feedId: 'local' }),
+    entry('local-two', date, { ...shared, feedId: 'duplicate' }),
+    entry('remote', date, { ...shared, accountId: 'r', feedId: 'remote' }),
+    entry('remote-two', date, { feedId: 'remote', accountId: 'r', starred: true }),
+    entry('different-title', date, { ...shared, title: 'Other', feedId: 'local' })
+  ], async (worker) => {
+    const aggregate = await worker.queryShellAggregate();
+    assert.deepEqual(aggregate.favoriteCounts, { total: 3, byAccount: { '': 2, r: 2 } });
+  });
+});
+
 test('computes shell and dock aggregates in the read-only worker without parsing payloads', async () => {
   const shared = {
     title: 'Shared',
