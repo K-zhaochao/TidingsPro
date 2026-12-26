@@ -1,0 +1,354 @@
+{
+  "system": "Linux x64",
+  "electron": "43.10.1",
+  "node": "v24.22.3",
+  "scripts": "1c462c4394507b6bd16f06df35a4b4156e3794a8",
+  "counts": [
+    10,
+    50,
+    200,
+    2000
+  ],
+  "measurements": [
+    {
+      "version": "2.0.0",
+      "source": "fb449e3fe23b9ed87239f0d4083bbca38a41e8d2",
+      "suite": "reader",
+      "trial": 1,
+      "generatedAt": "2026-12-26T08:56:16.476Z",
+      "failures": [
+        "10: first paragraph p95 180.5ms",
+        "200: long task 56.0ms",
+        "2000: long task 76.0ms"
+      ],
+      "rows": [
+        {"count": 10, "shellMs": 5.300000000745058, "shellBytes": 5683, "fullMs": 3.399999998509884, "fullBytes": 23355, "renderedRows": 10, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.799999999999955, "droppedFrames": 0, "clickFeedbackP95Ms": 2.400000002235174, "titleP95Ms": 2.5, "firstParagraphP95Ms": 180.5, "rapidSwitchFeedbackP95Ms": 1.5999999977648258, "rapidSwitchFinal": true, "loadedItemCount": 0, "lastItemReachable": true, "maxLongTaskMs": 0, "longTaskObserverAvailable": true, "markReadMs": 2.900000002235174, "searchResultP95Ms": 55.69999999925494, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 10, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 50, "shellMs": 1.4000000022351742, "shellBytes": 5684, "fullMs": 5.800000000745058, "fullBytes": 94696, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.700000000000045, "droppedFrames": 0, "clickFeedbackP95Ms": 2.7000000029802322, "titleP95Ms": 2.7000000029802322, "firstParagraphP95Ms": 61.69999999925494, "rapidSwitchFeedbackP95Ms": 2.599999997764826, "rapidSwitchFinal": true, "loadedItemCount": 50, "lastItemReachable": true, "maxLongTaskMs": 0, "longTaskObserverAvailable": true, "markReadMs": 2.899999998509884, "searchResultP95Ms": 56.69999999925494, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 11, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 200, "shellMs": 1.2000000029802322, "shellBytes": 5704, "fullMs": 13.899999998509884, "fullBytes": 366441, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.799999999999955, "droppedFrames": 2, "clickFeedbackP95Ms": 2.300000000745058, "titleP95Ms": 2.300000000745058, "firstParagraphP95Ms": 60.099999997764826, "rapidSwitchFeedbackP95Ms": 1.300000000745058, "rapidSwitchFinal": true, "loadedItemCount": 200, "lastItemReachable": true, "maxLongTaskMs": 56, "longTaskObserverAvailable": true, "markReadMs": 2.699999999254942, "searchResultP95Ms": 45.5, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 11, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 2000, "shellMs": 1.300000000745058, "shellBytes": 5722, "fullMs": 205, "fullBytes": 3670959, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.799999999999955, "droppedFrames": 1, "clickFeedbackP95Ms": 4.199999999254942, "titleP95Ms": 4.199999999254942, "firstParagraphP95Ms": 82, "rapidSwitchFeedbackP95Ms": 4.800000000745058, "rapidSwitchFinal": true, "loadedItemCount": 2000, "lastItemReachable": true, "maxLongTaskMs": 76, "longTaskObserverAvailable": true, "markReadMs": 2.600000001490116, "searchResultP95Ms": 38.600000001490116, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 11, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true}
+      ]
+    },
+    {
+      "version": "2.1.0",
+      "source": "1c462c4394507b6bd16f06df35a4b4156e3794a8",
+      "suite": "reader",
+      "trial": 1,
+      "generatedAt": "2026-12-26T08:56:35.636Z",
+      "failures": [
+        "200: long task 81.0ms",
+        "2000: long task 59.0ms"
+      ],
+      "rows": [
+        {"count": 10, "shellMs": 3.600000001490116, "shellBytes": 5727, "fullMs": 4.299999997019768, "fullBytes": 23399, "renderedRows": 10, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.799999999999955, "droppedFrames": 0, "clickFeedbackP95Ms": 3.5, "titleP95Ms": 3.5, "firstParagraphP95Ms": 33.900000002235174, "rapidSwitchFeedbackP95Ms": 1.199999999254942, "rapidSwitchFinal": true, "loadedItemCount": 0, "lastItemReachable": true, "maxLongTaskMs": 0, "longTaskObserverAvailable": true, "markReadMs": 2.300000000745058, "searchResultP95Ms": 54.19999999925494, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 10, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 50, "shellMs": 1.7999999970197678, "shellBytes": 5728, "fullMs": 6.300000000745058, "fullBytes": 94740, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.700000000000045, "droppedFrames": 0, "clickFeedbackP95Ms": 5, "titleP95Ms": 5, "firstParagraphP95Ms": 35.20000000298023, "rapidSwitchFeedbackP95Ms": 1, "rapidSwitchFinal": true, "loadedItemCount": 50, "lastItemReachable": true, "maxLongTaskMs": 0, "longTaskObserverAvailable": true, "markReadMs": 2.5, "searchResultP95Ms": 91, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 11, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 200, "shellMs": 24.899999998509884, "shellBytes": 5748, "fullMs": 17.800000000745058, "fullBytes": 366485, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.799999999999955, "droppedFrames": 2, "clickFeedbackP95Ms": 3.5, "titleP95Ms": 3.5, "firstParagraphP95Ms": 34.099999997764826, "rapidSwitchFeedbackP95Ms": 0.9000000022351742, "rapidSwitchFinal": true, "loadedItemCount": 200, "lastItemReachable": true, "maxLongTaskMs": 81, "longTaskObserverAvailable": true, "markReadMs": 2.5, "searchResultP95Ms": 44.80000000074506, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 15, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 2000, "shellMs": 1, "shellBytes": 5766, "fullMs": 112.90000000223517, "fullBytes": 3671003, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.799999999999955, "droppedFrames": 1, "clickFeedbackP95Ms": 1.5, "titleP95Ms": 1.6000000014901161, "firstParagraphP95Ms": 35.899999998509884, "rapidSwitchFeedbackP95Ms": 0.9000000022351742, "rapidSwitchFinal": true, "loadedItemCount": 2000, "lastItemReachable": true, "maxLongTaskMs": 59, "longTaskObserverAvailable": true, "markReadMs": 2.400000002235174, "searchResultP95Ms": 39.100000001490116, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 15, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true}
+      ]
+    },
+    {
+      "version": "2.0.0",
+      "source": "fb449e3fe23b9ed87239f0d4083bbca38a41e8d2",
+      "suite": "reader",
+      "trial": 2,
+      "generatedAt": "2026-12-26T08:56:58.192Z",
+      "failures": [],
+      "rows": [
+        {"count": 10, "shellMs": 1.300000000745058, "shellBytes": 5683, "fullMs": 4.199999999254942, "fullBytes": 23355, "renderedRows": 10, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.700000000000045, "droppedFrames": 0, "clickFeedbackP95Ms": 2.100000001490116, "titleP95Ms": 2.100000001490116, "firstParagraphP95Ms": 67, "rapidSwitchFeedbackP95Ms": 1.7000000029802322, "rapidSwitchFinal": true, "loadedItemCount": 0, "lastItemReachable": true, "maxLongTaskMs": 0, "longTaskObserverAvailable": true, "markReadMs": 2.2000000029802322, "searchResultP95Ms": 47.599999997764826, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 10, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 50, "shellMs": 1.2000000029802322, "shellBytes": 5684, "fullMs": 8.099999997764826, "fullBytes": 94696, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.700000000000045, "droppedFrames": 0, "clickFeedbackP95Ms": 2.099999997764826, "titleP95Ms": 2.099999997764826, "firstParagraphP95Ms": 52.600000001490116, "rapidSwitchFeedbackP95Ms": 1.2999999970197678, "rapidSwitchFinal": true, "loadedItemCount": 50, "lastItemReachable": true, "maxLongTaskMs": 0, "longTaskObserverAvailable": true, "markReadMs": 3.2999999970197678, "searchResultP95Ms": 48.599999997764826, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 11, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 200, "shellMs": 1, "shellBytes": 5704, "fullMs": 14.900000002235174, "fullBytes": 366441, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.700000000000045, "droppedFrames": 1, "clickFeedbackP95Ms": 1.7000000029802322, "titleP95Ms": 1.7000000029802322, "firstParagraphP95Ms": 62.399999998509884, "rapidSwitchFeedbackP95Ms": 1.300000000745058, "rapidSwitchFinal": true, "loadedItemCount": 200, "lastItemReachable": true, "maxLongTaskMs": 0, "longTaskObserverAvailable": true, "markReadMs": 2.600000001490116, "searchResultP95Ms": 53, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 11, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 2000, "shellMs": 1.2000000029802322, "shellBytes": 5722, "fullMs": 121.59999999776483, "fullBytes": 3670959, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.799999999999955, "droppedFrames": 1, "clickFeedbackP95Ms": 3.599999997764826, "titleP95Ms": 3.599999997764826, "firstParagraphP95Ms": 70.60000000149012, "rapidSwitchFeedbackP95Ms": 1.6000000014901161, "rapidSwitchFinal": true, "loadedItemCount": 2000, "lastItemReachable": true, "maxLongTaskMs": 0, "longTaskObserverAvailable": true, "markReadMs": 4.599999997764826, "searchResultP95Ms": 40.099999997764826, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 11, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true}
+      ]
+    },
+    {
+      "version": "2.1.0",
+      "source": "1c462c4394507b6bd16f06df35a4b4156e3794a8",
+      "suite": "reader",
+      "trial": 2,
+      "generatedAt": "2026-12-26T08:57:17.191Z",
+      "failures": [
+        "10: long task 61.0ms",
+        "2000: search long task 67.0ms"
+      ],
+      "rows": [
+        {"count": 10, "shellMs": 1.2000000029802322, "shellBytes": 5727, "fullMs": 3.699999999254942, "fullBytes": 23399, "renderedRows": 10, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.700000000000045, "droppedFrames": 0, "clickFeedbackP95Ms": 6.900000002235174, "titleP95Ms": 6.900000002235174, "firstParagraphP95Ms": 92, "rapidSwitchFeedbackP95Ms": 0.9000000022351742, "rapidSwitchFinal": true, "loadedItemCount": 0, "lastItemReachable": true, "maxLongTaskMs": 61, "longTaskObserverAvailable": true, "markReadMs": 1.4000000022351742, "searchResultP95Ms": 41.600000001490116, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 10, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 50, "shellMs": 2.899999998509884, "shellBytes": 5728, "fullMs": 6.800000000745058, "fullBytes": 94740, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.799999999999955, "droppedFrames": 0, "clickFeedbackP95Ms": 2, "titleP95Ms": 2.099999997764826, "firstParagraphP95Ms": 34.5, "rapidSwitchFeedbackP95Ms": 2, "rapidSwitchFinal": true, "loadedItemCount": 50, "lastItemReachable": true, "maxLongTaskMs": 0, "longTaskObserverAvailable": true, "markReadMs": 2.199999999254942, "searchResultP95Ms": 43.099999997764826, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 11, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 200, "shellMs": 4.5, "shellBytes": 5748, "fullMs": 13.5, "fullBytes": 366485, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.799999999999955, "droppedFrames": 0, "clickFeedbackP95Ms": 1.199999999254942, "titleP95Ms": 1.199999999254942, "firstParagraphP95Ms": 34.400000002235174, "rapidSwitchFeedbackP95Ms": 1.2999999970197678, "rapidSwitchFinal": true, "loadedItemCount": 200, "lastItemReachable": true, "maxLongTaskMs": 0, "longTaskObserverAvailable": true, "markReadMs": 2.699999999254942, "searchResultP95Ms": 47.20000000298023, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 15, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 2000, "shellMs": 1.1000000014901161, "shellBytes": 5766, "fullMs": 162.09999999776483, "fullBytes": 3671003, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.799999999999955, "droppedFrames": 2, "clickFeedbackP95Ms": 1.7999999970197678, "titleP95Ms": 1.7999999970197678, "firstParagraphP95Ms": 34, "rapidSwitchFeedbackP95Ms": 14.300000000745058, "rapidSwitchFinal": true, "loadedItemCount": 2000, "lastItemReachable": true, "maxLongTaskMs": 0, "longTaskObserverAvailable": true, "markReadMs": 9, "searchResultP95Ms": 42.69999999925494, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 15, "searchMaxLongTaskMs": 67, "searchLongTaskObserverAvailable": true}
+      ]
+    },
+    {
+      "version": "2.0.0",
+      "source": "fb449e3fe23b9ed87239f0d4083bbca38a41e8d2",
+      "suite": "reader",
+      "trial": 3,
+      "generatedAt": "2026-12-26T08:57:39.061Z",
+      "failures": [
+        "200: long task 100.0ms",
+        "2000: long task 70.0ms"
+      ],
+      "rows": [
+        {"count": 10, "shellMs": 1.2000000029802322, "shellBytes": 5683, "fullMs": 3.899999998509884, "fullBytes": 23355, "renderedRows": 10, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.800000000000068, "droppedFrames": 1, "clickFeedbackP95Ms": 3.399999998509884, "titleP95Ms": 3.399999998509884, "firstParagraphP95Ms": 52.70000000298023, "rapidSwitchFeedbackP95Ms": 1.300000000745058, "rapidSwitchFinal": true, "loadedItemCount": 0, "lastItemReachable": true, "maxLongTaskMs": 0, "longTaskObserverAvailable": true, "markReadMs": 1.5, "searchResultP95Ms": 76, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 10, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 50, "shellMs": 1.6000000014901161, "shellBytes": 5684, "fullMs": 5.800000000745058, "fullBytes": 94696, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.700000000000045, "droppedFrames": 1, "clickFeedbackP95Ms": 2.199999999254942, "titleP95Ms": 2.199999999254942, "firstParagraphP95Ms": 52.5, "rapidSwitchFeedbackP95Ms": 1.7000000029802322, "rapidSwitchFinal": true, "loadedItemCount": 50, "lastItemReachable": true, "maxLongTaskMs": 0, "longTaskObserverAvailable": true, "markReadMs": 2.7999999970197678, "searchResultP95Ms": 58, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 11, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 200, "shellMs": 2.199999999254942, "shellBytes": 5704, "fullMs": 13.900000002235174, "fullBytes": 366441, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.799999999999955, "droppedFrames": 0, "clickFeedbackP95Ms": 4.800000000745058, "titleP95Ms": 4.800000000745058, "firstParagraphP95Ms": 58.79999999701977, "rapidSwitchFeedbackP95Ms": 1.4000000022351742, "rapidSwitchFinal": true, "loadedItemCount": 200, "lastItemReachable": true, "maxLongTaskMs": 100, "longTaskObserverAvailable": true, "markReadMs": 2.300000000745058, "searchResultP95Ms": 39.399999998509884, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 11, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 2000, "shellMs": 1.2999999970197678, "shellBytes": 5722, "fullMs": 148, "fullBytes": 3670959, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.799999999999955, "droppedFrames": 0, "clickFeedbackP95Ms": 2.100000001490116, "titleP95Ms": 2.100000001490116, "firstParagraphP95Ms": 62, "rapidSwitchFeedbackP95Ms": 1.5, "rapidSwitchFinal": true, "loadedItemCount": 2000, "lastItemReachable": true, "maxLongTaskMs": 70, "longTaskObserverAvailable": true, "markReadMs": 2.399999998509884, "searchResultP95Ms": 70.40000000223517, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 11, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true}
+      ]
+    },
+    {
+      "version": "2.1.0",
+      "source": "1c462c4394507b6bd16f06df35a4b4156e3794a8",
+      "suite": "reader",
+      "trial": 3,
+      "generatedAt": "2026-12-26T08:57:58.334Z",
+      "failures": [],
+      "rows": [
+        {"count": 10, "shellMs": 6.800000000745058, "shellBytes": 5727, "fullMs": 4.100000001490116, "fullBytes": 23399, "renderedRows": 10, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.799999999999955, "droppedFrames": 2, "clickFeedbackP95Ms": 3.400000002235174, "titleP95Ms": 3.400000002235174, "firstParagraphP95Ms": 35.69999999925494, "rapidSwitchFeedbackP95Ms": 0.9000000022351742, "rapidSwitchFinal": true, "loadedItemCount": 0, "lastItemReachable": true, "maxLongTaskMs": 0, "longTaskObserverAvailable": true, "markReadMs": 2.399999998509884, "searchResultP95Ms": 87.09999999776483, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 10, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 50, "shellMs": 1.199999999254942, "shellBytes": 5728, "fullMs": 6.800000000745058, "fullBytes": 94740, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.700000000000045, "droppedFrames": 0, "clickFeedbackP95Ms": 1.5, "titleP95Ms": 1.5, "firstParagraphP95Ms": 35.19999999925494, "rapidSwitchFeedbackP95Ms": 1.7000000029802322, "rapidSwitchFinal": true, "loadedItemCount": 50, "lastItemReachable": true, "maxLongTaskMs": 0, "longTaskObserverAvailable": true, "markReadMs": 1.9000000022351742, "searchResultP95Ms": 54.69999999925494, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 11, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 200, "shellMs": 1.300000000745058, "shellBytes": 5748, "fullMs": 18.600000001490116, "fullBytes": 366485, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.800000000000068, "droppedFrames": 1, "clickFeedbackP95Ms": 3.400000002235174, "titleP95Ms": 3.400000002235174, "firstParagraphP95Ms": 36, "rapidSwitchFeedbackP95Ms": 1.199999999254942, "rapidSwitchFinal": true, "loadedItemCount": 200, "lastItemReachable": true, "maxLongTaskMs": 0, "longTaskObserverAvailable": true, "markReadMs": 2.900000002235174, "searchResultP95Ms": 49.80000000074506, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 15, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true},
+        {"count": 2000, "shellMs": 1.300000000745058, "shellBytes": 5766, "fullMs": 152.5, "fullBytes": 3671003, "renderedRows": 24, "renderedRowLimit": 24, "reusedSlots": true, "warmScrollP95Ms": 16.799999999999955, "droppedFrames": 0, "clickFeedbackP95Ms": 1.6000000014901161, "titleP95Ms": 1.6000000014901161, "firstParagraphP95Ms": 38.600000001490116, "rapidSwitchFeedbackP95Ms": 1.199999999254942, "rapidSwitchFinal": true, "loadedItemCount": 2000, "lastItemReachable": true, "maxLongTaskMs": 0, "longTaskObserverAvailable": true, "markReadMs": 2.5, "searchResultP95Ms": 56.69999999925494, "searchFinalItemReachable": true, "searchAllItemsReported": true, "searchRenderedRows": 15, "searchMaxLongTaskMs": 0, "searchLongTaskObserverAvailable": true}
+      ]
+    },
+    {
+      "version": "2.0.0",
+      "source": "fb449e3fe23b9ed87239f0d4083bbca38a41e8d2",
+      "suite": "media",
+      "trial": 1,
+      "generatedAt": "2026-12-26T08:58:30.610Z",
+      "failures": [
+        "videos/2000: scroll p95 33.3ms",
+        "videos/2000: long task 85.0ms",
+        "pictures/2000: scroll p95 33.2ms"
+      ],
+      "radar": {
+        "renderedRows": 26,
+        "scrollHeight": 46000,
+        "reusedSlots": true,
+        "lastEntryId": "radar-perf-499"
+      },
+      "rows": [
+        {"type": "videos", "count": 10, "renderedCards": 10, "virtualized": false, "totalScrollHeight": 1110, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 12.699999999254942, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 50, "renderedCards": 50, "virtualized": true, "totalScrollHeight": 2884, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 17, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 200, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 10802, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 11.699999999254942, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 2000, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 107102, "lastReachable": true, "warmScrollP95Ms": 33.30000000000018, "clickFeedbackMs": 16.5, "maxLongTaskMs": 85, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 10, "renderedCards": 10, "virtualized": false, "totalScrollHeight": 719, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 12.100000001490116, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 50, "renderedCards": 50, "virtualized": true, "totalScrollHeight": 3313, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 4.200000002980232, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 200, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 12452, "lastReachable": true, "warmScrollP95Ms": 16.800000000000182, "clickFeedbackMs": 4.899999998509884, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 2000, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 123602, "lastReachable": true, "warmScrollP95Ms": 33.19999999999982, "clickFeedbackMs": 5.199999999254942, "maxLongTaskMs": 0, "longTaskObserverAvailable": true}
+      ]
+    },
+    {
+      "version": "2.1.0",
+      "source": "1c462c4394507b6bd16f06df35a4b4156e3794a8",
+      "suite": "media",
+      "trial": 1,
+      "generatedAt": "2026-12-26T08:58:59.671Z",
+      "failures": [
+        "videos/200: long task 79.0ms"
+      ],
+      "radar": {
+        "renderedRows": 26,
+        "scrollHeight": 46000,
+        "reusedSlots": true,
+        "lastEntryId": "radar-perf-499"
+      },
+      "rows": [
+        {"type": "videos", "count": 10, "renderedCards": 10, "virtualized": false, "totalScrollHeight": 1110, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 11.800000000745058, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 50, "renderedCards": 50, "virtualized": true, "totalScrollHeight": 2884, "lastReachable": true, "warmScrollP95Ms": 16.700000000000045, "clickFeedbackMs": 13.400000002235174, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 200, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 10802, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 18.5, "maxLongTaskMs": 79, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 2000, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 107102, "lastReachable": true, "warmScrollP95Ms": 16.799999999999727, "clickFeedbackMs": 14.899999998509884, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 10, "renderedCards": 10, "virtualized": false, "totalScrollHeight": 719, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 3.699999999254942, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 50, "renderedCards": 50, "virtualized": true, "totalScrollHeight": 3313, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 4.699999999254942, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 200, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 12452, "lastReachable": true, "warmScrollP95Ms": 16.700000000000045, "clickFeedbackMs": 4.900000002235174, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 2000, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 123602, "lastReachable": true, "warmScrollP95Ms": 16.800000000000182, "clickFeedbackMs": 6.200000002980232, "maxLongTaskMs": 0, "longTaskObserverAvailable": true}
+      ]
+    },
+    {
+      "version": "2.0.0",
+      "source": "fb449e3fe23b9ed87239f0d4083bbca38a41e8d2",
+      "suite": "media",
+      "trial": 2,
+      "generatedAt": "2026-12-26T08:59:31.510Z",
+      "failures": [
+        "videos/2000: scroll p95 33.3ms",
+        "pictures/2000: scroll p95 33.3ms"
+      ],
+      "radar": {
+        "renderedRows": 26,
+        "scrollHeight": 46000,
+        "reusedSlots": true,
+        "lastEntryId": "radar-perf-499"
+      },
+      "rows": [
+        {"type": "videos", "count": 10, "renderedCards": 10, "virtualized": false, "totalScrollHeight": 1110, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 10.699999999254942, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 50, "renderedCards": 50, "virtualized": true, "totalScrollHeight": 2884, "lastReachable": true, "warmScrollP95Ms": 16.700000000000045, "clickFeedbackMs": 11.099999997764826, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 200, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 10802, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 11.300000000745058, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 2000, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 107102, "lastReachable": true, "warmScrollP95Ms": 33.30000000000018, "clickFeedbackMs": 13.400000002235174, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 10, "renderedCards": 10, "virtualized": false, "totalScrollHeight": 719, "lastReachable": true, "warmScrollP95Ms": 16.700000000000045, "clickFeedbackMs": 12.199999999254942, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 50, "renderedCards": 50, "virtualized": true, "totalScrollHeight": 3313, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 4.599999997764826, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 200, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 12452, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 5.400000002235174, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 2000, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 123602, "lastReachable": true, "warmScrollP95Ms": 33.30000000000018, "clickFeedbackMs": 5.5, "maxLongTaskMs": 0, "longTaskObserverAvailable": true}
+      ]
+    },
+    {
+      "version": "2.1.0",
+      "source": "1c462c4394507b6bd16f06df35a4b4156e3794a8",
+      "suite": "media",
+      "trial": 2,
+      "generatedAt": "2026-12-26T09:00:02.358Z",
+      "failures": [],
+      "radar": {
+        "renderedRows": 26,
+        "scrollHeight": 46000,
+        "reusedSlots": true,
+        "lastEntryId": "radar-perf-499"
+      },
+      "rows": [
+        {"type": "videos", "count": 10, "renderedCards": 10, "virtualized": false, "totalScrollHeight": 1110, "lastReachable": true, "warmScrollP95Ms": 16.700000000000045, "clickFeedbackMs": 13, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 50, "renderedCards": 50, "virtualized": true, "totalScrollHeight": 2884, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 12.099999997764826, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 200, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 10802, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 11.300000000745058, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 2000, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 107102, "lastReachable": true, "warmScrollP95Ms": 16.700000000000273, "clickFeedbackMs": 24.400000002235174, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 10, "renderedCards": 10, "virtualized": false, "totalScrollHeight": 719, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 13.200000002980232, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 50, "renderedCards": 50, "virtualized": true, "totalScrollHeight": 3313, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 4.699999999254942, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 200, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 12452, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 4.5, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 2000, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 123602, "lastReachable": true, "warmScrollP95Ms": 16.799999999999727, "clickFeedbackMs": 5.099999997764826, "maxLongTaskMs": 0, "longTaskObserverAvailable": true}
+      ]
+    },
+    {
+      "version": "2.0.0",
+      "source": "fb449e3fe23b9ed87239f0d4083bbca38a41e8d2",
+      "suite": "media",
+      "trial": 3,
+      "generatedAt": "2026-12-26T09:00:34.127Z",
+      "failures": [
+        "videos/2000: scroll p95 33.3ms",
+        "pictures/2000: scroll p95 33.3ms",
+        "pictures/2000: long task 103.0ms"
+      ],
+      "radar": {
+        "renderedRows": 26,
+        "scrollHeight": 46000,
+        "reusedSlots": true,
+        "lastEntryId": "radar-perf-499"
+      },
+      "rows": [
+        {"type": "videos", "count": 10, "renderedCards": 10, "virtualized": false, "totalScrollHeight": 1110, "lastReachable": true, "warmScrollP95Ms": 16.700000000000045, "clickFeedbackMs": 11.699999999254942, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 50, "renderedCards": 50, "virtualized": true, "totalScrollHeight": 2884, "lastReachable": true, "warmScrollP95Ms": 16.700000000000045, "clickFeedbackMs": 12.300000000745058, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 200, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 10802, "lastReachable": true, "warmScrollP95Ms": 16.700000000000273, "clickFeedbackMs": 11.300000000745058, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 2000, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 107102, "lastReachable": true, "warmScrollP95Ms": 33.30000000000018, "clickFeedbackMs": 16.600000001490116, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 10, "renderedCards": 10, "virtualized": false, "totalScrollHeight": 719, "lastReachable": true, "warmScrollP95Ms": 16.700000000000045, "clickFeedbackMs": 13.100000001490116, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 50, "renderedCards": 50, "virtualized": true, "totalScrollHeight": 3313, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 7.100000001490116, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 200, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 12452, "lastReachable": true, "warmScrollP95Ms": 16.700000000000045, "clickFeedbackMs": 4.699999999254942, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 2000, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 123602, "lastReachable": true, "warmScrollP95Ms": 33.30000000000018, "clickFeedbackMs": 6.600000001490116, "maxLongTaskMs": 103, "longTaskObserverAvailable": true}
+      ]
+    },
+    {
+      "version": "2.1.0",
+      "source": "1c462c4394507b6bd16f06df35a4b4156e3794a8",
+      "suite": "media",
+      "trial": 3,
+      "generatedAt": "2026-12-26T09:01:02.744Z",
+      "failures": [],
+      "radar": {
+        "renderedRows": 26,
+        "scrollHeight": 46000,
+        "reusedSlots": true,
+        "lastEntryId": "radar-perf-499"
+      },
+      "rows": [
+        {"type": "videos", "count": 10, "renderedCards": 10, "virtualized": false, "totalScrollHeight": 1110, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 15.399999998509884, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 50, "renderedCards": 50, "virtualized": true, "totalScrollHeight": 2884, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 12.600000001490116, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 200, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 10802, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 12, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "videos", "count": 2000, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 107102, "lastReachable": true, "warmScrollP95Ms": 16.799999999999727, "clickFeedbackMs": 12.199999999254942, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 10, "renderedCards": 10, "virtualized": false, "totalScrollHeight": 719, "lastReachable": true, "warmScrollP95Ms": 16.700000000000045, "clickFeedbackMs": 3.899999998509884, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 50, "renderedCards": 50, "virtualized": true, "totalScrollHeight": 3313, "lastReachable": true, "warmScrollP95Ms": 16.700000000000045, "clickFeedbackMs": 4.799999997019768, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 200, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 12452, "lastReachable": true, "warmScrollP95Ms": 16.799999999999955, "clickFeedbackMs": 5.199999999254942, "maxLongTaskMs": 0, "longTaskObserverAvailable": true},
+        {"type": "pictures", "count": 2000, "renderedCards": 60, "virtualized": true, "totalScrollHeight": 123602, "lastReachable": true, "warmScrollP95Ms": 16.700000000000273, "clickFeedbackMs": 4.600000001490116, "maxLongTaskMs": 0, "longTaskObserverAvailable": true}
+      ]
+    }
+  ],
+  "notes2.1.0": {
+    "fullSuite": [
+      {
+        "notes": 10,
+        "dom": 10,
+        "frameP95": 19.400000002235174,
+        "feedbackP95": 22.800000000745058,
+        "jumpP95": 17.299999997019768,
+        "sameBody": true,
+        "lastNote": true,
+        "maxLongTask": 0
+      },
+      {
+        "notes": 50,
+        "dom": 10,
+        "frameP95": 17.300000000745058,
+        "feedbackP95": 17.5,
+        "jumpP95": 79.20000000298023,
+        "sameBody": true,
+        "lastNote": true,
+        "maxLongTask": 68
+      },
+      {
+        "notes": 200,
+        "dom": 10,
+        "frameP95": 17.800000000745058,
+        "feedbackP95": 231,
+        "jumpP95": 20.900000002235174,
+        "sameBody": true,
+        "lastNote": true,
+        "maxLongTask": 265
+      },
+      {
+        "notes": 2000,
+        "dom": 10,
+        "frameP95": 21.900000002235174,
+        "feedbackP95": 18.800000000745058,
+        "jumpP95": 17.400000002235174,
+        "sameBody": true,
+        "lastNote": true,
+        "maxLongTask": 72
+      }
+    ],
+    "isolatedSuite": [
+      {
+        "notes": 10,
+        "dom": 10,
+        "frameP95": 17.400000002235174,
+        "feedbackP95": 17.399999998509884,
+        "jumpP95": 17.100000001490116,
+        "sameBody": true,
+        "lastNote": true,
+        "maxLongTask": 0
+      },
+      {
+        "notes": 50,
+        "dom": 10,
+        "frameP95": 17.899999998509884,
+        "feedbackP95": 17.399999998509884,
+        "jumpP95": 17.399999998509884,
+        "sameBody": true,
+        "lastNote": true,
+        "maxLongTask": 0
+      },
+      {
+        "notes": 200,
+        "dom": 10,
+        "frameP95": 17.300000000745058,
+        "feedbackP95": 17.5,
+        "jumpP95": 21.400000002235174,
+        "sameBody": true,
+        "lastNote": true,
+        "maxLongTask": 0
+      },
+      {
+        "notes": 2000,
+        "dom": 10,
+        "frameP95": 17.699999999254942,
+        "feedbackP95": 17.799999997019768,
+        "jumpP95": 17.199999999254942,
+        "sameBody": true,
+        "lastNote": true,
+        "maxLongTask": 0
+      }
+    ]
+  }
+}
