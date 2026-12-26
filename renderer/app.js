@@ -292,6 +292,7 @@ const state = {
   contentRenderToken: 0,
   readerScrollRestore: null,
   contentResizeObserver: null,
+  detachPlayerResize: null,
   selectionGeneration: 0,
   addProgressRequestId: '',
   addProgress: [],
@@ -5351,6 +5352,21 @@ function restoreListAnchor(body, anchor) {
   body.scrollTop += item.getBoundingClientRect().top - bodyTop - anchor.offset;
 }
 
+// Preserve nodes that remain in view, including their in-flight thumbnail
+// requests. Only recycle rows that crossed an edge of the virtual window.
+function rotateVirtualPool(container, pool, delta, size) {
+  if (!delta || Math.abs(delta) >= size || size !== pool.length) return;
+  if (delta > 0) {
+    const moved = pool.splice(0, delta);
+    pool.push(...moved);
+    container.append(...moved);
+  } else {
+    const moved = pool.splice(delta);
+    pool.unshift(...moved);
+    container.prepend(...moved);
+  }
+}
+
 function renderVirtualListWindow(force = false) {
   if (!state.listVirtualActive) return;
   const body = $('#listBody');
@@ -5374,20 +5390,7 @@ function renderVirtualListWindow(force = false) {
     state.listVirtualPool.push(row);
     windowEl.appendChild(row);
   }
-  const delta = start - previousStart;
-  if (!force && delta > 0 && delta < poolSize) {
-    for (let index = 0; index < delta; index += 1) {
-      const row = state.listVirtualPool.shift();
-      state.listVirtualPool.push(row);
-      windowEl.appendChild(row);
-    }
-  } else if (!force && delta < 0 && -delta < poolSize) {
-    for (let index = 0; index < -delta; index += 1) {
-      const row = state.listVirtualPool.pop();
-      state.listVirtualPool.unshift(row);
-      windowEl.prepend(row);
-    }
-  }
+  if (!force) rotateVirtualPool(windowEl, state.listVirtualPool, start - previousStart, poolSize);
   state.listVirtualStart = start;
   state.listVirtualPool.forEach((row, slot) => {
     const article = items[start + slot];
@@ -6710,6 +6713,7 @@ function renderContent() {
   app?.classList.remove('brief-detail');
   app?.classList.remove('radar-history-open');
   body.classList.remove('original-mode');
+  if (state.view !== 'videos') detachVideoPlayer();
   if (state.view === 'videos') {
     closeArticleFind();
     hideReaderRail();
@@ -7511,13 +7515,14 @@ function renderMediaVirtualWindow(force = false) {
   const items = state.mediaVirtualItems;
   const type = state.view;
   const metrics = mediaVirtualMetrics(body, type, items.length);
-  const firstVisibleRow = Math.max(0, Math.floor((body.scrollTop - metrics.paddingTop) / metrics.rowHeight));
+  const scrollTop = body.scrollTop;
+  const firstVisibleRow = Math.max(0, Math.floor((scrollTop - metrics.paddingTop) / metrics.rowHeight));
   const poolSize = Math.min(MEDIA_VIRTUAL_POOL_SIZE, items.length);
   const maxStart = Math.max(0, Math.ceil((items.length - poolSize) / metrics.columns) * metrics.columns);
   const layout = `${type}:${metrics.columns}:${metrics.rowHeight}`;
   const visibleStart = Math.max(0, (firstVisibleRow - MEDIA_VIRTUAL_OVERSCAN_ROWS) * metrics.columns);
   const visibleEndRow = Math.ceil(
-    (body.scrollTop + Math.max(1, body.clientHeight) - metrics.paddingTop) / metrics.rowHeight
+    (scrollTop + Math.max(1, body.clientHeight) - metrics.paddingTop) / metrics.rowHeight
   ) + MEDIA_VIRTUAL_OVERSCAN_ROWS;
   const visibleEnd = Math.min(items.length, Math.max(0, visibleEndRow) * metrics.columns);
   const visibleRange = `${visibleStart}:${visibleEnd}`;
@@ -7533,11 +7538,6 @@ function renderMediaVirtualWindow(force = false) {
     : Math.min(Math.floor(visibleStart / metrics.columns) * metrics.columns, maxStart);
   const end = Math.min(items.length, start + MEDIA_VIRTUAL_POOL_SIZE);
   const range = `${type}:${metrics.columns}:${metrics.rowHeight}:${start}:${end}`;
-  spacer.style.height = `${metrics.paddingTop + metrics.totalRows * metrics.rowHeight + metrics.paddingBottom}px`;
-  windowEl.style.setProperty('--media-columns', String(metrics.columns));
-  windowEl.style.setProperty('--media-gap', `${metrics.gap}px`);
-  windowEl.style.setProperty('--media-row-height', `${metrics.rowHeight}px`);
-  windowEl.style.transform = `translateY(${metrics.paddingTop + Math.floor(start / metrics.columns) * metrics.rowHeight}px)`;
   state.mediaVirtualMetrics = metrics;
   state.mediaVirtualStart = start;
   state.mediaVirtualLayout = layout;
@@ -7548,6 +7548,14 @@ function renderMediaVirtualWindow(force = false) {
     return;
   }
   state.mediaVirtualRange = range;
+  spacer.style.height = `${metrics.paddingTop + metrics.totalRows * metrics.rowHeight + metrics.paddingBottom}px`;
+  windowEl.style.setProperty('--media-columns', String(metrics.columns));
+  windowEl.style.setProperty('--media-gap', `${metrics.gap}px`);
+  windowEl.style.setProperty('--media-row-height', `${metrics.rowHeight}px`);
+  windowEl.style.transform = `translateY(${metrics.paddingTop + Math.floor(start / metrics.columns) * metrics.rowHeight}px)`;
+  if (!force && currentStart >= 0) {
+    rotateVirtualPool(windowEl, state.mediaVirtualPool, start - currentStart, poolSize);
+  }
   while (state.mediaVirtualPool.length < poolSize) {
     const card = document.createElement(type === 'videos' ? 'article' : 'div');
     state.mediaVirtualPool.push(card);
@@ -7556,10 +7564,17 @@ function renderMediaVirtualWindow(force = false) {
   state.mediaVirtualPool.forEach((card, slot) => {
     const item = items[start + slot];
     if (!item || start + slot >= end) {
-      card.hidden = true;
+      if (!card.hidden) {
+        cancelProxiedImageTasksWithin(card);
+        card.hidden = true;
+        card.replaceChildren();
+        delete card.dataset.renderKey;
+        delete card.dataset.videoId;
+        delete card.dataset.pictureId;
+      }
       return;
     }
-    card.hidden = false;
+    if (card.hidden) card.hidden = false;
     if (type === 'videos') patchVideoCard(card, item);
     else patchPictureCard(card, item);
   });
@@ -7642,7 +7657,13 @@ function renderMediaGrid(body, items, type) {
   renderMediaVirtualWindow(true);
 }
 
+function detachVideoPlayer() {
+  state.detachPlayerResize?.();
+  state.detachPlayerResize = null;
+}
+
 function renderVideos(body) {
+  detachVideoPlayer();
   const videos = visibleMediaItems(appData.videos || []);
   if (!videos.length) {
     clearVisibleFeedScope();
@@ -7784,6 +7805,7 @@ async function mountPlayerWebview(button, src) {
   const validation = api?.validateWebviewTarget
     ? await api.validateWebviewTarget(entryId, 'embed', src).catch(() => ({ allowed: false }))
     : { allowed: false };
+  if (!button.isConnected || state.activeVideo !== entryId) return;
   if (!validation?.allowed) {
     toast(t(webviewValidationErrorKey(validation?.code)), 'error');
     return;
@@ -7799,8 +7821,11 @@ async function mountPlayerWebview(button, src) {
     const observer = new ResizeObserver(() => syncPlayerWebviewSize(webview));
     const observedFrame = frame || webview.closest('.player-frame');
     if (observedFrame) observer.observe(observedFrame);
+    state.detachPlayerResize = () => observer.disconnect();
   } else {
-    window.addEventListener('resize', () => syncPlayerWebviewSize(webview));
+    const resize = () => syncPlayerWebviewSize(webview);
+    window.addEventListener('resize', resize);
+    state.detachPlayerResize = () => window.removeEventListener('resize', resize);
   }
 }
 
@@ -11779,17 +11804,25 @@ function wireGlobalEvents() {
     scheduleReaderNavigationUpdate();
     scheduleMediaVirtualRender();
   }, { passive: true });
-  window.addEventListener('resize', () => {
+  const resizePanes = () => {
     scheduleMediaVirtualRender();
     scheduleReaderRailLayout();
-  }, { passive: true });
-  if (window.ResizeObserver && $('#content')) {
-    state.contentResizeObserver = new ResizeObserver(() => {
-      scheduleMediaVirtualRender();
-      scheduleReaderRailLayout();
-    });
-    state.contentResizeObserver.observe($('#content'));
-  }
+    scheduleFeedTreeRender();
+    scheduleVirtualListRender();
+    if (state.globalSearchOpen && !state.globalSearchFrame) {
+      state.globalSearchFrame = requestAnimationFrame(() => {
+        state.globalSearchFrame = 0;
+        renderGlobalSearchWindow();
+      });
+    }
+  };
+  if (window.ResizeObserver) {
+    state.contentResizeObserver = new ResizeObserver(resizePanes);
+    for (const id of ['#content', '#listBody', '#feedsBody', '#globalSearchResults']) {
+      const pane = $(id);
+      if (pane) state.contentResizeObserver.observe(pane);
+    }
+  } else window.addEventListener('resize', resizePanes, { passive: true });
   document.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
     if (state.shortcutRecordingKey) {

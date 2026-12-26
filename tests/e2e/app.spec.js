@@ -358,7 +358,10 @@ test('keeps settings hidden until a dirty hidden projection is rebuilt', async (
   });
   try {
     const page = await app.firstWindow();
-    await page.locator('#btnSettings').waitFor({ state: 'attached' });
+    // Wait for the renderer to attach listeners, but not for the deliberately
+    // delayed article query or for the settings projection to finish.
+    await page.waitForLoadState('domcontentloaded');
+    await expect(page.locator('#app')).toHaveAttribute('aria-busy', 'true');
     const immediate = await page.locator('#btnSettings').evaluate((button) => {
       button.focus();
       button.click();
@@ -1778,6 +1781,9 @@ test('releases a pending thumbnail lane before reusing its virtual article row',
   const app = await electron.launch({ args: ['.'], env: launchEnv(dataDir) });
   try {
     const page = await app.firstWindow();
+    // Put exactly the first thumbnail in the viewport, independent of the
+    // native menu/title bar height on Linux and Windows.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 840));
     await expect(page.locator('.list-virtual-window')).toBeVisible();
     await expect.poll(() => pendingStarts, { timeout: 5000 }).toBe(1);
     expect(readyStarts).toHaveLength(0);
@@ -7645,6 +7651,20 @@ test('keeps macOS traffic lights clear of the primary view tabs', async () => {
   }
 });
 
+// The player needs public DNS validation before attachment. Resolve only
+// the fixture host in Main and keep Chromium from contacting a live player.
+async function mockPlayerDns(app, host) {
+  await app.evaluate((_, hostname) => {
+    const dns = process.getBuiltinModule('node:dns');
+    const lookup = dns.promises.lookup;
+    dns.promises.lookup = async (name, options) => {
+      if (name !== hostname) return lookup(name, options);
+      const record = { address: '93.184.216.34', family: 4 };
+      return options?.all ? [record] : record;
+    };
+  }, host);
+}
+
 test('injects embedded player only after clicking the video cover', async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-e2e-video-play-'));
   const store = new JsonStore(dataDir);
@@ -7684,10 +7704,11 @@ test('injects embedded player only after clicking the video cover', async () => 
     body: []
   }]);
   const app = await electron.launch({
-    args: ['.'],
+    args: ['.', '--host-resolver-rules=MAP www.youtube-nocookie.com ~NOTFOUND'],
     env: launchEnv(dataDir)
   });
   try {
+    await mockPlayerDns(app, 'www.youtube-nocookie.com');
     const page = await app.firstWindow();
     await page.locator('[aria-label="视频"]').click();
     await expect(page.locator('.video-card')).toHaveCount(2);
@@ -7733,17 +7754,15 @@ test('opens Bilibili embedded player inside the video view', async () => {
     body: []
   }]);
   const app = await electron.launch({
-    args: ['.'],
+    args: ['.', '--host-resolver-rules=MAP player.bilibili.com ~NOTFOUND'],
     env: launchEnv(dataDir)
   });
   try {
+    await mockPlayerDns(app, 'player.bilibili.com');
     const page = await app.firstWindow();
     await page.locator('[aria-label="视频"]').click();
     await expect(page.locator('.player-cover')).toHaveCount(0);
     await page.locator('.video-card', { hasText: 'Bilibili playable video' }).click();
-    console.log(await page.locator('.video-watch .player-cover').evaluate(n=>{
-      const arr=[];for(;n;n=n.parentElement){const rect=n.getBoundingClientRect();arr.push([n.className,rect.width,rect.height,getComputedStyle(n).visibility]);}return arr;
-    }));
     await expect(page.locator('.video-watch .player-cover')).toBeVisible();
     await page.locator('.video-watch .player-cover').click();
     await expect(page.locator('.player-frame webview.player-webview')).toHaveAttribute('src', /player\.bilibili\.com\/player\.html\?bvid=BV1xx411c7mD.*autoplay=0/);
@@ -7829,6 +7848,26 @@ test('keeps paged media DOM bounded and reaches entries after the first 200', as
     const page = await app.firstWindow();
     await page.locator('[aria-label="视频"]').click();
     await expect(page.locator('.media-virtual-window')).toBeVisible();
+    // A partial shift must preserve nodes and in-flight image loads in the overlap.
+    const reuse = await page.locator('#contentBody').evaluate(async (body) => {
+      const previous = new Map([...body.querySelectorAll('.video-card, .pic-card')].map((card) =>
+        [card.dataset.videoId || card.dataset.pictureId, card.querySelector('img')]));
+      const frame = () => new Promise(requestAnimationFrame);
+      const grid = body.querySelector('.media-virtual-window');
+      const row = parseFloat(getComputedStyle(grid).getPropertyValue('--media-row-height'));
+      const columns = Number(getComputedStyle(grid).getPropertyValue('--media-columns'));
+      body.scrollTop = Math.ceil(62 / columns) * row - body.clientHeight;
+      await frame();
+      await frame();
+      await frame();
+      const overlap = [...body.querySelectorAll('.video-card, .pic-card')].filter((card) =>
+        previous.has(card.dataset.videoId || card.dataset.pictureId));
+      return { count: overlap.length, previous: previous.size, reused: overlap.every((card) =>
+        previous.get(card.dataset.videoId || card.dataset.pictureId) === card.querySelector('img')) };
+    });
+    expect(reuse.count).toBeGreaterThan(0);
+    expect(reuse.count).toBeLessThan(reuse.previous);
+    expect(reuse.reused).toBe(true);
     await expect(page.locator('.video-card')).toHaveCount(60);
     await expect(page.locator('.video-card img').first()).toHaveAttribute('loading', 'lazy');
     await expect(page.locator('.video-card img').first()).toHaveAttribute('decoding', 'async');
