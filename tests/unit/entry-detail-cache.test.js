@@ -43,6 +43,7 @@ test('shared reads cannot overwrite or outlive a newer forced detail refresh', a
     const initial = cache.load('a', () => first.promise);
     const shared = cache.load('a', () => { throw new Error('duplicate fetch'); });
     assert.equal(initial, shared);
+    await Promise.resolve(); // the first read is now in flight
     const fresh = cache.load('a', () => second.promise, { refresh: true });
     const expected = { id: 'a', title: 'Updated' };
     if (finishRefreshFirst) {
@@ -58,6 +59,40 @@ test('shared reads cannot overwrite or outlive a newer forced detail refresh', a
     assert.deepEqual(await Promise.all([initial, shared, fresh]), [expected, expected, expected]);
     assert.equal(target.a, expected);
     assert.equal(cache.pending.size, 0);
+  }
+});
+
+test('refresh settles every waiter before a stalled read and skips superseded requests', async () => {
+  for (const fail of [false, true]) {
+    const target = {};
+    const cache = new EntryDetailCache(target);
+    const stalled = Promise.withResolvers();
+    const first = cache.load('a', () => stalled.promise);
+    await Promise.resolve();
+    let skippedCalls = 0;
+    const intermediate = cache.load('a', () => { skippedCalls++; }, { refresh: true });
+    const expected = { id: 'a', title: 'Latest' };
+    const error = new Error('Refresh failed');
+    const latest = cache.load('a', async () => {
+      if (fail) throw error;
+      return expected;
+    }, { refresh: true });
+    const waiting = [first, intermediate, latest];
+    const results = Promise.allSettled(waiting);
+    try {
+      await new Promise((resolve) => setImmediate(resolve));
+      const settled = await Promise.race([results, Promise.resolve('still waiting')]);
+      const outcome = fail ? { status: 'rejected', reason: error } : { status: 'fulfilled', value: expected };
+      assert.deepEqual(settled, waiting.map(() => outcome));
+      assert.equal(skippedCalls, 0);
+      assert.equal(cache.pending.size, 0);
+      assert.equal(target.a, fail ? undefined : expected);
+      if (fail) await cache.load('a', () => expected);
+    } finally {
+      stalled.resolve({ id: 'a', title: 'Old' });
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(target.a, expected);
   }
 });
 

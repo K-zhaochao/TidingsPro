@@ -61,26 +61,31 @@
     }
 
     load(id, fetch, { refresh = false } = {}) {
-      if (!refresh && this.pending.has(id)) return this.pending.get(id);
+      const previous = this.pending.get(id);
+      if (!refresh && previous) return previous.promise;
       if (!refresh && Object.hasOwn(this.target, id)) {
         this.touch(id);
         return Promise.resolve(this.target[id]);
       }
-      // A forced refresh can overtake the first read during extraction.
-      // All waiters follow the newer result, including a late failure.
-      const newer = () => this.pending.get(id) || this.target[id] || null;
-      const task = Promise.resolve().then(() => fetch(id)).then((detail) => {
-        if (this.pending.get(id) !== task) return newer();
-        this.put(detail);
-        return detail;
-      }, (error) => {
-        if (this.pending.get(id) !== task) return newer();
-        throw error;
-      }).finally(() => {
-        if (this.pending.get(id) === task) this.pending.delete(id);
-      });
+      // Switch existing waiters to the refresh immediately. Reading the cache
+      // when an old request finishes would lose the refresh's error or result.
+      const task = Promise.withResolvers();
       this.pending.set(id, task);
-      return task;
+      previous?.resolve(task.promise);
+      queueMicrotask(async () => {
+        if (this.pending.get(id) !== task) return;
+        try {
+          const detail = await fetch(id);
+          if (this.pending.get(id) !== task) return;
+          this.put(detail);
+          task.resolve(detail);
+        } catch (error) {
+          task.reject(error);
+        } finally {
+          if (this.pending.get(id) === task) this.pending.delete(id);
+        }
+      });
+      return task.promise;
     }
   };
 }));
