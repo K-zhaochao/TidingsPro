@@ -2749,35 +2749,11 @@ async function openGlobalSearchResult(index = state.globalSearchActiveIndex) {
   const result = state.globalSearchResults[index];
   if (!result) return;
   closeGlobalSearch({ restoreFocus: false });
-  if (result.kind === 'feed') {
-    const targetView = resolveVisibleView(result.viewType);
-    if (state.view !== targetView) await switchView(targetView);
-    await selectFeedScope(visibleFeedTreeItem(result.id) || rawFeed(result.id));
-    return;
-  }
-  const targetView = resolveVisibleView(result.viewType);
-  if (state.view !== targetView) await switchView(targetView);
-  state.activeFeedId = result.feedId || '';
-  state.activeAccountId = rawFeed(result.feedId)?.accountId || '';
-  state.activeCategoryId = '';
-  state.showFavorites = false;
-  state.showNotes = false;
-  state.showRadar = false;
-  resetUnreadListRetention();
-  const key = articleListQueryKey();
-  await loadArticleListPage({ reset: true });
-  if (articleListQueryKey() !== key || state.showRadar || state.showNotes) return;
-  // A result may be older than the initial feed page, or already read.
-  // Keep it directly reachable without loading all intervening pages.
-  const section = appData.articles?.[state.view];
-  if (section && !section.items.some((item) => item.id === result.id)) {
-    if (appliesUnreadFilter()) state.unreadRetainedReadIds.add(result.id);
-    section.items.unshift({ ...result, read: result.unread === false });
-    rebuildRuntimeIndex();
-  }
-  state.activeArticle = result.id;
-  renderAll();
-  openArticle(result.id, { passive: true, contentRendered: true });
+  const feed = rawFeed(result.kind === 'feed' ? result.id : result.feedId);
+  if (!feed) return;
+  return switchView(resolveVisibleView(result.viewType), {
+    feed, article: result.kind === 'article' ? result : null
+  });
 }
 
 function wireGlobalSearch() {
@@ -4814,10 +4790,10 @@ async function jumpToArticleFeed(article = null) {
   const feedId = current?.feedId || appData.content?.[state.activeArticle]?.feedId || '';
   const feed = rawFeed(feedId);
   if (!feed) return;
-  const targetView = current?.viewType === 'x' ? 'x' : state.view;
-  if (targetView && state.view !== targetView) await switchView(targetView);
-  await selectFeedScope(visibleFeedTreeItem(feedId) || feed);
-  if (!isMedia(state.view) && current?.id) openArticle(current.id, { passive: true });
+  const targetView = state.showFavorites
+    ? resolveVisibleView(current?.viewType || feed.type)
+    : (current?.viewType === 'x' ? resolveVisibleView('x') : state.view);
+  return switchView(targetView, { feed, article: current });
 }
 
 function visibleFeedTreeItem(id, kind = 'feed') {
@@ -5498,8 +5474,7 @@ function renderList(options = {}) {
         }
         const nextFeed = rawFeed(feedId) || selectedFeed;
         const nextView = visibleDestinationForFeed(nextFeed) || targetView;
-        await switchView(nextView);
-        await selectFeedScope(visibleFeedTreeItem(feedId) || nextFeed);
+        await switchView(nextView, { feed: nextFeed });
       });
       return;
     }
@@ -8059,7 +8034,7 @@ function wireMediaEmptyState(body, type) {
   updateRefreshActionButton(body.querySelector('#btnRefreshMediaEmpty'));
 }
 
-async function switchView(view) {
+async function switchView(view, destination = null) {
   const generation = beginScopeChange();
   if (isMedia(view) && !savedHead) savedHead = $('#contentHead').innerHTML;
   if (isMedia(view)) clearVisibleFeedScope();
@@ -8067,13 +8042,19 @@ async function switchView(view) {
   state.showFavorites = false;
   state.showNotes = false;
   state.showRadar = false;
-  state.activeFeedId = '';
+  // Choose the final scope before starting any IPC. A new navigation can
+  // then supersede the entire jump, even during a cross-view search.
+  state.activeFeedId = destination?.feed?.id || '';
+  if (state.activeFeedId) {
+    state.activeAccountId = destination.feed.accountId || '';
+    prioritizeFeedIcon(destination.feed);
+  }
   state.activeCategoryId = '';
   resetUnreadListRetention();
   state.translated = false;
   state.originalView = false;
   state.activePicture = '';
-  if (view !== 'videos') state.activeVideo = '';
+  if (view !== 'videos' || destination) state.activeVideo = '';
   $('#app').classList.toggle('media', isMedia(view));
   renderTabs({ stable: true });
   renderViewMeta();
@@ -8085,8 +8066,23 @@ async function switchView(view) {
       isMedia(view) ? loadMediaListPage({ reset: true }) : loadArticleListPage({ reset: true })
     ]);
     if (generation !== state.viewSwitchGeneration) return;
+    const target = !isMedia(view) && destination?.article;
+    const section = appData.articles?.[view];
+    if (target?.id && section && !section.items.some((item) => item.id === target.id)) {
+      // A deep result may be read or older than page one. Keep its summary
+      // without fetching intervening pages or copying a full article body.
+      if (appliesUnreadFilter()) state.unreadRetainedReadIds.add(target.id);
+      const unread = target.unread ?? !target.read;
+      section.items.unshift({
+        id: target.id, feedId: state.activeFeedId, feedIds: target.feedIds || [state.activeFeedId],
+        title: target.title, source: target.source || target.sourceTitle, date: target.date,
+        unread, read: !unread, starred: !!target.starred, viewType: target.viewType || view
+      });
+      rebuildRuntimeIndex();
+    }
     const items = isMedia(view) ? [] : currentListItems();
-    const first = items.find((item) => !item.isBrief) || items[0];
+    const first = (target && items.find((item) => item.id === target.id))
+      || items.find((item) => !item.isBrief) || items[0];
     renderFeeds();
     renderList();
     if (first) openArticle(first.id, { passive: true });
@@ -11540,8 +11536,7 @@ async function addSubscription() {
     const targetView = feedMediaView(addedFeed);
     const destination = visibleDestinationForFeed(addedFeed);
     if (targetView && destination) {
-      await switchView(destination);
-      await selectFeedScope(visibleFeedTreeItem(addedFeed.id) || addedFeed);
+      await switchView(destination, { feed: addedFeed });
     } else if (targetView) {
       state.activeFeedId = addedFeed.id;
       state.activeCategoryId = '';

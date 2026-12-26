@@ -136,3 +136,46 @@ test('Windows reading sessions bound article memory, keep active details and rel
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a cross-view search jump uses its target feed and yields to a newer tab selection', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-search-jump-'));
+  const store = new JsonStore(dir);
+  store.load();
+  const feeds = {};
+  for (const type of ['articles', 'x']) {
+    const feed = store.upsertFeed({ type, title: type, xmlUrl: 'http://127.0.0.1:1/' + type + '.xml' });
+    feeds[type] = feed.id;
+    store.upsertEntries(feed.id, [{
+      id: type + '-open', title: type + ' destination', type,
+      link: 'http://127.0.0.1:1/' + type, publishedAt: new Date().toISOString(),
+      text: type + ' body', body: [{ t: 'p', zh: type + ' body' }],
+      fullTextStatus: 'full', fullTextVersion: ARTICLE_EXTRACT_VERSION
+    }]);
+  }
+  store.entryStateDb.close();
+  const app = await electron.launch({ args: ['.'], env: {
+    ...process.env, TIDINGS_DATA_DIR: dir, TIDINGS_DISABLE_AUTO_REFRESH: '1',
+    TIDINGS_UI_LOCALE: 'zh-CN', TIDINGS_ENABLE_TEST_API: '1', TIDINGS_TEST_PLATFORM: 'win32'
+  } });
+  try {
+    const page = await app.firstWindow();
+    await expect(page.locator('#contentBody')).toContainText('articles body');
+    const navigation = await page.evaluate(async () => {
+      state.globalSearchResults = (await tidings.searchLibrary({ type: 'articles', query: 'x destination' })).items;
+      const first = openGlobalSearchResult(0);
+      const initial = [state.view, state.activeFeedId];
+      const last = switchView('articles');
+      await Promise.all([first, last]);
+      return { initial, final: [state.view, state.activeFeedId, state.activeArticle] };
+    });
+    expect(navigation).toEqual({ initial: ['x', feeds.x], final: ['articles', '', 'articles-open'] });
+    await expect(page.locator('#listBody')).toHaveAttribute('aria-busy', 'false');
+    await page.evaluate(() => openGlobalSearchResult(0));
+    await expect(page.locator('#contentBody')).toContainText('x body');
+    expect(await page.evaluate(() => [state.view, state.activeFeedId, state.activeArticle]))
+      .toEqual(['x', feeds.x, 'x-open']);
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

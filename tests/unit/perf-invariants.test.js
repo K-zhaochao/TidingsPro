@@ -306,7 +306,7 @@ test('low usage mode staggers background parse admission so parked workers do no
 
 test('cross-view switching overlaps tab feedback with the query and renders the final selection once', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../../renderer/app.js'), 'utf8');
-  const switchBody = source.match(/async function switchView\(view\) \{([\s\S]*?)\n\}\n\nfunction toggleReading/)?.[1] || '';
+  const switchBody = source.match(/async function switchView\(view, destination = null\) \{([\s\S]*?)\n\}\n\nfunction toggleReading/)?.[1] || '';
   const openBody = source.match(/function openArticle\(id, options = \{\}\) \{([\s\S]*?)\n\}\n\nasync function enrichActiveArticle/)?.[1] || '';
 
   assert.match(switchBody, /renderTabs\(\{ stable: true \}\);[\s\S]*await Promise\.all\(\[[\s\S]*nextFrame\(resolve\)[\s\S]*loadArticleListPage/);
