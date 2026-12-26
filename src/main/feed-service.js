@@ -1,6 +1,7 @@
 const Parser = require('rss-parser');
 const { decodeHTMLStrict } = require('entities');
 const { decodeTextBuffer } = require('./text-encoding');
+const { textExcerpt } = require('./entry-query-shared');
 const parseSrcset = require('parse-srcset');
 const sanitizeHtml = require('sanitize-html');
 const { articleRoot, parseFragment } = require('./html-fragment');
@@ -271,11 +272,6 @@ function readableTextFromHtml(html = '') {
 
 function sanitizeContent(html = '') {
   return sanitizeHtml(html || '', SANITIZE_OPTIONS);
-}
-
-function textExcerpt(text, len = 140) {
-  const clean = (text || '').replace(/\s+/g, ' ').trim();
-  return clean.length > len ? `${clean.slice(0, len - 1)}…` : clean;
 }
 
 // List snippets only need a short, escaped text projection. Avoid building

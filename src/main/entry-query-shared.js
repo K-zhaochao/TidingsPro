@@ -56,8 +56,28 @@ function plainTextExcerptFromHtml(html = '') {
 }
 
 function textExcerpt(text, len = 140) {
-  const clean = String(text || '').replace(/\s+/g, ' ').trim();
-  return clean.length > len ? `${clean.slice(0, len - 1)}…` : clean;
+  const source = String(text || '');
+  if (!Number.isSafeInteger(len)) len = 140;
+  if (!source || len <= 0) return '';
+  // Normalize only the prefix needed by the list. Expand it if leading
+  // whitespace or a long run of spaces would otherwise hide the next word.
+  let end = Math.min(source.length, len + 32);
+  let clean;
+  for (;;) {
+    const part = source.slice(0, end);
+    clean = (/[^\S ]|  /.test(part) ? part.replace(/\s+/g, ' ') : part).trim();
+    if (clean.length > len || end === source.length) break;
+    end = Math.min(source.length, end * 2);
+  }
+  if (clean.length > len) {
+    let cut = len - 1;
+    if (cut && clean.codePointAt(cut - 1) > 0xffff) cut--;
+    clean = clean.slice(0, cut) + '…';
+  }
+  // V8 can retain an entire article behind a small sliced string. Detach
+  // long inputs before saving the preview in the long-lived reading list.
+  return source.length > 1024 && source.length > clean.length * 2
+    ? Buffer.from(clean, 'utf16le').toString('utf16le') : clean;
 }
 
 function comparableEntryText(value = '') {
@@ -375,5 +395,6 @@ module.exports = {
   entryRichnessScore,
   entryTimelineAt,
   entryTimelineMs,
+  textExcerpt,
   timeValue
 };

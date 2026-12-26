@@ -2,6 +2,36 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { projectEntry, MAX_ENTRY_PROJECTION_BYTES } = require('../../src/main/entry-projection');
 const { JsonStore } = require('../../src/main/store');
+const { entryListProjectionHints, textExcerpt } = require('../../src/main/entry-query-shared');
+
+test('short excerpts normalize complete words even across long whitespace runs', () => {
+  const space = '\n \u00a0\t\u3000'.repeat(2000);
+  const items = [
+    '', space, '标题' + space, space + '小镇' + space + '湿地',
+    'x'.repeat(140) + space, 'x'.repeat(140) + space + 'end',
+    'a '.repeat(10000), '你好\n世界\t'.repeat(10000)
+  ];
+  for (const text of items) {
+    const clean = text.replace(/\s+/g, ' ').trim();
+    const expected = clean.length > 140 ? clean.slice(0, 139) + '…' : clean;
+    assert.equal(textExcerpt(text), expected);
+    assert.equal(entryListProjectionHints({ text, fullTextStatus: 'full' }).listExcerpt, expected);
+  }
+  assert.equal(textExcerpt('文字', 0), '');
+  assert.equal(textExcerpt('文字', NaN), '文字');
+});
+
+test('feed and reading-list previews never split an emoji at the truncation boundary', () => {
+  const feed = require('../../src/main/feed-service');
+  for (const len of [80, 140]) {
+    const title = '中'.repeat(len - 2);
+    const text = title + '🌿' + '文'.repeat(10000);
+    assert.equal(feed.textExcerpt(text, len), title + '…');
+    assert.equal(textExcerpt(text, len + 1), title + '🌿…');
+  }
+  const summary = '中'.repeat(138) + '🌿' + '文'.repeat(10000);
+  assert.equal(projectEntry({ id: 'one', summary }).listExcerpt, '中'.repeat(138) + '…');
+});
 
 test('in-place projection keeps the same bounded hints as the default projection', () => {
   const entry = {
