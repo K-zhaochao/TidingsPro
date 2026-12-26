@@ -137,7 +137,7 @@ if (!isMainThread && workerData?.notesWorker) {
         result = list(input);
       } else if (method === 'export') {
         const fs = require('node:fs');
-        const temporary = `${input.filePath}.${process.pid}.tmp`;
+        const temporary = require('./article-export').temporaryExportPath(input.filePath);
         const copy = input.copy;
         let file;
         let created = false;

@@ -108,7 +108,9 @@ const IMAGE_RESULT_CACHE_MAX_ENTRIES = 24;
 const IMAGE_RESULT_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const IMAGE_RESULT_CACHE_TTL_MS = 15 * 60 * 1000;
 const MAX_IMPORT_FILE_BYTES = 16 * 1024 * 1024;
-const PRIVATE_EXPORT_MODE = 0o600;
+const {
+  PRIVATE_EXPORT_MODE, safeFileName, temporaryExportPath, writePrivateExportFile, renderPdfHtml, printArticlePdf
+} = require('./article-export');
 const INITIAL_UNREAD_WINDOW_DAYS = DEFAULT_SETTINGS.general.initialUnreadWindowDays;
 const SUBSTANTIAL_FEED_TEXT_LENGTH = 500;
 const DOCK_ICON_PATHS = {
@@ -4230,41 +4232,8 @@ function productError(code, message, details = '') {
   return error;
 }
 
-let privateExportSequence = 0;
-
-function writePrivateExportFile(filePath, content, fileSystem = fs) {
-  privateExportSequence += 1;
-  const temporaryPath = path.join(
-    path.dirname(filePath),
-    `.${path.basename(filePath)}.${process.pid}.${Date.now()}.${privateExportSequence}.tmp`
-  );
-  try {
-    fileSystem.writeFileSync(temporaryPath, content, {
-      encoding: 'utf8',
-      mode: PRIVATE_EXPORT_MODE,
-      flag: 'wx'
-    });
-    fileSystem.chmodSync(temporaryPath, PRIVATE_EXPORT_MODE);
-    fileSystem.renameSync(temporaryPath, filePath);
-  } catch (error) {
-    try {
-      fileSystem.unlinkSync(temporaryPath);
-    } catch {}
-    throw error;
-  }
-}
-
 function typeLabelFor(settings = {}, type = 'articles') {
   return uiCopy(settings, type || 'articles');
-}
-
-function safeFileName(value = 'untitled', platform = process.platform) {
-  let name = String(value || 'untitled').replace(/[\\/:*?"<>|#]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 90) || 'untitled';
-  if (platform === 'win32') {
-    name = name.replace(/[ .]+$/g, '') || 'untitled';
-    if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name)) name = `_${name}`;
-  }
-  return name;
 }
 
 function audioFileExtension(entry = {}) {
@@ -4299,10 +4268,6 @@ function markdownUrl(value = '') {
   for (let index = 0; index < 3; index += 1) url = url.replace(/&amp;/gi, '&');
   url = url.replace(/>/g, '%3E');
   return url ? `<${url}>` : '';
-}
-
-function htmlEscape(value = '') {
-  return String(value || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
 function maskSecret(value = '') {
@@ -4446,19 +4411,6 @@ function entryMarkdown(entry, options = {}) {
   }
   if (!(entry.body || []).length && entry.text) lines.push(markdownEscape(entry.text), '');
   return lines.filter((line) => line !== undefined).join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
-}
-
-function markdownToHtml(markdown = '') {
-  const lines = String(markdown).split(/\n/);
-  return lines.map((line) => {
-    if (line.startsWith('# ')) return `<h1>${htmlEscape(line.slice(2))}</h1>`;
-    if (line.startsWith('## ')) return `<h2>${htmlEscape(line.slice(3))}</h2>`;
-    if (line.startsWith('- ')) return `<p>${htmlEscape(line)}</p>`;
-    if (line.startsWith('> ')) return `<blockquote>${htmlEscape(line.slice(2))}</blockquote>`;
-    const imageMatch = line.match(/^!\[[^\]]*\]\(([^)]+)\)/);
-    if (imageMatch) return `<p><img src="${htmlEscape(imageMatch[1])}"></p>`;
-    return line.trim() ? `<p>${htmlEscape(line)}</p>` : '<br>';
-  }).join('\n');
 }
 
 function normalizeBriefMarkdownCitations(markdown = '', references = []) {
@@ -9238,8 +9190,8 @@ class TidingsService {
     }
     fs.mkdirSync(dir, { recursive: true });
     const filePath = path.join(dir, `${safeFileName(entry.title, this.platform)}.md`);
-    fs.writeFileSync(filePath, entryMarkdown(entry, { description }), 'utf8');
-    return { filePath };
+    const destination = writePrivateExportFile(filePath, entryMarkdown(entry, { description }), this.fileSystem, { unique: true });
+    return { filePath: destination };
   }
 
   async exportEntryToMarkdown(entryId, options = {}) {
@@ -9248,7 +9200,7 @@ class TidingsService {
     const filePath = await this.exportFilePath(options.browserWindow, entry, 'markdown');
     if (!filePath) return { canceled: true };
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, entryMarkdown(entry), 'utf8');
+    writePrivateExportFile(filePath, entryMarkdown(entry), this.fileSystem);
     return { filePath };
   }
 
@@ -9277,10 +9229,7 @@ class TidingsService {
     const signal = AbortSignal.any([controller.signal, this.shutdownController.signal]);
     const timeout = setTimeout(() => controller.abort(), 30 * 60 * 1000);
     timeout.unref?.();
-    const temporaryPath = path.join(
-      path.dirname(result.filePath),
-      `.${path.basename(result.filePath)}.${process.pid}.${Date.now()}.download`
-    );
+    const temporaryPath = temporaryExportPath(result.filePath, 'download');
     let response;
     try {
       fs.mkdirSync(path.dirname(result.filePath), { recursive: true });
@@ -9332,18 +9281,8 @@ class TidingsService {
     const filePath = await this.exportFilePath(options.browserWindow, entry, 'pdf');
     if (!filePath) return { canceled: true };
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    const html = `<!doctype html><html><head><meta charset="utf-8"><style>
-      body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:36px;line-height:1.7;color:#222}
-      h1{font-size:28px} h2{font-size:20px;margin-top:24px} img{max-width:100%;border-radius:8px} blockquote{border-left:4px solid #ddd;padding-left:12px;color:#555}
-    </style></head><body>${markdownToHtml(entryMarkdown(entry))}</body></html>`;
-    const win = new this.BrowserWindow({ show: false, webPreferences: { offscreen: true } });
-    try {
-      await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-      const pdf = await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4' });
-      fs.writeFileSync(filePath, pdf);
-    } finally {
-      win.destroy();
-    }
+    const pdf = await printArticlePdf(this.BrowserWindow, renderPdfHtml(entry, entryMarkdown(entry)));
+    writePrivateExportFile(filePath, pdf, this.fileSystem);
     return { filePath };
   }
 

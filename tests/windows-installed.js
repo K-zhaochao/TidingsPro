@@ -61,11 +61,30 @@ async function main() {
         notes: (await window.tidings.listNotes({ entryId: id })).items.map((note) => note.thought)
       }), entryId);
       assert.deepEqual(data, { star: true, notes: [thought] });
+      const filtered = await page.evaluate(async () => ({
+        matches: (await window.tidings.listNotes({ color: 'yellow', query: '升级后保留' })).items.length,
+        other: (await window.tidings.listNotes({ color: 'blue', query: '升级后保留' })).items.length
+      }));
+      assert.deepEqual(filtered, { matches: 1, other: 0 });
+      await page.keyboard.press('Control+f');
+      await expect(page.locator('.article-find-input')).toBeFocused();
+      await page.locator('.article-find-input').fill('Hello');
+      await expect(page.locator('.article-find-count')).toHaveText('1/1');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#articleFind')).toHaveCount(0);
       await page.keyboard.press('Control+G');
       await expect(page.locator('#globalSearchInput')).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(page.locator('#globalSearchModal')).toBeHidden();
       if (stage === 'upgrade') {
+        const pdf = path.join(dir, '导出 测试.pdf');
+        await app.evaluate(({ dialog }, filePath) => {
+          dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+        }, pdf);
+        const exported = await page.evaluate((id) => window.tidings.exportEntryToPdf(id), entryId);
+        assert.equal(exported.filePath, pdf);
+        assert.equal(fs.readFileSync(pdf).subarray(0, 5).toString(), '%PDF-');
+        console.log('Verified PDF export and filtered notes');
         const size = await app.evaluate(({ BrowserWindow }) => {
           const win = BrowserWindow.getAllWindows()[0];
           win.setSize(980, 655);
