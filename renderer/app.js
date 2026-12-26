@@ -348,6 +348,7 @@ const platformInfo = () => appData.platform || DATA.platform || {
 const platformKey = (key) => (platformInfo().isWindows ? `${key}.windows` : key);
 const applyPlatformPresentation = () => {
   document.documentElement.dataset.platform = platformInfo().os || 'unknown';
+  if (platformInfo().isWindows) document.title = 'TidingsPro';
 };
 const currentLocale = () => I18N.normalizeLocale(appData.settings?.general?.language || 'en-US');
 const t = (key, params) => I18N.t(currentLocale(), key, params);
@@ -10168,7 +10169,7 @@ const SETTINGS_PANES = {
     <div class="set-card about-card">
       <div class="about-identity">
         <div class="about-logo">${esc(t('settings.about.mark'))}</div>
-        <div class="about-app-name">${esc(t('settings.about.appName'))}</div>
+        <div class="about-app-name">${esc(platformInfo().isWindows ? 'TidingsPro' : t('settings.about.appName'))}</div>
         <div class="set-model-meta">${esc(t('settings.about.version'))} ${esc(settings().about?.version || '1.0.0')} · ${esc(t('settings.about.subtitle'))}</div>
         <p>${esc(t(platformKey('settings.about.copy')))}</p>
       </div>

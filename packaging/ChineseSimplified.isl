@@ -1,0 +1,62 @@
+﻿[LangOptions]
+LanguageName=简体中文
+LanguageID=$0804
+DialogFontName=Microsoft YaHei UI
+DialogFontSize=9
+
+[Messages]
+SetupWindowTitle=安装 %1
+SetupAppTitle=安装
+SelectLanguageTitle=选择安装语言
+SelectLanguageLabel=请选择安装程序使用的语言。
+ButtonBack=上一步(&B)
+ButtonNext=下一步(&N)
+ButtonInstall=安装(&I)
+ButtonOK=确定
+ButtonCancel=取消
+ButtonYes=是(&Y)
+ButtonNo=否(&N)
+ButtonFinish=完成(&F)
+ButtonBrowse=浏览(&B)…
+ButtonWizardBrowse=浏览(&R)…
+ButtonNewFolder=新建文件夹(&M)
+WizardSelectDir=选择安装位置
+SelectDirDesc=要将 [name] 安装到哪里？
+SelectDirLabel3=安装程序会将 [name] 安装到以下文件夹。
+SelectDirBrowseLabel=点击“下一步”继续，或点击“浏览”选择其他文件夹。
+DiskSpaceGBLabel=至少需要 [gb] GB 可用磁盘空间。
+DiskSpaceMBLabel=至少需要 [mb] MB 可用磁盘空间。
+WizardSelectTasks=选择附加任务
+SelectTasksDesc=是否需要其他操作？
+SelectTasksLabel2=选择安装 [name] 时需要执行的附加任务，然后点击“下一步”。
+WizardReady=准备安装
+ReadyLabel1=现在可以将 [name] 安装到此电脑。
+ReadyLabel2a=点击“安装”开始，或点击“上一步”检查和修改设置。
+ReadyLabel2b=点击“安装”开始。
+ReadyMemoDir=安装位置：
+ReadyMemoTasks=附加任务：
+WizardPreparing=准备安装
+PreparingDesc=正在准备安装 [name]。
+WizardInstalling=正在安装
+InstallingLabel=正在安装 [name]，请稍候。
+StatusExtractFiles=正在解压文件…
+StatusCreateIcons=正在创建快捷方式…
+StatusCreateDirs=正在创建文件夹…
+StatusSavingUninstall=正在保存卸载信息…
+StatusRunProgram=正在完成安装…
+StatusRollback=正在撤销更改…
+FinishedHeadingLabel=[name] 安装完成
+FinishedLabelNoIcons=已安装 [name]。
+FinishedLabel=已安装 [name]，可以通过快捷方式启动。
+ClickFinish=点击“完成”退出安装程序。
+ExitSetupTitle=退出安装
+ExitSetupMessage=安装尚未完成。确定要退出吗？
+UninstallAppTitle=卸载
+UninstallAppFullTitle=卸载 %1
+ConfirmUninstall=确定要卸载 %1 吗？阅读库会保留在本机。
+UninstallStatusLabel=正在卸载 %1，请稍候。
+UninstalledAll=已成功卸载 %1。阅读库已保留。
+
+[CustomMessages]
+CreateDesktopIcon=创建桌面快捷方式(&D)
+LaunchProgram=启动 %1(&L)

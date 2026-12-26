@@ -20,6 +20,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          cache: npm
       - id: version
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
@@ -34,22 +35,20 @@ jobs:
           $bundle = (Get-Item dist/reader-*/Tidings).FullName
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DAppVersion=$env:VERSION" "/DBundle=$bundle" packaging/windows.iss
           if ($LASTEXITCODE) { throw 'Installer compilation failed' }
-      - name: Verify install and uninstall
+      - name: Fetch the pinned upgrade fixture for this repository
+        if: github.repository == 'K-zhaochao/TidingsPro' && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          $setup = Get-Item "dist/TidingsPro-$env:VERSION-Windows-x64-Setup.exe"
-          $dest = Join-Path $env:RUNNER_TEMP 'TidingsTest'
-          $install = Start-Process $setup.FullName -ArgumentList "/VERYSILENT /NORESTART /SUPPRESSMSGBOXES /DIR=`"$dest`"" -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw 'Installation failed' }
-          foreach ($file in 'Tidings.exe','resources/app/main.js','resources/app/node_modules/rss-parser/package.json') {
-            if (!(Test-Path "$dest/$file")) { throw "Missing $file" }
-          }
-          $remove = Start-Process "$dest/unins000.exe" -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
-          if ($remove.ExitCode -ne 0 -or (Test-Path "$dest/Tidings.exe")) { throw 'Uninstall failed' }
-          $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $($setup.Name)" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
-      - uses: actions/upload-artifact@v4
+          gh release download v2.0.0 --pattern TidingsPro-2.0.0-Windows-x64-Setup.exe
+          if ($LASTEXITCODE) { throw 'Previous release unavailable' }
+          "UPGRADE_FROM=2.0.0" >> $env:GITHUB_ENV
+      - name: Verify installed app, upgrade, restart and uninstall
+        run: ./packaging/verify-windows.ps1
+      - uses: actions/upload-artifact@v6
         with:
           name: windows-installer
+          compression-level: 0
           path: |
             dist/*-Setup.exe
             dist/SHA256SUMS.txt
@@ -62,7 +61,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v7
         with:
           name: windows-installer
       - name: Publish verified files

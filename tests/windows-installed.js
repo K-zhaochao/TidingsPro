@@ -1,0 +1,88 @@
+// Exercise the exact installed release, without enabling any app test APIs.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { _electron: electron, expect } = require('@playwright/test');
+const { JsonStore } = require('../src/main/store');
+const { ARTICLE_EXTRACT_VERSION } = require('../src/main/app-service');
+const { version } = require('../package.json');
+
+const [executablePath, dir, stage] = process.argv.slice(2);
+const entryId = 'windows-regression';
+const title = 'Windows 版本验证';
+const thought = '重启和升级后保留笔记';
+
+async function main() {
+  assert.equal(process.platform, 'win32');
+  assert.ok(['seed', 'upgrade', 'restart'].includes(stage));
+  const legacy = stage === 'seed' && process.env.UPGRADE_FROM === '2.0.0';
+  if (stage === 'seed') {
+    fs.mkdirSync(dir);
+    const store = new JsonStore(dir);
+    store.load();
+    const feed = store.upsertFeed({ title: 'Windows', xmlUrl: 'http://127.0.0.1:1/news.xml', category: '测试' });
+    store.upsertEntries(feed.id, [{
+      id: entryId, title, type: 'articles', read: false, publishedAt: new Date().toISOString(),
+      link: 'http://127.0.0.1:1/item', text: 'Hello Windows', body: [{ t: 'p', zh: 'Hello Windows' }],
+      fullTextStatus: 'full', fullTextVersion: ARTICLE_EXTRACT_VERSION
+    }]);
+    store.entryStateDb.close();
+  }
+  const started = performance.now();
+  const app = await electron.launch({
+    executablePath, cwd: path.dirname(executablePath), timeout: 45000,
+    env: { ...process.env, TIDINGS_DATA_DIR: dir, TIDINGS_UI_LOCALE: 'zh-CN', TIDINGS_DISABLE_AUTO_REFRESH: '1' }
+  });
+  try {
+    const page = await app.firstWindow({ timeout: 30000 });
+    await expect(page.locator('#contentTitle')).toHaveText(title, { timeout: 20000 });
+    console.log(stage, 'time to article (ms)', Math.round(performance.now() - started));
+    await expect(page.locator('#contentBody')).toContainText('Hello Windows');
+    const metadata = await app.evaluate(({ app, BrowserWindow }) => {
+      const window = BrowserWindow.getAllWindows()[0];
+      const prefs = window.webContents.getLastWebPreferences();
+      return { packaged: app.isPackaged, version: app.getVersion(), sandbox: prefs.sandbox, isolation: prefs.contextIsolation };
+    });
+    assert.deepEqual(metadata, { packaged: true, version: legacy ? '2.0.0' : version, sandbox: true, isolation: true });
+    assert.equal(await page.evaluate(() => typeof window.tidings.resetTestPerformanceMetrics), 'undefined');
+    if (!legacy) await expect(page).toHaveTitle('TidingsPro');
+    if (stage === 'seed') {
+      await page.evaluate(async ({ entryId, thought }) => {
+        await window.tidings.toggleStar(entryId);
+        await window.tidings.saveNote({
+          entryId, color: 'yellow', thought, anchor: { exact: 'Hello', prefix: '', suffix: ' Windows', start: 0 }
+        });
+        await window.tidings.updateSettings({ appearance: { theme: 'dark' } });
+      }, { entryId, thought });
+    } else {
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      const data = await page.evaluate(async (id) => ({
+        star: (await window.tidings.getEntryDetail(id)).starred,
+        notes: (await window.tidings.listNotes({ entryId: id })).items.map((note) => note.thought)
+      }), entryId);
+      assert.deepEqual(data, { star: true, notes: [thought] });
+      await page.keyboard.press('Control+G');
+      await expect(page.locator('#globalSearchInput')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#globalSearchModal')).toBeHidden();
+      if (stage === 'upgrade') {
+        const size = await app.evaluate(({ BrowserWindow }) => {
+          const win = BrowserWindow.getAllWindows()[0];
+          win.setSize(980, 655);
+          return win.getNormalBounds();
+        });
+        fs.writeFileSync(path.join(dir, 'expected-size.json'), JSON.stringify(size));
+      } else {
+        const size = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getNormalBounds());
+        const expected = JSON.parse(fs.readFileSync(path.join(dir, 'expected-size.json')));
+        assert.ok(Math.abs(size.width - expected.width) <= 1 && Math.abs(size.height - expected.height) <= 1);
+      }
+    }
+  } finally {
+    await app.close();
+  }
+  if (!legacy) assert.ok(fs.existsSync(path.join(dir, 'window-state.json')));
+  console.log('Verified', stage);
+}
+
+main().catch((error) => { console.error(error); process.exitCode = 1; });

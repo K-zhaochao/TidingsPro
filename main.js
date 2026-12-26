@@ -1,6 +1,7 @@
-const { app, BrowserWindow, Menu, shell, protocol, powerMonitor, session, dialog, clipboard, nativeTheme, crashReporter } = require('electron');
+const { app, BrowserWindow, screen, Menu, shell, protocol, powerMonitor, session, dialog, clipboard, nativeTheme, crashReporter } = require('electron');
 const path = require('path');
 const packageJson = require('./package.json');
+const { loadWindowPlacement, rememberWindowPlacement } = require('./src/main/window-state');
 const { StartupDiagnostics } = require('./src/main/startup-diagnostics');
 const dataDir = path.resolve(process.env.TIDINGS_DATA_DIR || path.join(app.getPath('appData'), 'TidingsReader'));
 require('node:fs').mkdirSync(dataDir, { recursive: true });
@@ -96,7 +97,7 @@ function handlePowerResume() {
   automaticRefreshWake?.();
 }
 
-app.setName('Tidings');
+app.setName(process.platform === 'win32' ? 'TidingsPro' : 'Tidings');
 if (process.platform === 'win32') app.setAppUserModelId('org.tidings.reader');
 protocol.registerSchemesAsPrivileged([{
   scheme: 'tidings-media',
@@ -125,7 +126,7 @@ function openFindInFocusedWindow() {
 }
 
 function shortcutActionForInput(input = {}) {
-  if (input.type !== 'keyDown' || input.isAutoRepeat || !service) return '';
+  if (input.type !== 'keyDown' || input.isAutoRepeat || input.isComposing || !service) return '';
   const event = {
     key: input.key,
     code: input.code,
@@ -198,11 +199,11 @@ function createWindow() {
   const themePreference = service?.data?.settings?.appearance?.theme || 'system';
   const darkBackground = themePreference === 'dark'
     || (themePreference === 'system' && nativeTheme?.shouldUseDarkColors);
+  const placement = process.platform === 'win32' ? loadWindowPlacement(dataDir, screen) : null;
+  if (placement) nativeTheme.themeSource = themePreference;
   const win = new BrowserWindow({
-    width: 1280,
-    height: 800,
-    minWidth: 900,
-    minHeight: 600,
+    ...(placement?.bounds || { width: 1280, height: 800, minWidth: 900, minHeight: 600 }),
+    ...(placement ? { icon: path.join(__dirname, 'src/main/assets/dock-icon.png'), title: 'TidingsPro' } : {}),
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     autoHideMenuBar: process.platform === 'win32',
     backgroundColor: darkBackground ? '#161616' : '#f7f7f7',
@@ -218,6 +219,10 @@ function createWindow() {
       additionalArguments: [`--tidings-test-api=${allowTestApi ? 'enabled' : 'disabled'}`]
     }
   });
+  if (placement) {
+    rememberWindowPlacement(win, dataDir);
+    if (placement.maximized) win.maximize();
+  }
   win.on('focus', () => service?.signalForegroundActivity?.());
 
   const storedWebviewTarget = (value) => matchesStoredWebviewUrl(value, service.data.entries);
@@ -440,6 +445,7 @@ if (hasSingleInstanceLock) app.whenReady().then(async () => {
     logService,
     performanceMonitor,
     onSettingsUpdated: () => {
+      if (process.platform === 'win32') nativeTheme.themeSource = service.data.settings.appearance.theme;
       dailyRadarScheduler?.reschedule();
       buildApplicationMenu();
     }

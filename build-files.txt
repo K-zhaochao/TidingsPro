@@ -87,6 +87,7 @@ src/main/startup-diagnostics.js
 src/main/store.js
 src/main/sync-account-service.js
 src/main/window-security.js
+src/main/window-state.js
 src/shared/ai-endpoint-policy.js
 src/shared/note-anchor.js
 src/shared/platform-capabilities.js

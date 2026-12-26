@@ -2103,7 +2103,7 @@ test('launches Tidings and renders core reader surfaces', async () => {
     env: launchEnv(dataDir)
   });
   const page = await app.firstWindow();
-  await expect(page).toHaveTitle('Tidings');
+  await expect(page).toHaveTitle(process.platform === 'win32' ? 'TidingsPro' : 'Tidings');
   await expect(page.locator('#app')).toHaveAttribute('aria-busy', 'false');
   await expect(page.locator('#app')).not.toHaveAttribute('inert', '');
   await expect(page.locator('#viewTabs')).toBeVisible();

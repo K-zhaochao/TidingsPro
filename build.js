@@ -108,6 +108,7 @@ async function build() {
   const bundle = path.join(staging, 'Tidings');
   fs.cpSync(path.resolve('node_modules/electron/dist'), bundle, { recursive: true });
   fs.renameSync(path.join(bundle, 'electron.exe'), path.join(bundle, 'Tidings.exe'));
+  await require('./packaging/windows-resources').writeWindowsResources(bundle);
   installApp(path.join(bundle, 'resources'));
   console.log(path.relative(process.cwd(), bundle));
 }
