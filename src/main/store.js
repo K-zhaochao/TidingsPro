@@ -24,6 +24,7 @@ const MAX_SYNC_MUTATIONS = 2000;
 const MAX_DUE_SYNC_MUTATIONS = 200;
 const CACHE_ENFORCEMENT_STEP_ITEMS = 256;
 const CACHE_ENFORCEMENT_STEP_CLEARS = 64;
+const CACHE_ENFORCEMENT_STEP_BYTES = 512 * 1024;
 const CACHE_ENFORCEMENT_STEP_MS = 8;
 const SYNC_MIGRATION_STATUSES = new Set(['pending', 'remote-confirmed', 'local-bound', 'reconciled', 'failed']);
 const entryReplacements = new WeakMap();
@@ -804,11 +805,14 @@ function createCacheEnforcementState(data = {}, options = {}) {
 function advanceCacheEnforcement(state, options = {}) {
   const maxItems = Math.max(1, Number(options.maxItems) || Number.MAX_SAFE_INTEGER);
   const maxClears = Math.max(1, Number(options.maxClears) || Number.MAX_SAFE_INTEGER);
+  const maxBytes = Math.max(1, Number(options.maxBytes) || Number.MAX_SAFE_INTEGER);
   const maxMs = Math.max(0, Number(options.maxMs) || Number.MAX_SAFE_INTEGER);
   const startedAt = performance.now();
   let processed = 0;
+  let scannedBytes = 0;
   const clearedEntries = [];
-  const shouldYield = () => processed >= maxItems || (options.maxMs && performance.now() - startedAt >= maxMs);
+  const shouldYield = () => processed >= maxItems || scannedBytes >= maxBytes
+    || (processed > 0 && options.maxMs && performance.now() - startedAt >= maxMs);
 
   while (state.phase === 'scan' && state.index < state.entryCount && !shouldYield()) {
     const order = state.index;
@@ -817,6 +821,9 @@ function advanceCacheEnforcement(state, options = {}) {
     // The projection cannot prove that historical content is re-fetchable.
     const bytes = state.protectDurableEntries || entry?.[DEFERRED_ENTRY_MARKER]
       ? 0 : entryCacheBytes(entry);
+    // UTF-8 sizing can flatten large V8 strings. Limit the bytes inspected
+    // in a turn as well as item count, always finishing at least one entry.
+    scannedBytes += bytes;
     state.total += bytes;
     if (bytes > 0) {
       state.sizes ??= new Float64Array(state.entryCount);
@@ -1721,6 +1728,7 @@ class JsonStore {
         const progress = advanceCacheEnforcement(state, {
           maxItems: CACHE_ENFORCEMENT_STEP_ITEMS,
           maxClears: CACHE_ENFORCEMENT_STEP_CLEARS,
+          maxBytes: CACHE_ENFORCEMENT_STEP_BYTES,
           maxMs: CACHE_ENFORCEMENT_STEP_MS
         });
         this.persistClearedCacheEntries(progress.clearedEntries);

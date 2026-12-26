@@ -1344,7 +1344,7 @@ test('scheduled cache enforcement matches synchronous stable oldest-first evicti
   assert.deepEqual(store.getData().smokeReports, expectedData.smokeReports);
 });
 
-test('rescheduling cache enforcement cancels stale candidates before a replacement entry can be cleared', async (t) => {
+test('rescheduling cache enforcement cancels stale candidates before a replacement entry can be cleared', { timeout: 10_000 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-store-cache-stale-generation-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const store = new JsonStore(dir, { deferEntryStateDb: true, cacheEnforcementDelayMs: 1 });
@@ -1358,17 +1358,21 @@ test('rescheduling cache enforcement cancels stale candidates before a replaceme
     body: []
   }));
   const batches = [];
+  const firstWrite = Promise.withResolvers();
   const adapter = new EntryPersistenceAdapter({
-    async applyEntryCommands(commands) { batches.push(commands); },
+    async applyEntryCommands(commands) {
+      batches.push(commands);
+      firstWrite.resolve();
+    },
     async flush() {}
   });
   store.attachEntryPersistence(adapter);
   store.writeNow = () => {};
 
   store.scheduleCacheEnforcement();
-  for (let attempt = 0; !batches.length && attempt < 200; attempt += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
+  // Wait for eviction itself. The number of turns depends on payload size.
+  store.cacheEnforcementTimer.ref();
+  await firstWrite.promise;
   assert.ok(batches.length > 0);
   const staleTask = store.getCacheEnforcementTask();
   const staleEntry = store.getData().entries.at(-1);
@@ -2583,4 +2587,22 @@ test('cache scans below budget never sort and sparse eviction respects timestamp
     { id: 'older-second', publishedAt: 1, contentHtml: payload }
   ];
   assert.deepEqual(enforceCacheLimit(data).clearedEntries.map((entry) => entry.id), ['older-first']);
+});
+
+test('background cache scans yield on payload bytes as well as record count', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-cache-byte-slice-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const store = new JsonStore(dir, { deferEntryStateDb: true });
+  store.loadMetadata();
+  const entries = Array.from({ length: 32 }, (_, i) => ({
+    id: 'text-' + i, contentHtml: '字'.repeat(i === 0 ? 200_000 : 50_000)
+  }));
+  store.getData().entries = entries;
+  const task = store.startCacheEnforcementTask();
+  assert.equal(store.cacheEnforcementState.index, 1);
+  const result = await task;
+  assert.equal(result.entries, 0);
+  assert.equal(result.bytesBefore, (200_000 + 31 * 50_000) * 3);
+  assert.equal(result.bytesAfter, result.bytesBefore);
+  assert.equal(store.hasPendingCacheEnforcement(), false);
 });
