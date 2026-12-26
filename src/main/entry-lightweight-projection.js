@@ -1,5 +1,5 @@
 const { entryListProjectionHints } = require('./entry-query-shared');
-const { projectEntry, MAX_ENTRY_IDENTITY_BYTES, DEFERRED_ENTRY_FIELDS } = require('./entry-projection');
+const { projectEntry, MAX_ENTRY_IDENTITY_BYTES, entryMetadata } = require('./entry-projection');
 
 const STRIPPED_ENTRY_JSON = `json_remove(payload,
   '$.contentHtml', '$.text', '$.body', '$.summary', '$.aiSummary',
@@ -137,11 +137,8 @@ function projectWorkerEntryRow(row, fallback) {
   for (const value of [summary, text, contentHtml]) {
     if (typeof value !== 'string' || /[\0\ud800-\udbff]/.test(value)) return fallback();
   }
-  const preview = {};
-  for (const key of Object.keys(entry)) {
-    if (key === '__proto__') return fallback();
-    if (!DEFERRED_ENTRY_FIELDS.includes(key)) preview[key] = entry[key];
-  }
+  if (Object.hasOwn(entry, '__proto__')) return fallback();
+  const preview = entryMetadata(entry);
   const hints = entryListProjectionHints({
     ...preview,
     summary: summary.slice(0, 4096),

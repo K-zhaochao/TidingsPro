@@ -677,3 +677,46 @@ test('ordinary replacements isolate entry containers and structured values', asy
   await adapter.flush();
   assert.deepEqual(submitted, [{ method: 'replaceEntries', args: [[expected]] }]);
 });
+
+test('new compact records and mixed refreshes keep full payloads and previously applied reading state', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-compact-payload-'));
+  const store = new JsonStore(dir, { deferEntryStateDb: true });
+  const worker = new EntryQueryWorker(dir);
+  t.after(async () => {
+    clearTimeout(store.cacheEnforcementTimer);
+    await worker.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  store.loadMetadata();
+  const loaded = await worker.loadEntries([], { lightweight: true });
+  store.attachEntryPersistence(new EntryPersistenceAdapter(worker));
+  await store.installLoadedEntries(loaded.entries, loaded);
+  const feed = store.upsertFeed({ title: 'Reading', xmlUrl: 'https://example.org/feed' });
+  const article = (id, text) => ({
+    id, title: id, type: 'articles', text, body: [{ t: 'p', zh: text }], link: 'https://example.org/' + id
+  });
+  const first = article('a', '第一次抓取');
+  store.upsertEntries(feed.id, [first, article('b', '第二篇')]);
+  assert.equal(store.data.entries[0].body, undefined);
+  assert.equal(store.data.entries[0].listExcerpt, first.text);
+  assert.equal(first.body[0].zh, first.text);
+  first.body[0].zh = 'Changed after queueing';
+  await store.flushEntryPersistence();
+  assert.equal((await worker.queryEntryPayload('a')).body[0].zh, '第一次抓取');
+
+  store.updateEntry('a', { read: true, starred: true });
+  const [a, b] = store.data.entries;
+  store.upsertEntries(feed.id, [article('c', '新增文章')]);
+  store.upsertEntries(feed.id, [article('a', '更新后的内容'), article('d', '又一篇')]);
+  await store.flushEntryPersistence();
+  assert.equal(store.data.entries[0], a);
+  assert.equal(store.data.entries[1], b);
+  assert.deepEqual(store.data.entries.map((entry) => entry.id), ['a', 'b', 'c', 'd']);
+  assert.ok(store.data.entries.every((entry) => entry.__tidingsDeferredPayload && !entry.body && !entry.text));
+  assert.equal(a.listExcerpt, '更新后的内容');
+  const updated = await worker.queryEntryPayload('a');
+  assert.equal(updated.read, true);
+  assert.equal(updated.starred, true);
+  assert.equal(updated.body[0].zh, '更新后的内容');
+  assert.equal((await worker.queryEntryPayload('d')).text, '又一篇');
+});

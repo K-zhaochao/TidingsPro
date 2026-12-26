@@ -8,6 +8,14 @@ const DEFERRED_ENTRY_FIELDS = [
 const MAX_ENTRY_PROJECTION_BYTES = 4 * 1024;
 const MAX_ENTRY_IDENTITY_BYTES = 2 * 1024;
 
+// Exclude DEFERRED_ENTRY_FIELDS as we copy. Deleting fields from every new
+// object leaves a much larger property dictionary in the resident list.
+function entryMetadata({
+  contentHtml, text, body, summary, aiSummary, translations, subtitles, attachments, images, media, ...metadata
+}) {
+  return metadata;
+}
+
 function mediaEvidence(entry = {}) {
   const media = Array.isArray(entry.media) ? entry.media : [];
   if (entry.type === 'audio' && (entry.audioUrl || media.some((item) => /^audio\//i.test(item?.type || '')))) return 'audio';
@@ -35,7 +43,7 @@ function projectEntry(entry = {}, hints = null, options = {}) {
   if (options.inPlace && identityBytes > MAX_ENTRY_PROJECTION_BYTES - 1024) {
     return projectEntry(entry, hints);
   }
-  const projection = options.inPlace ? entry : { ...entry };
+  const projection = options.inPlace ? entry : entryMetadata(entry);
   projection[DEFERRED_ENTRY_MARKER] = true;
   projection.__tidingsMediaEvidence = hints?.mediaEvidence
     || mediaEvidence(entry) || entry.__tidingsMediaEvidence || '';
@@ -60,7 +68,9 @@ function projectEntry(entry = {}, hints = null, options = {}) {
   });
   projection.listExcerpt = derived.listExcerpt || entry.listExcerpt || '';
   projection.listHasSubstantialContent = derived.listHasSubstantialContent ?? entry.listHasSubstantialContent ?? false;
-  for (const field of DEFERRED_ENTRY_FIELDS) delete projection[field];
+  if (options.inPlace) {
+    for (const field of DEFERRED_ENTRY_FIELDS) delete projection[field];
+  }
   if (Buffer.byteLength(JSON.stringify(projection)) <= MAX_ENTRY_PROJECTION_BYTES) return projection;
 
   const minimal = {
@@ -108,5 +118,6 @@ module.exports = {
   DEFERRED_ENTRY_FIELDS,
   MAX_ENTRY_IDENTITY_BYTES,
   MAX_ENTRY_PROJECTION_BYTES,
+  entryMetadata,
   projectEntry
 };

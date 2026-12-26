@@ -3329,7 +3329,17 @@ class JsonStore {
     } else {
       persistence?.upsertEntries(changedEntries);
     }
-    if (!(options.persistenceEntryIds instanceof Set)) this.compactPersistedEntries(changedEntries);
+    if (!(options.persistenceEntryIds instanceof Set)) {
+      // A batch of entirely new local entries has no published references.
+      // Once the writer has its snapshot, keep only the compact metadata in
+      // the appended slots. Existing entries must retain their identity.
+      if (inserted === changedEntries.length && this.entryPersistence?.worker?.queryEntryPayload) {
+        const start = data.entries.length - inserted;
+        for (let i = 0; i < inserted; i++) data.entries[start + i] = projectEntry(changedEntries[i]);
+      } else {
+        this.compactPersistedEntries(changedEntries);
+      }
+    }
     this.scheduleCacheEnforcement();
     this.save();
     return { inserted, autoRead };

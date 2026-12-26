@@ -1,8 +1,17 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { projectEntry, MAX_ENTRY_PROJECTION_BYTES } = require('../../src/main/entry-projection');
+const { projectEntry, entryMetadata, DEFERRED_ENTRY_FIELDS, MAX_ENTRY_PROJECTION_BYTES } = require('../../src/main/entry-projection');
 const { JsonStore } = require('../../src/main/store');
 const { entryListProjectionHints, textExcerpt } = require('../../src/main/entry-query-shared');
+
+test('metadata copies exclude exactly the deferred payload fields and leave their source intact', () => {
+  const metadata = { id: 'id', title: 'Title', custom: { property: true }, ['__proto__']: 'own field' };
+  const deferred = Object.fromEntries(DEFERRED_ENTRY_FIELDS.map((key) => [key, ['payload']]));
+  const source = { ...metadata, ...deferred };
+  assert.deepEqual(entryMetadata(source), metadata);
+  assert.deepEqual(source, { ...metadata, ...deferred });
+  assert.deepEqual(projectEntry(source), projectEntry({ ...source }, null, { inPlace: true }));
+});
 
 test('short excerpts normalize complete words even across long whitespace runs', () => {
   const space = '\n \u00a0\t\u3000'.repeat(2000);
