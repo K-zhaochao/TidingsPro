@@ -135,7 +135,9 @@ test('only the bundled starter uses Chinese category translations, even if a use
 });
 
 test('catalog adds keep categories, deduplicate batches and leave other subscriptions alone', async (t) => {
-  const service = await readerFixture(t, { parseFeed: async (url) => ({ entries: [], feedUrl: url }) });
+  const service = await readerFixture(t, { parseFeed: async (url) => ({
+    title: 'Publisher title', entries: [{ id: url, title: '内容', link: url, type: 'articles' }], feedUrl: url
+  }) });
   const first = directory.feeds[0];
   const second = directory.feeds.at(-1);
   const result = await service.addFeeds({ urls: [first.url, second.url, first.url], catalog: 'china' });
@@ -144,11 +146,17 @@ test('catalog adds keep categories, deduplicate batches and leave other subscrip
   for (const item of [first, second]) {
     const feed = service.data.feeds.find((feed) => feed.xmlUrl === item.url);
     assert.equal(feed.title, item.title);
+    assert.equal(service.data.entries.find((entry) => entry.feedId === feed.id).sourceTitle, item.title);
     assert.equal(service.data.categories.find((c) => c.id === feed.categoryId)?.name, directory.groupName(item.group, 'zh-CN'));
   }
   assert.equal((await service.addFeeds({ urls: [first.url], catalog: 'china' })).duplicates, 1);
   const other = await service.addFeeds({ urls: ['https://example.org/feed'], category: '个人', catalog: 'china' });
   assert.equal(other.added, 1);
+  const feed = service.data.feeds.find((item) => item.xmlUrl === 'https://example.org/feed');
+  assert.equal(feed.title, 'Publisher title');
+  service.updateFeed(feed.id, { title: '自己的名称' });
+  await service.refreshFeed(feed.id, { source: 'manual', fetchIcon: false });
+  assert.equal(feed.title, '自己的名称');
   assert.ok(service.data.categories.some((c) => c.name === '个人'));
 });
 

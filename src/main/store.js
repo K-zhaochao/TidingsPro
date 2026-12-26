@@ -3031,7 +3031,8 @@ class JsonStore {
     const next = {
       id,
       categoryId: category.id,
-      title: feed.title || feed.text || xmlUrl,
+      title: current?.manualTitle ? current.title : (feed.title || feed.text || xmlUrl),
+      ...(!remoteIdentity && (feed.manualTitle === true || current?.manualTitle) ? { manualTitle: true } : {}),
       text: feed.text || feed.title || xmlUrl,
       xmlUrl,
       htmlUrl: feed.htmlUrl || '',
@@ -3154,6 +3155,9 @@ class JsonStore {
       feed.categoryId = this.categoryForFeedMove(feed, patch.category || patch.categoryName).id;
     }
     const changingType = patch.type !== undefined && patch.type !== feed.type;
+    if (!feed.accountId && !feed.remoteId && patch.title !== undefined && patch.title !== feed.title) {
+      feed.manualTitle = !!String(patch.title || '').trim();
+    }
     for (const key of ['title', 'text', 'htmlUrl', 'iconUrl', 'iconSourceUrl', 'iconFetchedAt', 'iconLastAttemptAt', 'iconRetryAt', 'iconFailureCount', 'httpEtag', 'httpLastModified', 'nextRefreshAt', 'refreshRetryAt', 'serverRetryAt', 'refreshFailureCount', 'lastFetchedAt', 'lastAttemptAt', 'type', 'declaredType', 'status', 'error', 'manualType']) {
       if (patch[key] !== undefined) feed[key] = patch[key];
     }

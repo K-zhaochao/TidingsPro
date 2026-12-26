@@ -7411,7 +7411,7 @@ class TidingsService {
       );
       if (parsed.notModified) Object.assign(feed, validatorPatch);
       feed.nextRefreshAt = nextScheduledRefreshAt(feed, { nowMs: Date.now(), intervalMs });
-      feed.title = parsed.title || feed.title;
+      if (!feed.manualTitle || !feed.title) feed.title = parsed.title || feed.title;
       let previousIconSource = this.feedIconSourceFingerprint(feed);
       feed.htmlUrl = parsed.htmlUrl || feed.htmlUrl;
       this.invalidateFeedIconSourceIfChanged(feed, previousIconSource);
@@ -7464,7 +7464,7 @@ class TidingsService {
       if (!feed.manualType) feed.declaredType = parsed.declaredType || '';
       const writeResult = this.store.upsertEntries(
         feed.id,
-        parsed.entries.map((entry) => ({ ...entry, sourceTitle: parsed.title || feed.title })),
+        parsed.entries.map((entry) => ({ ...entry, sourceTitle: feed.title })),
         {
           existingById: options.entryIndex?.get(feed.id),
           preparedPersistence: true,
@@ -8633,7 +8633,10 @@ class TidingsService {
     const candidates = plans.filter((plan) => plan.disposition === 'candidate');
     await mapWithConcurrency(candidates, concurrency, async (plan) => {
       options.onProgress?.({ phase: 'item-start', index: plan.index, total: targets.length, input: plan.input });
-      const base = { xmlUrl: plan.input, title: plan.input, text: plan.input, category, ...catalogEntry(plan.input) };
+      const choice = catalogEntry(plan.input);
+      const base = choice
+        ? { xmlUrl: plan.input, ...choice, text: choice.title, manualTitle: true }
+        : { xmlUrl: plan.input, title: plan.input, text: plan.input, category };
       try {
         plan.feedInput = await resolveFeedInput(base, {
           mainlandMode: this.data.settings.network?.mainlandMode,
