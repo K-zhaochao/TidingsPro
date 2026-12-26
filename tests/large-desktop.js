@@ -1,7 +1,18 @@
 const { expect } = require('@playwright/test');
+const { ARTICLE_EXTRACT_VERSION } = require('../src/main/app-service');
 const { withDesktop } = require('./perf/desktop-app');
 
-function seedVideos(store) {
+function seedLibrary(store) {
+  const articles = store.upsertFeed({
+    category: '测试', title: '大屏文章', xmlUrl: 'http://127.0.0.1:1/articles.xml', type: 'articles'
+  });
+  store.upsertEntries(articles.id, Array.from({ length: 160 }, (_, index) => ({
+    id: `large-article-${index}`, title: `文章 ${index}`, type: 'articles',
+    publishedAt: new Date(Date.UTC(2026, 6, 17) - index * 60000).toISOString(),
+    link: `http://127.0.0.1:1/articles/${index}`, text: '正文', body: [{ t: 'p', zh: '正文' }],
+    fullTextStatus: 'full', fullTextVersion: ARTICLE_EXTRACT_VERSION
+  })));
+
   const feed = store.upsertFeed({
     category: '测试', title: '大屏视频', xmlUrl: 'http://127.0.0.1:1/videos.xml', type: 'videos'
   });
@@ -12,7 +23,18 @@ function seedVideos(store) {
   })));
 }
 
-async function verifyGrid(page) {
+async function verifyLists(page) {
+  const list = page.locator('#listBody');
+  const rows = list.locator('.art-item');
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await expect.poll(() => rows.count()).toBeGreaterThan(28);
+  await page.setViewportSize({ width: 1280, height: 780 });
+  await expect.poll(() => rows.count()).toBeLessThanOrEqual(25);
+  await list.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await expect(list.locator('[data-entry-id="large-article-159"]')).toBeInViewport();
+  await expect.poll(() => list.evaluate((el) => el.scrollHeight)).toBe(160 * 92);
+
+
   // The first 200 entries fit at 5K. A second page must arrive even if
   // there is no scrollbar to trigger a scroll event.
   await page.setViewportSize({ width: 5120, height: 2880 });
@@ -50,8 +72,8 @@ async function verifyGrid(page) {
   await expect(last).toBeInViewport();
 }
 
-function verifyLargeMediaGrid(executablePath) {
-  return withDesktop('tidings-large-media-', seedVideos, verifyGrid, executablePath);
+function verifyLargeDesktop(executablePath) {
+  return withDesktop('tidings-large-desktop-', seedLibrary, verifyLists, executablePath);
 }
 
-module.exports = { verifyLargeMediaGrid };
+module.exports = { verifyLargeDesktop };

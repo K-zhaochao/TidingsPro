@@ -5411,6 +5411,21 @@ function restoreListAnchor(body, anchor) {
   body.scrollTop += item.getBoundingClientRect().top - bodyTop - anchor.offset;
 }
 
+function resizeVirtualPool(container, pool, size, tag) {
+  // Unused flex rows still occupy scroll space if only marked as hidden.
+  // Release their thumbnail observers as soon as the viewport shrinks.
+  while (pool.length > size) {
+    const item = pool.pop();
+    cancelProxiedImageTasksWithin(item);
+    item.remove();
+  }
+  while (pool.length < size) {
+    const item = document.createElement(tag);
+    pool.push(item);
+    container.appendChild(item);
+  }
+}
+
 // Preserve nodes that remain in view, including their in-flight thumbnail
 // requests. Only recycle rows that crossed an edge of the virtual window.
 function rotateVirtualPool(container, pool, delta, size) {
@@ -5444,16 +5459,12 @@ function renderVirtualListWindow(force = false) {
   const previousStart = state.listVirtualStart;
   spacer.style.height = `${items.length * LIST_VIRTUAL_ROW_HEIGHT}px`;
   windowEl.style.transform = `translateY(${start * LIST_VIRTUAL_ROW_HEIGHT}px)`;
-  while (state.listVirtualPool.length < poolSize) {
-    const row = document.createElement('div');
-    state.listVirtualPool.push(row);
-    windowEl.appendChild(row);
-  }
+  resizeVirtualPool(windowEl, state.listVirtualPool, poolSize, 'div');
   if (!force) rotateVirtualPool(windowEl, state.listVirtualPool, start - previousStart, poolSize);
   state.listVirtualStart = start;
   state.listVirtualPool.forEach((row, slot) => {
     const article = items[start + slot];
-    if (!article || slot >= poolSize) {
+    if (!article) {
       row.hidden = true;
       row.removeAttribute('data-entry-id');
       row.removeAttribute('role');
@@ -7803,16 +7814,7 @@ function renderMediaVirtualWindow(force = false) {
   if (!force && currentStart >= 0) {
     rotateVirtualPool(windowEl, state.mediaVirtualPool, start - currentStart, poolSize);
   }
-  while (state.mediaVirtualPool.length > poolSize) {
-    const card = state.mediaVirtualPool.pop();
-    cancelProxiedImageTasksWithin(card);
-    card.remove();
-  }
-  while (state.mediaVirtualPool.length < poolSize) {
-    const card = document.createElement(type === 'videos' ? 'article' : 'div');
-    state.mediaVirtualPool.push(card);
-    windowEl.appendChild(card);
-  }
+  resizeVirtualPool(windowEl, state.mediaVirtualPool, poolSize, type === 'videos' ? 'article' : 'div');
   state.mediaVirtualPool.forEach((card, slot) => {
     const item = items[start + slot];
     if (!item || start + slot >= end) {

@@ -8031,8 +8031,8 @@ test('keeps full media counts and marks only the selected query across pages wit
   }
 });
 
-test('fills large video grids, pages without a scrollbar and releases extra cards on resize', async () => {
-  await require('../large-media-grid').verifyLargeMediaGrid();
+test('resizes article lists and fills large video grids even without a scrollbar', async () => {
+  await require('../large-desktop').verifyLargeDesktop();
 });
 
 test('keeps paged media DOM bounded and reaches entries after the first 200', async () => {
