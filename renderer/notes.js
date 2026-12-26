@@ -1,13 +1,20 @@
 /* Article annotations stay outside feed/provider state and use native CSS ranges. */
 const NOTE_COLORS = ['yellow', 'green', 'blue', 'purple', 'pink'];
-const noteUi = { query: '', color: '', pageRequest: 0, searchTimer: 0, generation: 0, index: null, notes: [], page: [], before: null, history: [], next: null, pending: null, selected: null, source: null, openRequest: 0 };
+const noteUi = { deferSelection: false, query: '', color: '', pageRequest: 0, searchTimer: 0, generation: 0, index: null, notes: [], page: [], before: null, history: [], next: null, pending: null, selected: null, source: null, openRequest: 0 };
 const noteYield = () => window.scheduler?.yield?.() || new Promise((resolve) => setTimeout(resolve, 0));
 function noteErrorKey(error) { return /\b(NOTE_INVALID|NOTE_STORAGE_FAILED|NOTE_ENTRY_MISSING)\b/.exec(error?.code || error?.message || '')?.[1] || 'NOTE_STORAGE_FAILED'; }
 function noteError(error) { toast(t(`notes.error.${noteErrorKey(error)}`), 'error'); }
 function noteColors(color) {
   return NOTE_COLORS.map((value) => `<button type="button" class="media-tip-btn note-color note-${value}${color === value ? ' selected' : ''}" data-note-color="${value}" aria-label="${esc(t(`notes.color.${value}`))}" title="${esc(t(`notes.color.${value}`))}" aria-pressed="${color === value}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8 3 3 7-7"/></svg></button>`).join('');
 }
-function dismissNotePopover() { $('#notePopover')?.remove(); }
+function dismissNotePopover() {
+  const popup = $('#notePopover');
+  if (!popup) return;
+  popup.remove();
+  if (noteUi.deferSelection) {
+    queueMicrotask(() => { if (noteUi.deferSelection) reconcileNoteSelection(); });
+  }
+}
 const noteHighlights = new Map();
 
 function attachNoteHighlight(note) {
@@ -312,6 +319,7 @@ function editNote(note, rect) {
   element.setAttribute('role', 'dialog');
   element.setAttribute('aria-label', t('notes.write'));
   element.dataset.entryId = note.entryId;
+  if (note.id) element.dataset.noteId = note.id;
   const fields = noteEditorFields();
   const quote = fields.querySelector('blockquote');
   if (note.anchor.exact) quote.textContent = note.anchor.exact;
@@ -353,6 +361,7 @@ function syncNotesLayout() {
   $('#listBody').setAttribute('aria-label', t(state.showNotes ? 'notes.title' : 'accessibility.articleList'));
   if (!state.showNotes) {
     clearTimeout(noteUi.searchTimer);
+    noteUi.deferSelection = false;
     noteUi.pageRequest += 1;
     noteUi.query = '';
     noteUi.color = '';
@@ -419,6 +428,7 @@ function showNoteThought(note, rect) {
   }
   const element = notePopover(rect);
   element.classList.add('note-reader');
+  element.dataset.noteId = note.id;
   const below = innerHeight - (rect?.bottom || 130) - 20;
   if (below >= 260) element.style.maxHeight = `${below}px`;
   element.dataset.entryId = note.entryId;
@@ -433,6 +443,7 @@ function showNoteThought(note, rect) {
   element.querySelector('[data-note-close]').focus({ preventScroll: true });
 }
 async function openNote(note, { thought = false } = {}) {
+  noteUi.deferSelection = false;
   const request = ++noteUi.openRequest;
   const selection = ++state.selectionGeneration;
   selectNoteRow(note);
@@ -563,6 +574,24 @@ function renderNotesTools(body) {
   };
 }
 
+// Updating a filter or finishing another save may remove the current row.
+// Wait for the draft to close before automatically changing its article.
+function reconcileNoteSelection() {
+  if (!state.showNotes) return;
+  noteUi.deferSelection = !!$('#notePopover textarea');
+  if (noteUi.deferSelection) return;
+  const selected = noteUi.page.find((note) => note.id === noteUi.selected?.id);
+  if (noteUi.page.length && (!selected || !noteUi.source)) openNote(selected || noteUi.page[0]);
+  else if (!noteUi.page.length) {
+    noteUi.openRequest += 1;
+    noteUi.selected = null;
+    noteUi.pending = null;
+    restoreNoteSource();
+    state.activeArticle = '';
+    renderContent();
+  }
+}
+
 async function renderNotesPage() {
   const body = $('#listBody');
   state.listVirtualActive = false;
@@ -605,23 +634,14 @@ async function renderNotesPage() {
           detachNoteHighlight(annotation);
           noteUi.notes = noteUi.notes.filter((item) => item.id !== note.id);
           if (noteUi.selected?.id === note.id) { noteUi.selected = null; CSS.highlights.delete('note-focus'); $('#noteContext')?.remove(); }
-          if (popup?.isConnected) popup.remove();
+          if (popup?.isConnected && popup.dataset.noteId === String(note.id)) dismissNotePopover();
           renderNotesPage();
         } catch (error) { noteError(error); }
       };
     });
     body.querySelector('[data-note-prev]')?.addEventListener('click', () => { noteUi.before = noteUi.history.pop() ?? null; renderNotesPage(); });
     body.querySelector('[data-note-next]')?.addEventListener('click', () => { noteUi.history.push(noteUi.before); noteUi.before = noteUi.next; renderNotesPage(); });
-    const selected = page.items.find((note) => note.id === noteUi.selected?.id);
-    if (page.items.length && (!selected || !noteUi.source)) openNote(selected || page.items[0]);
-    else if (!page.items.length) {
-      noteUi.openRequest += 1;
-      noteUi.selected = null;
-      noteUi.pending = null;
-      restoreNoteSource();
-      state.activeArticle = '';
-      renderContent();
-    }
+    reconcileNoteSelection();
   } catch (error) {
     if (!state.showNotes || request !== noteUi.pageRequest) return;
     body.innerHTML = `<div class="placeholder">${esc(t(`notes.error.${noteErrorKey(error)}`))}</div>`;

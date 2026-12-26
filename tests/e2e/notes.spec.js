@@ -431,6 +431,18 @@ test('notes combine title, quote, thought and color filters and recover the prev
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText('笔记 %_');
     await expect(page.locator('#contentBody')).toContainText(sentence);
+
+    await rows.first().locator('[data-note-edit]').click();
+    const draft = page.locator('#notePopover textarea');
+    await draft.fill('保持筛选时的草稿');
+    await input.fill('no matching passage');
+    await expect(page.locator('.notes-empty')).toBeVisible();
+    await expect(draft).toHaveValue('保持筛选时的草稿');
+    await page.locator('[data-note-cancel]').click();
+    await expect(page.locator('#contentBody')).not.toContainText(sentence);
+    await input.fill('');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('笔记 %_');
   } finally {
     await app.close();
     fs.rmSync(dir, { recursive: true, force: true });
