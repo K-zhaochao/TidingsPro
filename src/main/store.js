@@ -926,11 +926,13 @@ function inferDominantMediaView(entries = []) {
   return matching >= 2 && matching / recent.length >= 0.8 ? inferred : '';
 }
 
-function assignAutoFeedViews(data, feedIds) {
+function assignAutoFeedViews(data, feedIds, newGroups = null) {
   const ids = feedIds instanceof Set ? feedIds : new Set(feedIds || []);
   if (!ids.size) return;
-  const entriesByFeed = new Map([...ids].map((feedId) => [feedId, []]));
-  for (const entry of data.entries) entriesByFeed.get(entry.feedId)?.push(entry);
+  const entriesByFeed = newGroups || new Map([...ids].map((feedId) => [feedId, []]));
+  if (!newGroups) {
+    for (const entry of data.entries) entriesByFeed.get(entry.feedId)?.push(entry);
+  }
   for (const feed of data.feeds) {
     if (!ids.has(feed.id) || feed.manualType) continue;
     feed.type = inferFeedViewFromMetadata(feed, categoryNameFor(data, feed))
@@ -3402,17 +3404,15 @@ class JsonStore {
         let unreadCount = 0;
         for (const entry of entries) {
           const state = stateByRemoteId.get(entry.remoteId);
-          Object.assign(entry, {
-            feedId,
-            type: feedOwnsEntryType ? feedType : (entry.type || 'articles'),
-            read: state && Object.hasOwn(state, 'read') ? !!state.read : false,
-            starred: state && Object.hasOwn(state, 'starred') ? !!state.starred : false,
-            publishedAtInferred: !!entry.publishedAtInferred,
-            updatedAtInferred: !!entry.updatedAtInferred,
-            aiSummary: entry.aiSummary || '',
-            translations: entry.translations || {},
-            imageUrl: entry.imageUrl || ''
-          });
+          entry.feedId = feedId;
+          entry.type = feedOwnsEntryType ? feedType : (entry.type || 'articles');
+          entry.read = state && Object.hasOwn(state, 'read') ? !!state.read : false;
+          entry.starred = state && Object.hasOwn(state, 'starred') ? !!state.starred : false;
+          entry.publishedAtInferred = !!entry.publishedAtInferred;
+          entry.updatedAtInferred = !!entry.updatedAtInferred;
+          entry.aiSummary ||= '';
+          entry.translations ||= {};
+          entry.imageUrl ||= '';
           if (!feedOwnsEntryType) clearInvalidVideoTarget(entry);
           if (!entry.read) unreadCount += 1;
         }
@@ -3434,7 +3434,7 @@ class JsonStore {
           feed.serverRetryAt = '';
         }
       }
-      assignAutoFeedViews(data, affectedFeedIds);
+      assignAutoFeedViews(data, affectedFeedIds, groups);
       this.canonicalEntryRevision += inserted ? 1 : 0;
       const persistence = this.entryPersistenceTarget();
       if (typeof persistence?.upsertPreparedEntries === 'function') persistence.upsertPreparedEntries(insertedEntries);

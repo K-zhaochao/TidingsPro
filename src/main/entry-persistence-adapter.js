@@ -1,12 +1,6 @@
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { performance } = require('node:perf_hooks');
-function snapshotValue(value) {
-  if (Array.isArray(value)) return value.map(snapshotValue);
-  if (!value || typeof value !== 'object') return value;
-  const snapshot = {};
-  for (const [key, item] of Object.entries(value)) snapshot[key] = snapshotValue(item);
-  return snapshot;
-}
+const { snapshotValue } = require('./entry-snapshot');
 
 async function snapshotValuesChunked(values = [], options = {}) {
   const chunkSize = Math.max(1, Number(options.chunkSize) || 32);

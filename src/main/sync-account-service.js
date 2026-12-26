@@ -1041,8 +1041,15 @@ class SyncAccountService {
             audioUrl: audio?.url || '',
             audioMime: audio?.type || '',
             audioBytes: Math.max(0, Number(audio?.length) || 0),
-            snapshotRead: remoteState(item, 'read'),
-            snapshotStarred: remoteState(item, 'starred')
+            feedId: '',
+            sourceTitle: '',
+            publishedAtInferred: false,
+            updatedAtInferred: false,
+            aiSummary: '',
+            translations: {},
+            imageUrl: '',
+            read: remoteState(item, 'read'),
+            starred: remoteState(item, 'starred')
           }
         });
       }
@@ -1118,8 +1125,8 @@ class SyncAccountService {
     const unreadIds = stateSets ? new Set((stateSets.unread || []).map((id) => text(id, 4096)).filter(Boolean)) : null;
     const starredIds = stateSets ? new Set((stateSets.starred || []).map((id) => text(id, 4096)).filter(Boolean)) : null;
     const stateByRemoteId = new Map(preparedItems.map(({ entry }) => [entry.remoteId, {
-      read: pendingRead.has(entry.remoteId) ? pendingRead.get(entry.remoteId) : entry.snapshotRead,
-      starred: pendingStar.has(entry.remoteId) ? pendingStar.get(entry.remoteId) : entry.snapshotStarred
+      read: pendingRead.has(entry.remoteId) ? pendingRead.get(entry.remoteId) : entry.read,
+      starred: pendingStar.has(entry.remoteId) ? pendingStar.get(entry.remoteId) : entry.starred
     }]));
     for (const remoteId of new Set([...(allIds || []), ...explicitStates.keys()])) {
       const explicit = explicitStates.get(remoteId);
@@ -1206,13 +1213,14 @@ class SyncAccountService {
         }
       }
       if (!feed) continue;
-      const { snapshotRead, snapshotStarred, ...entry } = prepared.entry;
-      Object.assign(entry, {
-        feedId: feed.id,
-        sourceTitle: feed.title,
-        read: stateByRemoteId.get(entry.remoteId)?.read ?? snapshotRead,
-        starred: stateByRemoteId.get(entry.remoteId)?.starred ?? snapshotStarred
-      });
+      // These records are owned by this pull and have not been published.
+      // Bind them in place before the single atomic store update.
+      const entry = prepared.entry;
+      const state = stateByRemoteId.get(entry.remoteId);
+      entry.feedId = feed.id;
+      entry.sourceTitle = feed.title;
+      entry.read = state?.read ?? entry.read;
+      entry.starred = state?.starred ?? entry.starred;
       if (!entriesByFeed.has(feed.id)) entriesByFeed.set(feed.id, []);
       entriesByFeed.get(feed.id).push(entry);
     }

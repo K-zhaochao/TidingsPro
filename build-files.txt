@@ -60,6 +60,7 @@ src/main/entry-projection.js
 src/main/entry-query-shared.js
 src/main/entry-query-worker-thread.js
 src/main/entry-query-worker.js
+src/main/entry-snapshot.js
 src/main/entry-state-db.js
 src/main/entry-translation.js
 src/main/error-diagnostics.js

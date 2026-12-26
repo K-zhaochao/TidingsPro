@@ -1,5 +1,6 @@
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
+const { snapshotValue } = require('./entry-snapshot');
 const { deserialize, serialize } = require('node:v8');
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
@@ -78,19 +79,11 @@ function approximateSerializedBytes(value, seen = new Set()) {
   if (Array.isArray(value)) {
     for (const item of value) bytes += approximateSerializedBytes(item, seen);
   } else {
-    for (const [key, item] of Object.entries(value)) {
-      bytes += Buffer.byteLength(key) + approximateSerializedBytes(item, seen);
+    for (const key of Object.keys(value)) {
+      bytes += Buffer.byteLength(key) + approximateSerializedBytes(value[key], seen);
     }
   }
   return bytes;
-}
-
-function snapshotValue(value) {
-  if (Array.isArray(value)) return value.map(snapshotValue);
-  if (!value || typeof value !== 'object') return value;
-  const snapshot = {};
-  for (const [key, item] of Object.entries(value)) snapshot[key] = snapshotValue(item);
-  return snapshot;
 }
 
 function emptyDiagnostics() {
