@@ -349,6 +349,60 @@
         "lastNote": true,
         "maxLongTask": 0
       }
+    ],
+    "fullSuiteRepeat": [
+      {
+        "notes": 10,
+        "dom": 10,
+        "frameP95": 17.600000001490116,
+        "feedbackP95": 21.199999999254942,
+        "jumpP95": 43.900000002235174,
+        "sameBody": true,
+        "lastNote": true,
+        "maxLongTask": 0
+      },
+      {
+        "notes": 50,
+        "dom": 10,
+        "frameP95": 17.800000000745058,
+        "feedbackP95": 17.199999999254942,
+        "jumpP95": 17.400000002235174,
+        "sameBody": true,
+        "lastNote": true,
+        "maxLongTask": 0
+      },
+      {
+        "notes": 200,
+        "dom": 10,
+        "frameP95": 22.899999998509884,
+        "feedbackP95": 24.099999997764826,
+        "jumpP95": 17.099999997764826,
+        "sameBody": true,
+        "lastNote": true,
+        "maxLongTask": 0
+      },
+      {
+        "notes": 2000,
+        "dom": 10,
+        "frameP95": 17.5,
+        "feedbackP95": 19.300000000745058,
+        "jumpP95": 17.5,
+        "sameBody": true,
+        "lastNote": true,
+        "maxLongTask": 0
+      }
+    ],
+    "retry": [
+      {
+        "notes": 200,
+        "dom": 10,
+        "frameP95": 17.699999999254942,
+        "feedbackP95": 38.900000002235174,
+        "jumpP95": 17.100000001490116,
+        "sameBody": true,
+        "lastNote": true,
+        "maxLongTask": 0
+      }
     ]
   }
 }
