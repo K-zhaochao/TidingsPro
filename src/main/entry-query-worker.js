@@ -1,6 +1,7 @@
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
 const { snapshotValue } = require('./entry-snapshot');
+const { MIN_TEXT_UNITS, prepareTextFrames, nextTextFrame } = require('./entry-text-frames');
 const { deserialize, serialize } = require('node:v8');
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
@@ -68,7 +69,9 @@ function nextTurn() {
 }
 
 function approximateSerializedBytes(value, seen = new Set()) {
-  if (typeof value === 'string') return Buffer.byteLength(value) + 8;
+  // V8 stores a string as one or two bytes per UTF-16 unit. The upper
+  // bound is constant-time and never flattens an unselected item's text.
+  if (typeof value === 'string') return value.length * 2 + 8;
   if (typeof value === 'number' || typeof value === 'bigint') return 16;
   if (typeof value === 'boolean') return 4;
   if (value === null || value === undefined) return 2;
@@ -80,7 +83,7 @@ function approximateSerializedBytes(value, seen = new Set()) {
     for (const item of value) bytes += approximateSerializedBytes(item, seen);
   } else {
     for (const key of Object.keys(value)) {
-      bytes += Buffer.byteLength(key) + approximateSerializedBytes(value[key], seen);
+      bytes += key.length * 2 + approximateSerializedBytes(value[key], seen);
     }
   }
   return bytes;
@@ -412,7 +415,9 @@ class EntryQueryWorker {
     let schedulingLimit = barrierIndex < 0 ? this.queue.length : barrierIndex;
     if (!this.activeJob && !this.restartPromise) {
       const writeIndex = this.queue.findIndex((job, index) => index < schedulingLimit && isWriteJob(job));
-      if (writeIndex >= 0) this.dispatchJob(this.queue.splice(writeIndex, 1)[0], 'write');
+      if (writeIndex >= 0 && !this.pending.has(this.queue[writeIndex].waitForReader)) {
+        this.dispatchJob(this.queue.splice(writeIndex, 1)[0], 'write');
+      }
     }
     barrierIndex = this.queue.findIndex(isQueueBarrier);
     schedulingLimit = barrierIndex < 0 ? this.queue.length : barrierIndex;
@@ -485,11 +490,19 @@ class EntryQueryWorker {
   nextWriteChunk(job) {
     const transfer = job.writeTransfer;
     const commands = job.payload?.commands || [];
+    if (transfer?.text) {
+      const chunk = nextTextFrame(transfer.text, this.writeChunkBytes);
+      if (transfer.text.index === transfer.text.values.length) transfer.text = null;
+      return { sequence: transfer.sequence++, ...chunk };
+    }
     if (transfer?.serializedCommand) {
       const start = transfer.serializedOffset;
       const end = Math.min(transfer.serializedCommand.byteLength, start + this.writeChunkBytes);
-      const frame = new Uint8Array(end - start);
-      frame.set(transfer.serializedCommand.subarray(start, end));
+      // V8 owns a standalone ArrayBuffer. Transfer it directly when it fits
+      // so a large refresh does not allocate and copy the entire feed twice.
+      const serialized = transfer.serializedCommand;
+      const frame = start === 0 && end === serialized.byteLength
+        ? serialized : new Uint8Array(serialized.subarray(start, end));
       transfer.serializedOffset = end;
       const commandComplete = end === transfer.serializedCommand.byteLength;
       if (commandComplete) {
@@ -526,7 +539,14 @@ class EntryQueryWorker {
       }
       firstChunk = start === 0;
       chunkCommand = { method: command.method, args: [items.slice(start, end), ...args.slice(1)] };
-      let serializedCommand = serialize({ commandIndex: transfer.commandIndex, firstChunk, command: chunkCommand });
+      const text = end === start + 1 && estimatedBytes >= MIN_TEXT_UNITS * 2
+        ? prepareTextFrames(chunkCommand) : null;
+      if (text?.values.length) transfer.text = text;
+      let serializedCommand = serialize({
+        commandIndex: transfer.commandIndex, firstChunk,
+        command: transfer.text?.command || chunkCommand,
+        ...(transfer.text && { fields: transfer.text.fields })
+      });
       while (serializedCommand.byteLength > this.writeChunkBytes && end - start > 1) {
         end = start + Math.max(1, Math.floor((end - start) / 2));
         chunkCommand = { method: command.method, args: [items.slice(start, end), ...args.slice(1)] };
@@ -561,7 +581,7 @@ class EntryQueryWorker {
     worker.postMessage({
       id: job.id,
       type: job.type === 'loadEntries' ? 'loadEntriesChunk' : 'applyEntryCommandsChunk',
-      payload: { sequence: chunk.sequence, frame: chunk.frame, commandComplete: chunk.commandComplete }
+      payload: { sequence: chunk.sequence, frame: chunk.frame, commandComplete: chunk.commandComplete, textPart: chunk.textPart }
     }, [chunk.frame.buffer]);
     if (job.testChunkObserver) {
       const postedAt = performance.now();
@@ -762,6 +782,10 @@ class EntryQueryWorker {
       if (job.retries < 1 && (isWriteJob(job) || job.type === 'queryEntries'
         || job.type === 'queryShellAggregate' || job.type === 'flush')) {
         job.retries += 1;
+        // A read submitted while this write was running can still be opening
+        // its SQLite snapshot. Do not race that read with a cold worker retry.
+        // Older readers and future queries stay independent of the writer.
+        if (isWriteJob(job) && this.activeQueryJob?.id > job.id) job.waitForReader = this.activeQueryJob.id;
         this.queue.unshift(job);
       } else {
         this.pending.delete(job.id);

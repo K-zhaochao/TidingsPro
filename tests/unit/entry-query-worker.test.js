@@ -984,6 +984,30 @@ test('applies a write batch atomically before exposing it to queries', async () 
   });
 });
 
+test('streams oversized Unicode fields without losing surrogate pairs or partially committing a failed write', async () => {
+  await withWorker([], async (worker) => {
+    const source = entry('text-frames', '2026-08-24T11:00:00Z', {
+      text: '文'.repeat(256 * 1024 - 1) + '🪁文章结尾',
+      contentHtml: '<article>' + 'a'.repeat(600 * 1024) + '</article>',
+      body: [{ t: 'p', zh: '读'.repeat(280 * 1024), en: 'line\n'.repeat(60000) }],
+      extra: { textPart: 'more', nested: [null, '字段'.repeat(132 * 1024)] }
+    });
+    const commands = [{ method: 'upsertEntries', args: [[source]] }];
+    await assert.rejects(worker.applyEntryCommands(commands, { testFailAfterChunks: 2 }),
+      (error) => error.code === 'ENTRY_STORAGE_CHUNK_TEST_FAILURE');
+    assert.equal(await worker.queryEntryPayload(source.id), null);
+    const frames = [];
+    await worker.applyEntryCommands(commands, {
+      testCrashAfterChunks: 2,
+      testChunkObserver: (frame) => frames.push(frame)
+    });
+    assert.ok(frames.length > 8);
+    assert.ok(frames.every((frame) => frame.byteLength <= 512 * 1024));
+    assert.equal(worker.readDiagnostics().attempts.applyEntryCommands, 3);
+    assert.deepEqual(await worker.queryEntryPayload(source.id), source);
+  });
+});
+
 test('rolls back every transmitted chunk when a later chunk fails', async () => {
   await withWorker([], async (worker) => {
     const entries = Array.from({ length: 130 }, (_, index) => entry(

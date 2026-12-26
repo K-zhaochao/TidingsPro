@@ -63,6 +63,7 @@ src/main/entry-query-worker-thread.js
 src/main/entry-query-worker.js
 src/main/entry-snapshot.js
 src/main/entry-state-db.js
+src/main/entry-text-frames.js
 src/main/entry-translation.js
 src/main/error-diagnostics.js
 src/main/fatal-error-handler.js

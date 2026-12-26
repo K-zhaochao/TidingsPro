@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { deserialize, serialize } = require('node:v8');
 const { EntryStateDb } = require('./entry-state-db');
+const { acceptTextFrame, restoreTextFields } = require('./entry-text-frames');
 const { LIGHTWEIGHT_ENTRY_COLUMNS, projectLightweightEntryRow } = require('./entry-lightweight-projection');
 const { verifyFeedMigrationBackup, streamFeedMigrationBackup } = require('./feed-migration-backup');
 const {
@@ -756,14 +757,19 @@ parentPort.on('message', async (message) => {
         error.code = 'ENTRY_STORAGE_PROTOCOL_ERROR';
         throw error;
       }
-      activeWrite.frames ||= [];
-      activeWrite.frames.push(frame);
+      if (payload.textPart) {
+        acceptTextFrame(activeWrite, frame, payload.textPart);
+      } else {
+        activeWrite.frames ||= [];
+        activeWrite.frames.push(frame);
+      }
       if (payload.commandComplete === true) {
         const serializedCommand = activeWrite.frames.length === 1
           ? activeWrite.frames[0]
           : Buffer.concat(activeWrite.frames);
         activeWrite.frames = [];
         const decoded = deserialize(serializedCommand);
+        restoreTextFields(activeWrite, decoded);
         const continuesCommand = decoded?.commandIndex === activeWrite.commandIndex && decoded.firstChunk === false;
         const startsCommand = decoded?.commandIndex === activeWrite.commandIndex + 1 && decoded.firstChunk === true;
         if (!continuesCommand && !startsCommand) {
@@ -795,7 +801,8 @@ parentPort.on('message', async (message) => {
     }
     if (type === 'applyEntryCommandsCommit' || type === 'loadEntriesCommit') {
       const expectedType = type === 'loadEntriesCommit' ? 'loadEntries' : 'applyEntryCommands';
-      if (!activeWrite || activeWrite.id !== id || activeWrite.type !== expectedType || activeWrite.frames?.length) {
+      if (!activeWrite || activeWrite.id !== id || activeWrite.type !== expectedType || activeWrite.frames?.length
+          || activeWrite.textParts?.length || activeWrite.textValues?.length) {
         const error = new Error('Entry storage write commit has no active transaction');
         error.code = 'ENTRY_STORAGE_PROTOCOL_ERROR';
         throw error;
