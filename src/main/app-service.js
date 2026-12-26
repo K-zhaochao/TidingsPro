@@ -21,6 +21,10 @@ const { SyncAccountService } = require('./sync-account-service');
 const { SecretCodec } = require('./secret-codec');
 const { NoteStore, validateNote } = require('./note-store');
 const { EntryQueryWorker } = require('./entry-query-worker');
+const {
+  timeValue, entryTimelineAt, entryMatchesView, canonicalEntryKey, entryRichnessScore,
+  dedupeTimelineEntries: dedupeEntries
+} = require('./entry-query-shared');
 const { EntryPersistenceAdapter } = require('./entry-persistence-adapter');
 const { testApiEnabled } = require('./runtime-mode');
 const { platformCapabilities } = require('../shared/platform-capabilities');
@@ -260,96 +264,9 @@ function displayShortDateTime(value, locale = 'zh-CN') {
   return SHORT_DATE_FORMATTERS.get(locale).format(date);
 }
 
-function timeValue(value) {
-  if (!value) return 0;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 0 : date.getTime();
-}
-
-function entryTimelineAt(entry = {}) {
-  return entry.updatedAt || entry.publishedAt || '';
-}
-
-function compareEntriesByTimeline(a, b) {
-  const delta = timeValue(entryTimelineAt(b)) - timeValue(entryTimelineAt(a));
-  if (delta) return delta;
-  const leftKey = canonicalEntryKey(a) || `id:${a.id || ''}`;
-  const rightKey = canonicalEntryKey(b) || `id:${b.id || ''}`;
-  return Buffer.compare(Buffer.from(rightKey), Buffer.from(leftKey));
-}
-
-function canonicalEntryUrl(value = '') {
-  try {
-    const url = new URL(value);
-    url.hash = '';
-    for (const key of [...url.searchParams.keys()]) {
-      const normalizedKey = key.toLowerCase();
-      const normalizedValue = String(url.searchParams.get(key) || '').toLowerCase();
-      if (normalizedKey.startsWith('utm_') || ['spm', 'from', 'source', 'ref'].includes(normalizedKey) || (normalizedKey === 'f' && normalizedValue === 'rss')) {
-        url.searchParams.delete(key);
-      }
-    }
-    const query = url.searchParams.toString();
-    const pathname = url.pathname.replace(/\/+$/, '') || '/';
-    return `${url.hostname.toLowerCase()}${url.port ? `:${url.port}` : ''}${pathname}${query ? `?${query}` : ''}`;
-  } catch {
-    return '';
-  }
-}
-
-function canonicalEntryTitle(entry = {}) {
-  let title = String(entry.title || '').normalize('NFKC').replace(/\s+/g, ' ').trim();
-  const source = String(entry.sourceTitle || '').normalize('NFKC').replace(/\s+/g, ' ').trim();
-  if (source) {
-    const escaped = source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    title = title.replace(new RegExp(`[\\s\\-—–_|·]+${escaped}$`, 'i'), '').trim();
-  }
-  return title.toLocaleLowerCase();
-}
-
-function canonicalEntryKey(entry = {}) {
-  const url = canonicalEntryUrl(entry.link || '');
-  if (!url) return '';
-  return `${url}\u0000${canonicalEntryTitle(entry)}`;
-}
-
-function entryRichnessScore(entry = {}) {
-  if (typeof entry.__tidingsRichnessScore === 'number' && Number.isFinite(entry.__tidingsRichnessScore)) {
-    return entry.__tidingsRichnessScore;
-  }
-  return (entry.fullTextStatus === 'full' ? 100000 : 0)
-    + String(entry.text || '').length
-    + String(entry.contentHtml || '').length
-    + (entry.imageUrl ? 500 : 0);
-}
-
 function dedupeTimelineEntries(entries = []) {
-  const groups = new Map();
-  for (const entry of entries) {
-    const key = canonicalEntryKey(entry) || `id:${entry.id}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(entry);
-  }
-  return [...groups.values()].map((group) => {
-    const best = group.reduce((selected, entry) => (
-      entryRichnessScore(entry) > entryRichnessScore(selected) ? entry : selected
-    ), group[0]);
-    const orderedGroup = [...group].sort((left, right) => (
-      Number(!!left.accountId) - Number(!!right.accountId)
-    ));
-    return {
-      ...best,
-      read: group.every((entry) => !!entry.read),
-      starred: group.some((entry) => !!entry.starred),
-      duplicateIds: [...new Set(orderedGroup.map((entry) => entry.id))],
-      feedIds: [...new Set(orderedGroup.map((entry) => entry.feedId).filter(Boolean))],
-      copies: orderedGroup.map((entry) => ({
-        id: entry.id,
-        feedId: entry.feedId,
-        accountId: entry.accountId || ''
-      }))
-    };
-  }).sort(compareEntriesByTimeline);
+  return dedupeEntries(entries, (entry) => Number.isFinite(entry.__tidingsRichnessScore)
+    ? entry.__tidingsRichnessScore : entryRichnessScore(entry));
 }
 
 function cloneJson(value) {
@@ -376,11 +293,6 @@ function faviconCandidate(feed = {}) {
   }
 }
 
-function entryMatchesView(entry, view) {
-  if (view === 'all') return true;
-  if (view === 'articles') return !entry.type || entry.type === 'articles';
-  return entry.type === view;
-}
 
 function configuredViewDefs(settings = {}) {
   const byKey = new Map(VIEW_DEFS.map((view) => [view.key, view]));
@@ -6689,15 +6601,44 @@ class TidingsService {
     const query = String(options.query || '').normalize('NFKC').trim().toLocaleLowerCase();
     const limit = Math.max(1, Math.min(200, Number(options.limit) || 100));
     const accountId = String(options.accountId || '');
-    const matches = (value) => !query || String(value || '').normalize('NFKC').toLocaleLowerCase().includes(query);
+    const offset = Number.isSafeInteger(options.offset) && options.offset > 0 ? options.offset : 0;
+    const revision = `${this.store.dataRevision}:${this.store.canonicalEntryRevision}`;
+    const source = type === 'feeds' ? this.data.feeds : this.data.entries;
+    let index = this.lastSearchIndex;
+    if (!index || index.type !== type || index.source !== source || index.revision !== revision
+        || index.accountId !== accountId || index.length !== source.length) {
+      const normalize = (value) => String(value || '').normalize('NFKC').toLocaleLowerCase();
+      let rows;
+      if (type === 'feeds') {
+        rows = source.filter((feed) => !accountId || feed.accountId === accountId);
+      } else {
+        const feedIds = accountId
+          ? new Set(this.data.feeds.filter((feed) => feed.accountId === accountId).map((feed) => feed.id))
+          : null;
+        const timeline = feedIds
+          ? this.buildTimeline(source.filter((entry) => feedIds.has(entry.feedId))) : this.timelineEntries();
+        rows = timeline.filter((entry) => entry.type !== 'pictures' && entry.type !== 'videos');
+      }
+      // Only the last scope is retained. Reuse normalized titles across
+      // keystrokes and the same matches across pages, never cached IPC bodies.
+      index = {
+        type, source, length: source.length, revision, accountId, rows,
+        titles: rows.map((row) => normalize(type === 'feeds' ? row.title || row.text : row.title)),
+        urls: type === 'feeds' ? rows.map((feed) => normalize(feed.xmlUrl)) : null
+      };
+      this.lastSearchIndex = index;
+    }
+    if (index.query !== query) {
+      index.query = query;
+      index.matches = !query ? index.rows : index.rows.filter((_, i) => (
+        index.titles[i].includes(query) || index.urls?.[i].includes(query)
+      ));
+    }
+    const items = index.matches;
     if (type === 'feeds') {
       const categories = new Map((this.data.categories || []).map((category) => [category.id, category.name]));
-      const items = (this.data.feeds || []).filter((feed) => (
-        (!accountId || feed.accountId === accountId)
-        && (matches(feed.title || feed.text || feed.xmlUrl) || matches(feed.xmlUrl))
-      ));
       return {
-        items: items.slice(0, limit).map((feed) => ({
+        items: items.slice(offset, offset + limit).map((feed) => ({
           kind: 'feed',
           id: feed.id,
           title: feed.title || feed.text || feed.xmlUrl,
@@ -6706,18 +6647,11 @@ class TidingsService {
           count: Number(feed.itemCount) || 0,
           viewType: feed.type || 'articles'
         })),
-        total: items.length
+        total: items.length, revision
       };
     }
-    const accountFeedIds = accountId
-      ? new Set(this.data.feeds.filter((feed) => feed.accountId === accountId).map((feed) => feed.id))
-      : null;
-    const timeline = accountFeedIds ? this.buildTimeline(this.data.entries.filter((entry) => accountFeedIds.has(entry.feedId))) : this.timelineEntries();
-    const items = timeline.filter((entry) => (
-      !['pictures', 'videos'].includes(entry.type) && matches(entry.title)
-    ));
     return {
-      items: items.slice(0, limit).map((entry) => ({
+      items: items.slice(offset, offset + limit).map((entry) => ({
         kind: 'article',
         id: entry.id,
         feedId: entry.feedId,
@@ -6729,7 +6663,7 @@ class TidingsService {
         starred: !!entry.starred,
         viewType: entry.type || 'articles'
       })),
-      total: items.length
+      total: items.length, revision
     };
   }
 

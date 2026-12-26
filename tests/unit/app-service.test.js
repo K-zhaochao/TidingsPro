@@ -11942,3 +11942,29 @@ test('custom radar batching keeps preferences and original references through me
     assert.equal(result.batchCount, 2);
   } finally { ai.briefUnread = original; }
 });
+
+test('library search pages normalized titles and invalidates results after a write', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-search-pages-'));
+  const reader = new TidingsService(dir);
+  await reader.init();
+  t.after(() => {
+    reader.beginShutdown();
+    reader.store.entryStateDb?.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const feed = reader.store.upsertFeed({ title: 'Daily', xmlUrl: 'https://example.org/daily.xml' });
+  reader.store.upsertEntries(feed.id, Array.from({ length: 225 }, (_, i) => ({
+    id: 'page-' + i, title: 'ＡＰＩ ' + i, type: 'articles',
+    link: 'https://example.org/page/' + i, publishedAt: new Date(1700000000000 - i * 60000).toISOString()
+  })));
+  const query = { type: 'articles', query: 'api', limit: 100 };
+  const pages = [0, 100, 200].map((offset) => reader.searchLibrary({ ...query, offset }));
+  assert.deepEqual(pages.map((page) => page.items.length), [100, 100, 25]);
+  assert.equal(new Set(pages.flatMap((page) => page.items.map((item) => item.id))).size, 225);
+  assert.equal(pages[2].items.at(-1).id, 'page-224');
+  reader.store.updateEntry('page-224', { title: 'Other' });
+  const result = reader.searchLibrary({ ...query, offset: 200 });
+  assert.equal(result.total, 224);
+  assert.notEqual(result.revision, pages[2].revision);
+  assert.equal(reader.searchLibrary({ ...query, offset: 500 }).items.length, 0);
+});

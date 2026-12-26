@@ -173,9 +173,12 @@ function compareEntriesByTimeline(left, right) {
 }
 
 function canonicalEntryUrl(value = '') {
+  if (!value) return '';
   try {
     const url = new URL(value);
-    url.hash = '';
+    const pathname = url.pathname.replace(/\/+$/, '') || '/';
+    const base = `${url.hostname.toLowerCase()}${url.port ? `:${url.port}` : ''}${pathname}`;
+    if (!url.search) return base;
     for (const key of [...url.searchParams.keys()]) {
       const normalizedKey = key.toLowerCase();
       const normalizedValue = String(url.searchParams.get(key) || '').toLowerCase();
@@ -188,8 +191,7 @@ function canonicalEntryUrl(value = '') {
       }
     }
     const query = url.searchParams.toString();
-    const pathname = url.pathname.replace(/\/+$/, '') || '/';
-    return `${url.hostname.toLowerCase()}${url.port ? `:${url.port}` : ''}${pathname}${query ? `?${query}` : ''}`;
+    return query ? `${base}?${query}` : base;
   } catch {
     return '';
   }
@@ -250,34 +252,46 @@ function entryQueryMetadata(entry = {}) {
   };
 }
 
-function dedupeTimelineEntries(entries = []) {
+function dedupeTimelineEntries(entries = [], score = entryRichnessScore) {
   const groups = new Map();
   for (const entry of entries) {
     const key = canonicalEntryKey(entry) || `id:${entry.id}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(entry);
+    const group = groups.get(key);
+    if (!group) {
+      groups.set(key, { key, best: entry, copies: null });
+      continue;
+    }
+    group.copies ??= [group.best];
+    group.copies.push(entry);
+    if (score(entry) > score(group.best)) group.best = entry;
   }
-  return [...groups.values()].map((group) => {
-    const best = group.reduce((selected, entry) => (
-      entryRichnessScore(entry) > entryRichnessScore(selected) ? entry : selected
-    ), group[0]);
-    const orderedGroup = [...group].sort((left, right) => {
-      const localDelta = Number(!!left.accountId) - Number(!!right.accountId);
-      return localDelta;
-    });
+  // Cache sort keys once per representative. Many feeds publish an entire
+  // batch at the same time, so tie comparisons must not parse URLs again.
+  const ordered = [...groups.values()];
+  for (const group of ordered) group.ms = entryTimelineMs(group.best);
+  ordered.sort((a, b) => b.ms - a.ms || Buffer.compare(
+    b.bytes ??= Buffer.from(b.key), a.bytes ??= Buffer.from(a.key)
+  ));
+  return ordered.map(({ best, copies }) => {
+    if (!copies) {
+      return {
+        ...best, read: !!best.read, starred: !!best.starred, duplicateIds: [best.id],
+        feedIds: best.feedId ? [best.feedId] : [],
+        copies: [{ id: best.id, feedId: best.feedId, accountId: best.accountId || '' }]
+      };
+    }
+    copies.sort((a, b) => Number(!!a.accountId) - Number(!!b.accountId));
     return {
       ...best,
-      read: group.every((entry) => !!entry.read),
-      starred: group.some((entry) => !!entry.starred),
-      duplicateIds: [...new Set(orderedGroup.map((entry) => entry.id))],
-      feedIds: [...new Set(orderedGroup.map((entry) => entry.feedId).filter(Boolean))],
-      copies: orderedGroup.map((entry) => ({
-        id: entry.id,
-        feedId: entry.feedId,
-        accountId: entry.accountId || ''
+      read: copies.every((entry) => !!entry.read),
+      starred: copies.some((entry) => !!entry.starred),
+      duplicateIds: [...new Set(copies.map((entry) => entry.id))],
+      feedIds: [...new Set(copies.map((entry) => entry.feedId).filter(Boolean))],
+      copies: copies.map((entry) => ({
+        id: entry.id, feedId: entry.feedId, accountId: entry.accountId || ''
       }))
     };
-  }).sort(compareEntriesByTimeline);
+  });
 }
 
 function entryMatchesView(entry = {}, view = 'articles') {

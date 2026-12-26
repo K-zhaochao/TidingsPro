@@ -228,6 +228,8 @@ const state = {
   globalSearchResults: [],
   globalSearchTotal: 0,
   globalSearchLoading: false,
+  globalSearchAppending: false,
+  globalSearchRevision: null,
   globalSearchActiveIndex: 0,
   globalSearchRequestGeneration: 0,
   globalSearchTimer: 0,
@@ -2509,7 +2511,7 @@ function applyStaticI18n() {
   if (settingsTitle) settingsTitle.textContent = `⚙ ${t('common.settings')}`;
 }
 
-function fallbackLibrarySearch(type, query) {
+function fallbackLibrarySearch(type, query, offset = 0) {
   const needle = String(query || '').normalize('NFKC').trim().toLocaleLowerCase();
   const matches = (value) => !needle || String(value || '').normalize('NFKC').toLocaleLowerCase().includes(needle);
   const accountId = directSyncAccount()?.id || '';
@@ -2519,7 +2521,7 @@ function fallbackLibrarySearch(type, query) {
       && (matches(feed.title || feed.text || feed.xmlUrl) || matches(feed.xmlUrl))
     ));
     return {
-      items: items.slice(0, 100).map((feed) => ({
+      items: items.slice(offset, offset + 100).map((feed) => ({
         kind: 'feed', id: feed.id, title: feed.title || feed.text || feed.xmlUrl,
         category: feed.categoryName || '', count: Number(feed.itemCount) || 0,
         viewType: feed.type || 'articles'
@@ -2534,7 +2536,7 @@ function fallbackLibrarySearch(type, query) {
     && (!accountFeedIds || itemFeedIds(article).some((feedId) => accountFeedIds.has(feedId)))
     && matches(article.title));
   return {
-    items: items.slice(0, 100).map((article) => ({
+    items: items.slice(offset, offset + 100).map((article) => ({
       kind: 'article', id: article.id, feedId: article.feedId, title: article.title,
       source: article.source || '', date: article.date || '', viewType: article.viewType || 'articles'
     })),
@@ -2555,7 +2557,7 @@ function globalSearchRowHtml(item, index) {
   const active = index === state.globalSearchActiveIndex;
   const subtitle = item.kind === 'feed' ? item.category : item.source;
   const meta = item.kind === 'feed' ? String(item.count || '') : (item.date || '');
-  return `<button class="global-search-row${active ? ' active' : ''}" id="globalSearchResult-${index}" type="button" role="option" aria-selected="${active ? 'true' : 'false'}" data-search-index="${index}" tabindex="-1">
+  return `<button class="global-search-row${active ? ' active' : ''}" id="globalSearchResult-${index}" type="button" role="option" aria-posinset="${index + 1}" aria-setsize="${state.globalSearchTotal}" aria-selected="${active ? 'true' : 'false'}" data-search-index="${index}" tabindex="-1">
     ${searchResultIconHtml(item)}
     <span class="global-search-copy"><strong>${esc(item.title || '')}</strong><span>${esc(subtitle || '')}</span></span>
     <span class="global-search-meta">${esc(meta)}</span>
@@ -2587,66 +2589,111 @@ function renderGlobalSearchWindow(force = false) {
   const visibleRows = Math.ceil(Math.max(1, viewport.clientHeight) / GLOBAL_SEARCH_ROW_HEIGHT);
   const start = Math.max(0, Math.floor(viewport.scrollTop / GLOBAL_SEARCH_ROW_HEIGHT) - GLOBAL_SEARCH_OVERSCAN);
   const end = Math.min(state.globalSearchResults.length, start + visibleRows + GLOBAL_SEARCH_OVERSCAN * 2);
-  const range = `${start}:${end}:${state.globalSearchActiveIndex}`;
+  if (end + GLOBAL_SEARCH_OVERSCAN >= state.globalSearchResults.length
+      && state.globalSearchResults.length < state.globalSearchTotal
+      && !state.globalSearchLoading && !state.globalSearchAppending) {
+    void refreshGlobalSearch(true);
+  }
+  const range = `${start}:${end}`;
   if (!force && windowNode.dataset.range === range) return;
   windowNode.dataset.range = range;
   windowNode.style.transform = `translateY(${start * GLOBAL_SEARCH_ROW_HEIGHT}px)`;
   windowNode.innerHTML = state.globalSearchResults.slice(start, end)
     .map((item, offset) => globalSearchRowHtml(item, start + offset)).join('');
-  input?.setAttribute('aria-activedescendant', `globalSearchResult-${state.globalSearchActiveIndex}`);
+  if (state.globalSearchActiveIndex >= start && state.globalSearchActiveIndex < end) {
+    input?.setAttribute('aria-activedescendant', `globalSearchResult-${state.globalSearchActiveIndex}`);
+  } else input?.removeAttribute('aria-activedescendant');
 }
 
 function ensureGlobalSearchResultVisible(index) {
   const viewport = $('#globalSearchResults');
   if (!viewport) return;
-  const top = index * GLOBAL_SEARCH_ROW_HEIGHT;
+  const top = 8 + index * GLOBAL_SEARCH_ROW_HEIGHT;
   const bottom = top + GLOBAL_SEARCH_ROW_HEIGHT;
   if (top < viewport.scrollTop) viewport.scrollTop = top;
   else if (bottom > viewport.scrollTop + viewport.clientHeight) viewport.scrollTop = bottom - viewport.clientHeight;
-  renderGlobalSearchWindow(true);
+  renderGlobalSearchWindow();
 }
 
 function setGlobalSearchActiveIndex(index) {
   const total = state.globalSearchResults.length;
   const next = total ? Math.max(0, Math.min(total - 1, index)) : 0;
   if (next === state.globalSearchActiveIndex) return;
+  const previous = $(`#globalSearchResult-${state.globalSearchActiveIndex}`);
+  previous?.classList.remove('active');
+  previous?.setAttribute('aria-selected', 'false');
   state.globalSearchActiveIndex = next;
-  ensureGlobalSearchResultVisible(state.globalSearchActiveIndex);
+  ensureGlobalSearchResultVisible(next);
+  const row = $(`#globalSearchResult-${next}`);
+  row?.classList.add('active');
+  row?.setAttribute('aria-selected', 'true');
+  if (row) $('#globalSearchInput')?.setAttribute('aria-activedescendant', row.id);
 }
 
-async function refreshGlobalSearch() {
-  const generation = ++state.globalSearchRequestGeneration;
-  state.globalSearchLoading = true;
-  renderGlobalSearchWindow(true);
-  $('#globalSearchCount').textContent = t('search.loading');
-  let result;
+async function refreshGlobalSearch(append = false) {
+  const generation = state.globalSearchRequestGeneration;
+  const offset = append ? state.globalSearchResults.length : 0;
+  if (append) state.globalSearchAppending = true;
+  else {
+    state.globalSearchLoading = true;
+    $('#globalSearchCount').textContent = t('search.loading');
+    renderGlobalSearchWindow(true);
+  }
+  const viewport = $('#globalSearchResults');
+  viewport.setAttribute('aria-busy', 'true');
   try {
-    result = api?.searchLibrary
+    const result = api?.searchLibrary
       ? await api.searchLibrary({
           type: state.globalSearchType,
           query: state.globalSearchQuery,
-          limit: 100,
+          limit: 100, offset,
           ...(directSyncAccount()?.id ? { accountId: directSyncAccount().id } : {})
         })
-      : fallbackLibrarySearch(state.globalSearchType, state.globalSearchQuery);
+      : fallbackLibrarySearch(state.globalSearchType, state.globalSearchQuery, offset);
+    if (!state.globalSearchOpen || generation !== state.globalSearchRequestGeneration) return;
+    if (append && result.revision !== state.globalSearchRevision) {
+      scheduleGlobalSearch({ immediate: true });
+      return;
+    }
+    const items = Array.isArray(result?.items) ? result.items : [];
+    state.globalSearchRevision = result.revision;
+    if (append) state.globalSearchResults.push(...items);
+    else {
+      state.globalSearchResults = items;
+      state.globalSearchActiveIndex = 0;
+      viewport.scrollTop = 0;
+    }
+    state.globalSearchTotal = items.length ? Number(result.total) || 0 : offset;
+    $('#globalSearchCount').textContent = t('search.count', { count: state.globalSearchTotal });
+    state.globalSearchLoading = false;
+    renderGlobalSearchWindow(true);
   } catch (error) {
-    if (generation === state.globalSearchRequestGeneration) toast(errorText(error), 'error');
-    return;
+    if (generation !== state.globalSearchRequestGeneration) return;
+    const message = errorText(error);
+    $('#globalSearchCount').textContent = message;
+    if (!append) {
+      state.globalSearchResults = [];
+      state.globalSearchTotal = 0;
+      viewport.innerHTML = `<div class="global-search-empty">${esc(message)}</div>`;
+      $('#globalSearchInput').removeAttribute('aria-activedescendant');
+    }
+    toast(message, 'error');
   } finally {
-    if (generation === state.globalSearchRequestGeneration) state.globalSearchLoading = false;
+    if (generation === state.globalSearchRequestGeneration) {
+      state.globalSearchAppending = false;
+      state.globalSearchLoading = false;
+      viewport.setAttribute('aria-busy', 'false');
+    }
   }
-  if (!state.globalSearchOpen || generation !== state.globalSearchRequestGeneration) return;
-  state.globalSearchResults = Array.isArray(result?.items) ? result.items : [];
-  state.globalSearchTotal = Number(result?.total) || 0;
-  state.globalSearchActiveIndex = 0;
-  const viewport = $('#globalSearchResults');
-  if (viewport) viewport.scrollTop = 0;
-  $('#globalSearchCount').textContent = t('search.count', { count: state.globalSearchTotal });
-  renderGlobalSearchWindow(true);
 }
 
 function scheduleGlobalSearch({ immediate = false } = {}) {
   clearTimeout(state.globalSearchTimer);
+  // Invalidate in-flight pages immediately, including during the debounce.
+  $('#globalSearchResults')?.setAttribute('aria-busy', 'true');
+  state.globalSearchRequestGeneration += 1;
+  state.globalSearchLoading = true;
+  state.globalSearchAppending = false;
   if (immediate) return refreshGlobalSearch();
   state.globalSearchTimer = setTimeout(refreshGlobalSearch, 16);
 }
@@ -2656,6 +2703,9 @@ function closeGlobalSearch({ restoreFocus = true } = {}) {
   if (!modal || !state.globalSearchOpen) return;
   clearTimeout(state.globalSearchTimer);
   cancelAnimationFrame(state.globalSearchFrame);
+  state.globalSearchFrame = 0;
+  state.globalSearchComposing = false;
+  state.globalSearchAppending = false;
   state.globalSearchRequestGeneration += 1;
   state.globalSearchOpen = false;
   state.globalSearchLoading = false;
@@ -2689,6 +2739,7 @@ function openGlobalSearch(opener = document.activeElement) {
 }
 
 async function openGlobalSearchResult(index = state.globalSearchActiveIndex) {
+  if (state.globalSearchLoading || state.globalSearchComposing) return;
   const result = state.globalSearchResults[index];
   if (!result) return;
   closeGlobalSearch({ restoreFocus: false });
@@ -2701,11 +2752,23 @@ async function openGlobalSearchResult(index = state.globalSearchActiveIndex) {
   const targetView = resolveVisibleView(result.viewType);
   if (state.view !== targetView) await switchView(targetView);
   state.activeFeedId = result.feedId || '';
+  state.activeAccountId = rawFeed(result.feedId)?.accountId || '';
   state.activeCategoryId = '';
   state.showFavorites = false;
   state.showNotes = false;
   state.showRadar = false;
+  resetUnreadListRetention();
+  const key = articleListQueryKey();
   await loadArticleListPage({ reset: true });
+  if (articleListQueryKey() !== key || state.showRadar || state.showNotes) return;
+  // A result may be older than the initial feed page, or already read.
+  // Keep it directly reachable without loading all intervening pages.
+  const section = appData.articles?.[state.view];
+  if (section && !section.items.some((item) => item.id === result.id)) {
+    if (appliesUnreadFilter()) state.unreadRetainedReadIds.add(result.id);
+    section.items.unshift({ ...result, read: result.unread === false });
+    rebuildRuntimeIndex();
+  }
   state.activeArticle = result.id;
   renderAll();
   openArticle(result.id, { passive: true, contentRendered: true });
@@ -2731,7 +2794,12 @@ function wireGlobalSearch() {
     scheduleGlobalSearch();
   });
   input.addEventListener('keydown', (event) => {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    if (state.globalSearchComposing || event.isComposing || event.keyCode === 229) return;
+    if (event.key === 'PageDown' || event.key === 'PageUp') {
+      event.preventDefault();
+      const step = Math.max(1, Math.floor(results.clientHeight / GLOBAL_SEARCH_ROW_HEIGHT));
+      setGlobalSearchActiveIndex(state.globalSearchActiveIndex + (event.key === 'PageDown' ? step : -step));
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       setGlobalSearchActiveIndex(state.globalSearchActiveIndex + (event.key === 'ArrowDown' ? 1 : -1));
     } else if (event.key === 'Enter') {
@@ -11722,6 +11790,7 @@ function wireGlobalEvents() {
     state.contentResizeObserver.observe($('#content'));
   }
   document.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
     if (state.shortcutRecordingKey) {
       recordShortcut(event, state.shortcutRecordingKey);
       return;

@@ -279,7 +279,7 @@ test('keeps reader progress outside narrow article text and preserves back-to-to
     };
     const setWindowSize = async (width, height) => {
       await app.evaluate(({ BrowserWindow }, size) => {
-        BrowserWindow.getAllWindows()[0].setSize(size.width, size.height);
+        BrowserWindow.getAllWindows()[0].setContentSize(size.width, size.height);
       }, { width, height });
       await expect.poll(() => page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight })))
         .toMatchObject({ width, height });

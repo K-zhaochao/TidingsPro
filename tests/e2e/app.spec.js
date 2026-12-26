@@ -3385,6 +3385,16 @@ test('keeps reader unread styling unchanged while applying Dock unread strategie
     await expect(categoryRow.locator('.fg-num')).toHaveText('125');
     await expect(articleDots.first()).toBeVisible();
     const initialArticleDotCount = await articleDots.count();
+    if (process.platform !== 'darwin') {
+      await page.locator('#btnSettings').click();
+      await page.locator('[data-settings-tab="appearance"]').click();
+      await expect(page.locator('[data-setting="appearance.dockUnread"]')).toHaveCount(0);
+      await expect(page.locator('[data-setting="appearance.unreadDisplayMode"]')).toHaveCount(0);
+      await page.locator('#settingsClose').click();
+      await expect(feedRow.locator('.feed-num')).toHaveText('125');
+      await expect(articleDots).toHaveCount(initialArticleDotCount);
+      return;
+    }
     await expect.poll(() => app.evaluate(({ app: electronApp }) => electronApp.dock.getBadge())).toBe('99+');
     const settingsIcon = page.locator('#btnSettings svg[viewBox="0 0 1024 1024"]');
     await expect(settingsIcon.locator('path')).toHaveCount(1);
@@ -5515,7 +5525,7 @@ test('hides article toolbar tooltip after the pointer leaves a clicked action', 
     await expect.poll(() => readMode.evaluate((node) => Number(getComputedStyle(node, '::after').opacity))).toBeGreaterThan(0.75);
     await readMode.click();
     await expect(page.locator('#app')).toHaveClass(/reading/);
-    await page.keyboard.press('Meta+Enter');
+    await page.keyboard.press('ControlOrMeta+Enter');
     await expect(page.locator('#app')).not.toHaveClass(/reading/);
     await expect.poll(() => readMode.evaluate((node) => Number(getComputedStyle(node, '::after').opacity))).toBe(0);
     await expect(readMode).not.toBeFocused();
@@ -5560,28 +5570,28 @@ test('records, validates, applies, and restores custom shortcuts', async () => {
     await expect(page.locator('[data-shortcut-row="star"] .shortcut-preview')).toContainText('D');
 
     await page.locator('#settingsClose').click();
-    await page.keyboard.press('Meta+D');
+    await page.keyboard.press('ControlOrMeta+D');
     await expect.poll(() => page.evaluate(() => window.tidings.getEntryDetail('shortcut-entry').then((entry) => entry.starred))).toBe(true);
     await page.locator('#btnSettings').click();
     await page.locator('[data-settings-tab="shortcut"]').click();
 
     await page.locator('[data-shortcut-record="star"]').click();
     await expect(page.locator('[data-shortcut-row="star"]')).toHaveClass(/recording/);
-    await page.keyboard.press('Meta+Shift+X');
+    await page.keyboard.press('ControlOrMeta+Shift+X');
     await expect(page.locator('[data-shortcut-row="star"] .shortcut-copy')).toContainText('自定义快捷键');
     await expect(page.locator('[data-shortcut-row="star"] .shortcut-preview')).toContainText('X');
     await expect.poll(() => page.evaluate(() => window.tidings.getSnapshot().then((snapshot) => snapshot.settings.shortcuts.star))).toBe('Mod+Shift+X');
 
     await page.locator('[data-shortcut-record="translate"]').click();
-    await page.keyboard.press('Meta+Shift+X');
+    await page.keyboard.press('ControlOrMeta+Shift+X');
     await expect(page.locator('#toast')).toContainText('已用于“收藏”');
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-shortcut-row="translate"]')).not.toHaveClass(/recording/);
 
     await page.locator('#settingsClose').click();
-    await page.keyboard.press('Meta+Shift+X');
+    await page.keyboard.press('ControlOrMeta+Shift+X');
     await expect.poll(() => page.evaluate(() => window.tidings.getEntryDetail('shortcut-entry').then((entry) => entry.starred))).toBe(false);
-    await page.keyboard.press('Meta+Shift+X');
+    await page.keyboard.press('ControlOrMeta+Shift+X');
     await expect.poll(() => page.evaluate(() => window.tidings.getEntryDetail('shortcut-entry').then((entry) => entry.starred))).toBe(true);
     await page.keyboard.press('m');
     await expect.poll(() => page.evaluate(() => window.tidings.getEntryDetail('shortcut-entry').then((entry) => entry.read))).toBe(true);
@@ -5667,7 +5677,7 @@ test('searches the local library and keeps article navigation actions consistent
     await page.locator('.global-search-row').click();
     await expect(page.locator(`.feed-item.active[data-feed-id="${secondFeed.id}"]`)).toBeVisible();
 
-    await page.keyboard.press('Meta+G');
+    await page.keyboard.press('ControlOrMeta+G');
     await page.locator('.global-search-types label', { hasText: '文章标题' }).click();
     await page.locator('#globalSearchInput').fill('Target Spotlight');
     await expect(page.locator('.global-search-row')).toHaveCount(1);
@@ -5680,9 +5690,9 @@ test('searches the local library and keeps article navigation actions consistent
     await targetRow.click({ button: 'right' });
     const jumpItem = page.locator('.context-menu button', { hasText: '查看该订阅源全部文章' });
     await expect(jumpItem).toBeVisible();
-    await expect(jumpItem.locator('kbd')).toHaveText('⌘+J');
+    await expect(jumpItem.locator('kbd')).toHaveText(process.platform === 'darwin' ? '⌘+J' : 'Ctrl+J');
     await expect(page.locator('.context-menu button', { hasText: '在浏览器打开' }).locator('kbd')).toHaveText('B');
-    await expect(page.locator('.context-menu button', { hasText: '收藏' }).locator('kbd')).toHaveText('⌘+D');
+    await expect(page.locator('.context-menu button', { hasText: '收藏' }).locator('kbd')).toHaveText(process.platform === 'darwin' ? '⌘+D' : 'Ctrl+D');
     await page.keyboard.press('e');
     await expect(page.locator('.feed-edit-dialog')).toBeVisible();
     await expect(page.locator('.feed-edit-dialog .rss-readonly')).toHaveValue('https://example.com/first-search.xml');
@@ -5693,37 +5703,37 @@ test('searches the local library and keeps article navigation actions consistent
     await expect.poll(() => app.evaluate(() => global.__tidingsOpenedExternalUrls || [])).toContain('https://example.com/spotlight-target');
     await page.keyboard.press('m');
     await expect.poll(() => page.evaluate(() => window.tidings.getEntryDetail('spotlight-target').then((entry) => entry.read))).toBe(true);
-    await page.keyboard.press('Meta+D');
+    await page.keyboard.press('ControlOrMeta+D');
     await expect.poll(() => page.evaluate(() => window.tidings.getEntryDetail('spotlight-target').then((entry) => entry.starred))).toBe(true);
 
     await page.locator('#btnSettings').click();
     await page.locator('[data-settings-tab="shortcut"]').click();
     await page.locator('[data-shortcut-record="star"]').click();
-    await page.keyboard.press('Meta+Shift+X');
+    await page.keyboard.press('ControlOrMeta+Shift+X');
     await page.locator('[data-shortcut-record="jumpToFeed"]').click();
-    await page.keyboard.press('Meta+Shift+J');
+    await page.keyboard.press('ControlOrMeta+Shift+J');
     await page.locator('[data-shortcut-record="globalSearch"]').click();
-    await page.keyboard.press('Meta+Shift+G');
+    await page.keyboard.press('ControlOrMeta+Shift+G');
     await page.locator('#settingsClose').click();
     await targetRow.click({ button: 'right' });
-    await expect(page.locator('.context-menu button', { hasText: '取消收藏' }).locator('kbd')).toHaveText('⌘+⇧+X');
-    await expect(page.locator('.context-menu button', { hasText: '查看该订阅源全部文章' }).locator('kbd')).toHaveText('⌘+⇧+J');
+    await expect(page.locator('.context-menu button', { hasText: '取消收藏' }).locator('kbd')).toHaveText(process.platform === 'darwin' ? '⌘+⇧+X' : 'Ctrl+Shift+X');
+    await expect(page.locator('.context-menu button', { hasText: '查看该订阅源全部文章' }).locator('kbd')).toHaveText(process.platform === 'darwin' ? '⌘+⇧+J' : 'Ctrl+Shift+J');
     await page.keyboard.press('Escape');
-    await page.keyboard.press('Meta+D');
+    await page.keyboard.press('ControlOrMeta+D');
     await expect.poll(() => page.evaluate(() => window.tidings.getEntryDetail('spotlight-target').then((entry) => entry.starred))).toBe(true);
-    await page.keyboard.press('Meta+Shift+X');
+    await page.keyboard.press('ControlOrMeta+Shift+X');
     await expect.poll(() => page.evaluate(() => window.tidings.getEntryDetail('spotlight-target').then((entry) => entry.starred))).toBe(false);
 
-    await page.keyboard.press('Meta+G');
+    await page.keyboard.press('ControlOrMeta+G');
     await expect(page.locator('#globalSearchModal')).toBeHidden();
-    await page.keyboard.press('Meta+Shift+G');
+    await page.keyboard.press('ControlOrMeta+Shift+G');
     await expect(page.locator('#globalSearchModal')).toBeVisible();
     await page.keyboard.press('Escape');
     await page.locator('#feedsTitle').click();
     await expect(page.locator('#contentTitle')).toHaveText('Target Spotlight Article');
-    await page.keyboard.press('Meta+J');
+    await page.keyboard.press('ControlOrMeta+J');
     await expect(page.locator(`.feed-item.active[data-feed-id="${firstFeed.id}"]`)).toHaveCount(0);
-    await page.keyboard.press('Meta+Shift+J');
+    await page.keyboard.press('ControlOrMeta+Shift+J');
     await expect(page.locator(`.feed-item.active[data-feed-id="${firstFeed.id}"]`)).toBeVisible();
     await page.locator('#feedsTitle').click();
     await page.locator('.art-item', { hasText: 'Second Source Article' }).dblclick();
@@ -5731,7 +5741,7 @@ test('searches the local library and keeps article navigation actions consistent
 
     await expect.poll(() => page.evaluate(() => window.tidings.getEntryDetail('spotlight-second').then((entry) => entry.read))).toBe(true);
     await page.locator('.art-item', { hasText: 'Target Spotlight Article' }).click();
-    await page.keyboard.press('Meta+Shift+X');
+    await page.keyboard.press('ControlOrMeta+Shift+X');
     await page.locator('.feed-group-select', { hasText: '搜索测试' }).click();
     await page.locator('#btnUnread').click();
     await expect(page.locator('#listBody .art-item')).toHaveCount(1);
@@ -5762,7 +5772,7 @@ test('searches the local library and keeps article navigation actions consistent
     if (process.env.TIDINGS_VISUAL_DIR) {
       await page.screenshot({ path: path.join(process.env.TIDINGS_VISUAL_DIR, 'favorites-dark-en.png') });
     }
-    await page.keyboard.press('Meta+Shift+G');
+    await page.keyboard.press('ControlOrMeta+Shift+G');
     await expect(page.locator('#globalSearchInput')).toHaveAttribute('placeholder', 'Search feeds or article titles…');
     const searchColors = await page.locator('.global-search-dialog').evaluate((node) => ({
       background: getComputedStyle(node).backgroundColor,
@@ -6344,7 +6354,7 @@ test('opens an exact private original in the built-in view and keeps formatted r
     });
     await expect(page.locator('.reader-progress-percent')).toHaveText('100%');
     await expect.poll(() => page.locator('.reader-toc-bar').last().evaluate((node) => node.style.getPropertyValue('--section-progress'))).toBe('1');
-    await page.keyboard.press('Meta+F');
+    await page.keyboard.press('ControlOrMeta+F');
     await expect(page.locator('#articleFind')).toBeVisible();
     await page.locator('.article-find-input').fill('Auto Research');
     await expect(page.locator('.article-find-count')).toContainText(/1\/[12]/);
@@ -6389,7 +6399,7 @@ test('opens an exact private original in the built-in view and keeps formatted r
     await expect(page.locator('#btnOriginal')).not.toHaveClass(/(^|\s)on(\s|$)/);
 
     await expect(page.locator('#btnReadLater')).toHaveCount(0);
-    await expect(page.locator('#btnReadMode')).toHaveAttribute('data-tooltip', /⌘\+↵/);
+    await expect(page.locator('#btnReadMode')).toHaveAttribute('data-tooltip', process.platform === 'darwin' ? /⌘\+↵/ : /Ctrl\+↵/);
     await page.locator('#btnShare').click();
     await expect(page.locator('#toast')).toContainText('原文链接已复制');
     await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(originalUrl);
@@ -6408,10 +6418,10 @@ test('opens an exact private original in the built-in view and keeps formatted r
     await expect(page.locator('[data-toolbar-zone="more"] [data-toolbar-action]')).toHaveCount(5);
     await page.locator('[data-toolbar-close]').click();
     await page.keyboard.press('Escape');
-    await page.keyboard.press('Meta+Enter');
+    await page.keyboard.press('ControlOrMeta+Enter');
     await expect(page.locator('#readExit')).toBeVisible();
-    await expect(page.locator('#readExit')).toHaveAttribute('aria-label', '退出阅读模式，快捷键 ⌘+↵');
-    await expect(page.locator('#readExit')).toHaveAttribute('data-tooltip', /⌘\+↵/);
+    await expect(page.locator('#readExit')).toHaveAttribute('aria-label', process.platform === 'darwin' ? '退出阅读模式，快捷键 ⌘+↵' : '退出阅读模式，快捷键 Ctrl+↵');
+    await expect(page.locator('#readExit')).toHaveAttribute('data-tooltip', process.platform === 'darwin' ? /⌘\+↵/ : /Ctrl\+↵/);
     await expect(page.locator('#readExit svg')).toHaveCount(1);
     const readingLayout = await page.evaluate(() => {
       const head = document.querySelector('#contentHead').getBoundingClientRect();
@@ -6441,7 +6451,7 @@ test('opens an exact private original in the built-in view and keeps formatted r
     expect(readingLayout.exitRight).toBeGreaterThan(readingLayout.viewportWidth - 64);
     expect(readingLayout.exitTop).toBeLessThan(42);
     expect(readingLayout.overlap).toBe(false);
-    await page.keyboard.press('Meta+Enter');
+    await page.keyboard.press('ControlOrMeta+Enter');
     await expect(page.locator('#readExit')).toBeHidden();
     await page.locator('#btnMore').click();
     await expect(page.locator('.context-menu')).toContainText('导出 Markdown');
