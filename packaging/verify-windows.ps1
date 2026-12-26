@@ -1,6 +1,8 @@
 param(
-    [ValidateSet('all', 'seed', 'upgrade', 'restart', 'uninstall')]
-    [string]$Stage = 'all'
+    [ValidateSet('all', 'seed', 'upgrade', 'restart', 'uninstall', 'benchmark')]
+    [string]$Stage = 'all',
+    [ValidateSet('previous', 'current')]
+    [string]$Label = 'current'
 )
 $ErrorActionPreference = 'Stop'
 $setup = Get-Item "dist/TidingsPro-$env:VERSION-Windows-x64-Setup.exe"
@@ -59,4 +61,32 @@ if ($Stage -in 'all', 'uninstall') {
     foreach ($file in 'tidings-data.json','tidings-entries.sqlite3','tidings-notes.sqlite3') {
         if (!(Test-Path "$profileDir/$file")) { throw "Uninstall removed $file" }
     }
+}
+
+if ($Stage -eq 'benchmark') {
+    $reportDir = Join-Path $env:RUNNER_TEMP "desktop-performance/$Label"
+    New-Item -ItemType Directory -Force -Path $reportDir | Out-Null
+    $failed = $false
+    foreach ($suite in 'renderer', 'media-radar') {
+        $file = Join-Path $reportDir "$suite.json"
+        node "tests/perf/${suite}-perf.js" --installed "$exe" > $file
+        $code = $LASTEXITCODE
+        $json = Get-Content $file -Raw
+        Write-Host $json
+        $report = $json | ConvertFrom-Json
+        if (!$report.generatedAt -or ($code -and !$report.failures.Count)) {
+            throw "No complete $suite report for $Label"
+        }
+        if ($report.failures.Count) {
+            Write-Warning "$Label $suite failed checks: $($report.failures -join ', ')"
+            $failed = $true
+        }
+    }
+    # Keep the old release as a reference. Save both reports and verify
+    # uninstall before failing the optional comparison for a slow candidate.
+    if ($failed -and $Label -eq 'current') {
+        if (!$env:GITHUB_OUTPUT) { throw "Candidate performance checks failed" }
+        "failed=true" >> $env:GITHUB_OUTPUT
+    }
+    exit 0
 }

@@ -1,8 +1,4 @@
-const { _electron: electron } = require('@playwright/test');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const { JsonStore } = require('../../src/main/store');
+const { withDesktop } = require('./desktop-app');
 const { ARTICLE_EXTRACT_VERSION } = require('../../src/main/app-service');
 
 const counts = String(process.env.TIDINGS_PERF_COUNTS || '10,50,200,2000')
@@ -14,10 +10,7 @@ function percentile(values, ratio) {
   return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * ratio) - 1)];
 }
 
-function createFixture(count) {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), `tidings-perf-${count}-`));
-  const store = new JsonStore(dataDir);
-  store.load();
+function createFixture(store, count) {
   const feed = store.upsertFeed({ category: 'Performance', title: `Performance ${count}`, xmlUrl: `https://example.com/perf-${count}.xml`, type: 'articles' });
   store.upsertEntries(feed.id, Array.from({ length: count }, (_, index) => ({
     id: `perf-${count}-${index}`,
@@ -34,17 +27,10 @@ function createFixture(count) {
     fullTextStatus: 'full',
     fullTextVersion: ARTICLE_EXTRACT_VERSION
   })));
-  return dataDir;
 }
 
 async function measure(count) {
-  const dataDir = createFixture(count);
-  const app = await electron.launch({
-    args: ['.'],
-    env: { ...process.env, TIDINGS_DATA_DIR: dataDir, TIDINGS_DISABLE_AUTO_REFRESH: '1', TIDINGS_ENABLE_TEST_API: '1' }
-  });
-  try {
-    const page = await app.firstWindow();
+  return withDesktop(`tidings-perf-${count}-`, (store) => createFixture(store, count), async (page) => {
     await page.locator('#listBody .art-item').first().waitFor({ state: 'visible' });
     const ipc = await page.evaluate(async () => {
       const started = performance.now();
@@ -242,10 +228,7 @@ async function measure(count) {
       searchMaxLongTaskMs: search.maxLongTaskMs,
       searchLongTaskObserverAvailable: search.longTaskObserverAvailable
     };
-  } finally {
-    await app.close();
-    fs.rmSync(dataDir, { recursive: true, force: true });
-  }
+  });
 }
 
 (async () => {

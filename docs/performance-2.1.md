@@ -61,6 +61,18 @@ node --expose-gc tests/perf/entry-preview-perf.js
 | `npm run test:perf:refresh-gate` | 密集写入、重复刷新、刷新时滚动、打开设置与切换范围 |
 | `npm run test:e2e` | 本机 Electron 桌面操作，包括 2,000 条划线笔记及小窗口布局 |
 
+### 测量安装后的 Windows 应用
+
+退出已打开的 TidingsPro，安装测试依赖后，在 PowerShell 中运行以下命令。若安装时选择了其他目录，请对应修改路径。每项测试都会新建临时阅读库，关闭自动刷新，完成后清理临时文件。测试不使用日常阅读库，也不会让已安装的程序开放开发测试接口。
+
+```powershell
+$app = Join-Path $env:LOCALAPPDATA 'Programs\TidingsPro\Tidings.exe'
+npm run test:perf -- --installed "$app"
+npm run test:perf:media -- --installed "$app"
+```
+
+省略 `--installed` 时测试当前检出目录。两种模式使用相同的交互场景和通过标准。已安装应用的 `getSnapshot` 只返回轻量快照，因此该模式下的 `fullBytes` 和 `fullMs` 不代表完整文章库。工作流的手动对照选项见[构建说明](../BUILDING.md#windows-setup)。
+
 Windows 安装验证使用 GitHub Actions 的 Windows Server 2025 x64 运行器，直接打开已安装的应用。手动验证先安装已校验的 2.0.0，再覆盖安装 2.1.0。标签发布时测试新装和同版覆盖。启动至文章可见的时间记录在工作流日志中的 `time to article (ms)`，受运行器负载和文件缓存影响。上述 Linux 测量不能直接推算为 Windows 启动速度。
 
 在[一次已安装版本的升级测试](https://github.com/K-zhaochao/TidingsPro/actions/runs/51904310361)中，2.0.0 第一次显示测试文章用了 2,135 ms，2.1.0 覆盖安装后用了 1,034 ms，重启用了 1,003 ms。两次启动共享系统缓存，且初始库只有一篇文章。[另一台运行器](https://github.com/K-zhaochao/TidingsPro/actions/runs/51905129107)上的对应值为 5,358 ms、1,030 ms 和 1,035 ms。[启用应用包完整性校验后的一轮测试](https://github.com/K-zhaochao/TidingsPro/actions/runs/51908961995)测得 1,544 ms、665 ms 和 623 ms。实际体验还取决于磁盘、实时扫描和阅读库大小。

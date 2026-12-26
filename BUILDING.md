@@ -71,6 +71,8 @@ Windows 版只从 `resources\app.asar` 启动。构建时会把归档头的 SHA-
 
 [Windows installer 工作流](.github/workflows/windows-release.yml)使用相同的构建命令。手动选择非 main 分支时只生成工作流附件，适合发布前验证。本仓库的手动构建会核对 2.0.0 安装包的固定摘要，测试旧版升级。推送与 `package.json` 版本匹配的 `vX.Y.Z` 标签时，工作流验证全新安装、同版覆盖、重启和卸载，随后发布安装程序和摘要。手动运行 main 也会尝试发布，已存在的 Release 会保留。发布说明取自 `docs/releases/X.Y.Z.md`。
 
+手动勾选 `benchmark` 可以在同一台 Windows 运行器上，对比覆盖安装前后的文章、全局搜索、视频、图片和雷达性能。此选项只做验证，不创建 Release。检查 `windows-performance` 工作流附件中的 `previous` 和 `current` 报告。旧版超时会产生警告，新版未达标会在保存报告和检查卸载后使该次工作流失败。
+
 ## 4. 校验构建结果
 
 1. 先运行 `npm run test:unit` 和 `npm run test:smoke`。后者会启动本机测试服务，用合成数据验证订阅流程。更多回归测试见[贡献指南](CONTRIBUTING.md)。

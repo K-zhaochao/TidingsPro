@@ -3,6 +3,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      benchmark:
+        description: Compare installed reader and media performance without publishing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -58,15 +63,34 @@ jobs:
       - name: Install and save reading data
         timeout-minutes: 3
         run: ./packaging/verify-windows.ps1 -Stage seed
+      - name: Measure previous Windows release
+        if: inputs.benchmark && env.UPGRADE_FROM == '2.0.0'
+        timeout-minutes: 5
+        run: ./packaging/verify-windows.ps1 -Stage benchmark -Label previous
       - name: Verify upgrade and installed app
         timeout-minutes: 3
         run: ./packaging/verify-windows.ps1 -Stage upgrade
       - name: Verify restart and window recovery
         timeout-minutes: 3
         run: ./packaging/verify-windows.ps1 -Stage restart
+      - name: Measure installed Windows candidate
+        id: candidate
+        if: inputs.benchmark
+        timeout-minutes: 5
+        run: ./packaging/verify-windows.ps1 -Stage benchmark -Label current
       - name: Verify uninstall preserves data
         timeout-minutes: 3
         run: ./packaging/verify-windows.ps1 -Stage uninstall
+      - name: Save Windows performance reports
+        if: always() && inputs.benchmark
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-performance
+          path: ${{ runner.temp }}/desktop-performance
+          if-no-files-found: error
+      - name: Check candidate performance thresholds
+        if: steps.candidate.outputs.failed == 'true'
+        run: throw 'Performance thresholds missed. See windows-performance reports.'
       - uses: actions/upload-artifact@v6
         with:
           name: windows-installer
@@ -78,7 +102,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
+    if: ${{ !inputs.benchmark && (github.ref_type == 'tag' || github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

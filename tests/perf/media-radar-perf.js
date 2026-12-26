@@ -1,8 +1,4 @@
-const { _electron: electron } = require('@playwright/test');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const { JsonStore } = require('../../src/main/store');
+const { withDesktop } = require('./desktop-app');
 
 const counts = String(process.env.TIDINGS_MEDIA_PERF_COUNTS || '10,50,200,2000')
   .split(',').map(Number).filter((value) => Number.isFinite(value) && value > 0);
@@ -14,10 +10,7 @@ function percentile(values, ratio) {
   return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * ratio) - 1)];
 }
 
-function createMediaFixture(type, count) {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), `tidings-media-perf-${type}-${count}-`));
-  const store = new JsonStore(dataDir);
-  store.load();
+function createMediaFixture(store, type, count) {
   const feed = store.upsertFeed({
     category: 'Performance',
     title: `${type} performance ${count}`,
@@ -36,13 +29,9 @@ function createMediaFixture(type, count) {
     body: type === 'pictures' ? [{ t: 'img', src: `https://example.com/assets/${type}-${index}.jpg` }] : [],
     read: false
   })));
-  return dataDir;
 }
 
-function createRadarFixture(count = 500) {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), `tidings-radar-perf-${count}-`));
-  const store = new JsonStore(dataDir);
-  store.load();
+function createRadarFixture(store, count = 500) {
   const data = store.getData();
   data.settings.data.radarHistoryLimit = count;
   data.briefs = Array.from({ length: count }, (_, index) => ({
@@ -57,26 +46,10 @@ function createRadarFixture(count = 500) {
     excerpt: `Stable radar excerpt ${index}`
   }));
   store.save();
-  return dataDir;
-}
-
-async function launch(dataDir) {
-  const app = await electron.launch({
-    args: ['.'],
-    env: {
-      ...process.env,
-      TIDINGS_DATA_DIR: dataDir,
-      TIDINGS_DISABLE_AUTO_REFRESH: '1',
-      TIDINGS_ENABLE_TEST_API: '1'
-    }
-  });
-  return { app, page: await app.firstWindow() };
 }
 
 async function measureMedia(type, count) {
-  const dataDir = createMediaFixture(type, count);
-  const { app, page } = await launch(dataDir);
-  try {
+  return withDesktop(`tidings-media-perf-${type}-${count}-`, (store) => createMediaFixture(store, type, count), async (page) => {
     await page.locator(`[data-view-key="${type}"]`).click();
     const cardSelector = type === 'videos' ? '.video-card' : '.pic-card';
     await page.locator(cardSelector).first().waitFor({ state: 'visible' });
@@ -157,16 +130,11 @@ async function measureMedia(type, count) {
       maxLongTaskMs: Math.max(0, ...renderer.longTasks),
       longTaskObserverAvailable: renderer.longTaskObserverAvailable
     };
-  } finally {
-    await app.close();
-    fs.rmSync(dataDir, { recursive: true, force: true });
-  }
+  });
 }
 
 async function measureRadar() {
-  const dataDir = createRadarFixture();
-  const { app, page } = await launch(dataDir);
-  try {
+  return withDesktop('tidings-radar-perf-', createRadarFixture, async (page) => {
     await page.setViewportSize({ width: 1500, height: 900 });
     await page.locator('.feed-fav-entry', { hasText: '信息雷达' }).click();
     await page.locator('#btnBriefHistory').click();
@@ -188,10 +156,7 @@ async function measureRadar() {
         lastEntryId: poolAfter.at(-1)?.dataset.entryId || ''
       };
     });
-  } finally {
-    await app.close();
-    fs.rmSync(dataDir, { recursive: true, force: true });
-  }
+  });
 }
 
 (async () => {
