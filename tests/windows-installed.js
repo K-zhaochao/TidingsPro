@@ -20,7 +20,8 @@ async function verifyInstalledFeed(page) {
     res.end(`<?xml version="1.0"?><rss version="2.0"><channel>
       <title>Local RSS</title><item><title>打包后订阅测试</title>
       <link>http://127.0.0.1:${server.address().port}/item</link>
-      <guid isPermaLink="false">packaged-item</guid><description>Windows</description>
+      <guid isPermaLink="false">packaged-item</guid>
+      <description><![CDATA[<p>这是安装后读取的 <strong>Windows</strong> 富文本正文。</p>]]></description>
       </item></channel></rss>`);
   });
   server.listen(0, '127.0.0.1');
@@ -30,13 +31,21 @@ async function verifyInstalledFeed(page) {
       window.tidings.addFeed({ xmlUrl, title: 'Local RSS', category: '测试' }),
     `http://127.0.0.1:${server.address().port}/feed.xml`);
     assert.equal(result.ok, true, result.error);
+    // Plain text skips the HTML parser. Verify its lazy dependencies resolve
+    // inside app.asar before changing the feed to a different article type.
+    const body = await page.evaluate(async (id) => {
+      const { items } = await window.tidings.queryEntries({ view: 'articles', feedIds: [id] });
+      const detail = await window.tidings.getEntryDetail(items[0].id);
+      return detail.body.map((block) => block.zh).join('');
+    }, feed.id);
+    assert.match(body, /这是安装后读取的\s*Windows\s*富文本正文/);
     const move = await page.evaluate((id) => window.tidings.moveFeeds([id], { type: 'x' }), feed.id);
     assert.deepEqual(move, { updatedFeeds: 1, updatedEntries: 1 });
     await expect.poll(() => page.evaluate(async (id) => {
       const { items } = await window.tidings.queryEntries({ view: 'x', feedIds: [id] });
       return items.map((item) => item.title);
     }, feed.id)).toEqual(['打包后订阅测试']);
-    console.log('Verified installed RSS refresh, subscription move and entry workers');
+    console.log('Verified installed rich RSS, subscription move and entry workers');
   } finally {
     server.close();
     server.closeAllConnections();

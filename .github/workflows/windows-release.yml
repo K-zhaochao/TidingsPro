@@ -36,6 +36,8 @@ jobs:
           tests/unit/opml.test.js tests/unit/article-find.test.js
           tests/unit/entry-detail-cache.test.js tests/unit/playback-history.test.js
           tests/unit/article-export.test.js tests/unit/default-locale.test.js
+          tests/unit/html-fragment.test.js tests/unit/forum-comments.test.js
+          tests/unit/entry-translation.test.js tests/unit/freshrss-client.test.js
       - run: npm run build
       - name: Compile installer
         run: |
@@ -68,16 +70,24 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/releases
       - uses: actions/download-artifact@v7
         with:
           name: windows-installer
+          path: installer
       - name: Publish verified files
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.build.outputs.tag }}
         run: |
+          cd installer
           sha256sum --check SHA256SUMS.txt
+          release_notes="../docs/releases/${TAG#v}.md"
+          notes=(--notes 'Windows x64 安装程序，未进行代码签名。请下载 Setup.exe，SHA256SUMS.txt 用于校验文件。')
+          if [[ -s "$release_notes" ]]; then notes=(--notes-file "$release_notes"); fi
           gh release create "$TAG" --target "$GITHUB_SHA" --title "TidingsPro $TAG" \
-            --notes 'Windows x64 安装程序，未进行代码签名。请下载 Setup.exe，SHA256SUMS.txt 用于校验文件。' \
-            *-Setup.exe SHA256SUMS.txt
+            "${notes[@]}" *-Setup.exe SHA256SUMS.txt
