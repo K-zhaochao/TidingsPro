@@ -12,6 +12,37 @@ const entryId = 'windows-regression';
 const title = 'Windows 版本验证';
 const thought = '重启和升级后保留笔记';
 
+async function verifyInstalledFeed(page) {
+  // Exercise the shipping HTTP, XML and database workers with a known feed.
+  const server = require('node:http').createServer((req, res) => {
+    if (req.url !== '/feed.xml') { res.writeHead(404).end(); return; }
+    res.setHeader('Content-Type', 'application/rss+xml; charset=UTF-8');
+    res.end(`<?xml version="1.0"?><rss version="2.0"><channel>
+      <title>Local RSS</title><item><title>打包后订阅测试</title>
+      <link>http://127.0.0.1:${server.address().port}/item</link>
+      <guid isPermaLink="false">packaged-item</guid><description>Windows</description>
+      </item></channel></rss>`);
+  });
+  server.listen(0, '127.0.0.1');
+  await require('node:events').once(server, 'listening');
+  try {
+    const { feed, result } = await page.evaluate((xmlUrl) =>
+      window.tidings.addFeed({ xmlUrl, title: 'Local RSS', category: '测试' }),
+    `http://127.0.0.1:${server.address().port}/feed.xml`);
+    assert.equal(result.ok, true, result.error);
+    const move = await page.evaluate((id) => window.tidings.moveFeeds([id], { type: 'x' }), feed.id);
+    assert.deepEqual(move, { updatedFeeds: 1, updatedEntries: 1 });
+    await expect.poll(() => page.evaluate(async (id) => {
+      const { items } = await window.tidings.queryEntries({ view: 'x', feedIds: [id] });
+      return items.map((item) => item.title);
+    }, feed.id)).toEqual(['打包后订阅测试']);
+    console.log('Verified installed RSS refresh, subscription move and entry workers');
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
+}
+
 async function main() {
   assert.equal(process.platform, 'win32');
   assert.ok(['seed', 'upgrade', 'restart'].includes(stage));
@@ -45,7 +76,10 @@ async function main() {
     });
     assert.deepEqual(metadata, { packaged: true, version: legacy ? '2.0.0' : version, sandbox: true, isolation: true });
     assert.equal(await page.evaluate(() => typeof window.tidings.resetTestPerformanceMetrics), 'undefined');
-    if (!legacy) await expect(page).toHaveTitle('TidingsPro');
+    if (!legacy) {
+      assert.equal(path.basename(await app.evaluate(({ app }) => app.getAppPath())), 'app.asar');
+      await expect(page).toHaveTitle('TidingsPro');
+    }
     if (stage === 'seed') {
       await page.evaluate(async ({ entryId, thought }) => {
         await window.tidings.toggleStar(entryId);
@@ -117,6 +151,7 @@ async function main() {
         const size = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getNormalBounds());
         const expected = JSON.parse(fs.readFileSync(path.join(dir, 'expected-size.json')));
         assert.ok(Math.abs(size.width - expected.width) <= 1 && Math.abs(size.height - expected.height) <= 1);
+        await verifyInstalledFeed(page);
       }
     }
   } finally {

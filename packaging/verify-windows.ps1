@@ -3,10 +3,11 @@ $setup = Get-Item "dist/TidingsPro-$env:VERSION-Windows-x64-Setup.exe"
 $dest = Join-Path $env:RUNNER_TEMP 'Tidings 测试'
 $profileDir = Join-Path $env:RUNNER_TEMP ('测试阅读库 ' + [guid]::NewGuid())
 $exe = Join-Path $dest 'Tidings.exe'
-function Install-TidingsPackage($file) {
+function Install-TidingsPackage($file, $legacy = $false) {
     $install = Start-Process $file -ArgumentList "/VERYSILENT /NORESTART /SUPPRESSMSGBOXES /DIR=`"$dest`" /LANG=chinesesimp" -Wait -PassThru
     if ($install.ExitCode -ne 0) { throw "Installation failed with code $($install.ExitCode)" }
-    foreach ($relative in 'Tidings.exe','resources/app/main.js','resources/app/node_modules/rss-parser/package.json') {
+    $appFile = if ($legacy) { 'resources/app/main.js' } else { 'resources/app.asar' }
+    foreach ($relative in 'Tidings.exe', $appFile) {
         if (!(Test-Path "$dest/$relative")) { throw "Missing $relative" }
     }
 }
@@ -19,7 +20,7 @@ if ($env:UPGRADE_FROM -eq '2.0.0') {
     if ((Get-FileHash $previous.FullName -Algorithm SHA256).Hash -ne 'aaed06d1bcb1977cb8951952017495407686d0f3c620b30bae70c28c044e4d25') {
         throw 'Previous installer checksum mismatch'
     }
-    Install-TidingsPackage $previous.FullName
+    Install-TidingsPackage $previous.FullName $true
 } else {
     Install-TidingsPackage $setup.FullName
 }

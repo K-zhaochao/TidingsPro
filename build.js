@@ -23,8 +23,7 @@ for (const name of appFiles) {
   }
 }
 
-function installApp(resources) {
-  const app = path.join(resources, 'app');
+function installApp(resources, app = path.join(resources, 'app')) {
   fs.unlinkSync(path.join(resources, 'default_app.asar'));
   fs.mkdirSync(app);
   for (const name of appFiles) {
@@ -109,7 +108,18 @@ async function build() {
   fs.cpSync(path.resolve('node_modules/electron/dist'), bundle, { recursive: true });
   fs.renameSync(path.join(bundle, 'electron.exe'), path.join(bundle, 'Tidings.exe'));
   await require('./packaging/windows-resources').writeWindowsResources(bundle);
-  installApp(path.join(bundle, 'resources'));
+  // Keep thousands of small JavaScript and license files together. Stage
+  // outside the shipped bundle so the archive is the only application copy.
+  const { createPackageWithOptions, statFile } = await import('@electron/asar');
+  const resources = path.join(bundle, 'resources');
+  const app = path.join(staging, 'app');
+  const archive = path.join(resources, 'app.asar');
+  installApp(resources, app);
+  await createPackageWithOptions(app, archive, { dot: false });
+  for (const name of [...appFiles, 'node_modules/rss-parser/package.json', 'node_modules/markdown-it/package.json']) {
+    if (!statFile(archive, path.normalize(name))?.size) throw Error(`Missing in application archive: ${name}`);
+  }
+  fs.rmSync(app, { recursive: true });
   console.log(path.relative(process.cwd(), bundle));
 }
 

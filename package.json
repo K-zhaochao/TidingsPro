@@ -36,6 +36,7 @@
     "sanitize-html": "^2.17.6"
   },
   "devDependencies": {
+    "@electron/asar": "4.3.4",
     "@electron/get": "5.1.0",
     "@playwright/test": "^1.61.1",
     "electron": "43.1.0",
