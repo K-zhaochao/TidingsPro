@@ -7,8 +7,8 @@ on:
       upgrade_from:
         description: Installed release to upgrade in this repository
         type: choice
-        options: ['2.2.0', '2.1.1', '2.1.0', '2.0.0']
-        default: '2.2.0'
+        options: ['2.3.0', '2.2.0', '2.1.1', '2.1.0', '2.0.0']
+        default: '2.3.0'
       benchmark:
         description: Compare installed reader and media performance without publishing
         type: boolean
@@ -62,9 +62,9 @@ jobs:
         if: github.repository == 'K-zhaochao/TidingsPro' && github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE_VERSION: ${{ inputs.upgrade_from || '2.2.0' }}
+          BASE_VERSION: ${{ inputs.upgrade_from || '2.3.0' }}
         run: |
-          if ($env:BASE_VERSION -notin '2.0.0', '2.1.0', '2.1.1', '2.2.0') { throw 'Unsupported upgrade fixture' }
+          if ($env:BASE_VERSION -notin '2.0.0', '2.1.0', '2.1.1', '2.2.0', '2.3.0') { throw 'Unsupported upgrade fixture' }
           gh release download "v$env:BASE_VERSION" --pattern "TidingsPro-$env:BASE_VERSION-Windows-x64-Setup.exe"
           if ($LASTEXITCODE) { throw 'Previous release unavailable' }
           "UPGRADE_FROM=$env:BASE_VERSION" >> $env:GITHUB_ENV

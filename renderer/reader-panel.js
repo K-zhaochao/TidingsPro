@@ -88,6 +88,7 @@ window.createReaderPanel = function ({
   }
 
   function renderArticles(requestedPage) {
+    const retainFocus = articles.contains(document.activeElement);
     const entries = items();
     const current = entries.findIndex(item => item.id === state.activeArticle);
     const last = Math.max(0, Math.ceil(entries.length / pageSize) - 1);
@@ -103,7 +104,9 @@ window.createReaderPanel = function ({
           ${page < last || more ? `<button type="button" data-page="1">${esc(t(page < last ? 'notes.next' : 'reader.more'))}</button>` : ''}
         </div>`;
     articles.scrollTop = 0;
-    articles.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', container: 'nearest' });
+    const selected = articles.querySelector('[aria-current]');
+    selected?.scrollIntoView({ block: 'nearest', container: 'nearest' });
+    if (retainFocus) (selected || articles).focus({ preventScroll: true });
   }
 
   function refresh() {
@@ -167,6 +170,30 @@ window.createReaderPanel = function ({
   });
   $('#closeDirectory').addEventListener('click', toggleDirectory);
   body.addEventListener('pointerdown', dismissOverlay, { passive: true });
+  panel.addEventListener('keydown', event => {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const { key, target } = event;
+    if (['ArrowLeft', 'ArrowRight'].includes(key) && target.matches('#showOutline, #showArticles') && !state.showNotes) {
+      event.preventDefault();
+      const tab = $(showingArticles ? '#showOutline' : '#showArticles');
+      tab.click();
+      tab.focus();
+      return;
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) return;
+    // The reader also binds up/down to switch articles. Inside the drawer,
+    // navigation moves focus only, until the reader confirms with Enter.
+    event.preventDefault();
+    const nav = showingArticles ? articles : outline;
+    const rows = Array.from(nav.querySelectorAll('button:enabled'));
+    if (!rows.length) return;
+    const from = rows.indexOf(target);
+    if (key === 'Home') rows[0].focus();
+    else if (key === 'End') rows.at(-1).focus();
+    else if (from < 0) (nav.querySelector('[aria-current]') || rows[0]).focus();
+    else if (key === 'ArrowUp' && from === 0) $(showingArticles ? '#showArticles' : '#showOutline').focus();
+    else rows[from + (key === 'ArrowDown' ? 1 : -1)]?.focus();
+  });
   $('#showArticles').addEventListener('click', () => { showingArticles = true; refresh(); });
   $('#showOutline').addEventListener('click', () => { showingArticles = false; refresh(); });
   outline.addEventListener('click', event => {

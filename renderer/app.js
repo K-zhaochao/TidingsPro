@@ -12511,6 +12511,10 @@ function wireGlobalEvents() {
     const tag = target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
       || target?.isContentEditable || target?.closest?.('[role="textbox"]')) return;
+    // Let Enter activate the focused control before the global Open binding.
+    // Modified shortcuts such as Ctrl+Enter must still toggle reading mode.
+    if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
+      && target?.closest?.('button, a[href], summary')) return;
     if ($('#settingsModal')?.classList.contains('open')) return;
     const action = shortcutActionForEvent(event);
     if (!action) return;

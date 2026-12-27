@@ -173,10 +173,12 @@ async function main() {
         });
         assert.deepEqual(layout, { platform: 'win32', oneLine: true, toolbar: true, sidebar: true });
         await expect(page.locator('#btnSidebar')).toHaveAccessibleName('收起侧栏');
-        await page.locator('#btnSidebar').click();
+        await page.locator('#btnSidebar').press('Enter');
+        await expect(page.locator('#showOutline')).toBeFocused();
         await expect(page.locator('#readerPanel')).toBeVisible();
         await expect(page.locator('#feeds')).toBeHidden();
-        await page.locator('#showArticles').click();
+        await page.keyboard.press('ArrowRight');
+        await expect(page.locator('#showArticles')).toBeFocused();
         await expect(page.locator('#readerArticles [aria-current="page"]')).toHaveText(title);
         await page.keyboard.press('Escape');
         await expect(page.locator('#readerPanel')).toBeHidden();
