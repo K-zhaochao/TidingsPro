@@ -322,6 +322,8 @@ const articleFindState = {
   frame: 0
 };
 
+let readerPanel;
+let settingsSearch;
 const readerNavigationState = {
   frame: 0,
   layoutFrame: 0,
@@ -356,8 +358,10 @@ const applyPlatformPresentation = () => {
 };
 const currentLocale = () => I18N.normalizeLocale(appData.settings?.general?.language || 'en-US');
 const t = (key, params) => I18N.t(currentLocale(), key, params);
-const localeOptions = () => I18N.LOCALES.map((item) => ({ value: item.value, label: item.label }));
-const aiOutputLanguageOptions = () => I18N.LOCALES.map((item) => ({ value: item.ai || item.label, label: item.label }));
+const uiIcon = window.tidingsIcon;
+const languageLabel = (item) => currentLocale() === 'zh-CN' ? item.zhLabel || item.label : item.label;
+const localeOptions = () => I18N.LOCALES.map((item) => ({ value: item.value, label: languageLabel(item) }));
+const aiOutputLanguageOptions = () => I18N.LOCALES.map((item) => ({ value: item.ai || item.label, label: languageLabel(item) }));
 const viewLabel = (key) => t(`view.${key === 'x' ? 'x' : key}`);
 const feedViewOptions = () => FEED_VIEW_OPTIONS.map((item) => ({ value: item.value, label: viewLabel(item.value) }));
 const settingsNavItems = () => {
@@ -397,10 +401,10 @@ const FEED_VIEW_OPTIONS = [
 ];
 const VIEW_KEYS = ['all', 'articles', 'x', 'pictures', 'videos', 'audio'];
 const AI_SCENES = [
-  { key: 'summary', setting: 'ai.summaryEnabled', icon: '📝', labelKey: 'ai.scene.summary.title', descKey: 'ai.scene.summary.desc' },
-  { key: 'translate', setting: 'ai.translateEnabled', icon: '🌐', labelKey: 'ai.scene.translate.title', descKey: 'ai.scene.translate.desc' },
-  { key: 'chat', setting: 'ai.chatEnabled', icon: '💬', labelKey: 'ai.scene.chat.title', descKey: 'ai.scene.chat.desc' },
-  { key: 'brief', setting: 'ai.briefEnabled', icon: '✦', labelKey: 'ai.scene.brief.title', descKey: 'ai.scene.brief.desc' }
+  { key: 'summary', setting: 'ai.summaryEnabled', icon: 'document', labelKey: 'ai.scene.summary.title', descKey: 'ai.scene.summary.desc' },
+  { key: 'translate', setting: 'ai.translateEnabled', icon: 'language', labelKey: 'ai.scene.translate.title', descKey: 'ai.scene.translate.desc' },
+  { key: 'chat', setting: 'ai.chatEnabled', icon: 'message', labelKey: 'ai.scene.chat.title', descKey: 'ai.scene.chat.desc' },
+  { key: 'brief', setting: 'ai.briefEnabled', icon: 'radar', labelKey: 'ai.scene.brief.title', descKey: 'ai.scene.brief.desc' }
 ];
 const BRIEF_VIEW_KEYS = { all: 'view.all', articles: 'view.articles', x: 'view.x' };
 const PENDING_BRIEF_PREFIX = 'brief:pending:';
@@ -545,6 +549,7 @@ function renderToolbarButton(actionId, content) {
 // header gets fresh listeners because its actions element is a new node.
 const articleToolbarKeys = new WeakMap();
 function renderArticleToolbar(content = appData.content?.[state.activeArticle]) {
+  readerPanel?.syncToolbar();
   const actions = $('#contentActions');
   if (!actions) return;
   const layout = normalizeArticleToolbarLayout();
@@ -1923,6 +1928,7 @@ function handleDialogKeyboard(event) {
   if (state.shortcutRecordingKey && event.key === 'Escape' && !event.isComposing) return;
   const session = topDialogSession();
   if (!session) return;
+  if (session.root.id === 'settingsModal' && !state.shortcutRecordingKey && settingsSearch?.handleKey(event)) return;
   if (event.key === 'Escape' && !event.isComposing) {
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -2538,8 +2544,12 @@ function applyStaticI18n() {
     renderAddDestination();
     updateOpmlImportControls();
   }
-  const settingsTitle = document.querySelector('.settings-title');
-  if (settingsTitle) settingsTitle.textContent = `⚙ ${t('common.settings')}`;
+  $('#settingsModalTitle').textContent = t('common.settings');
+  $('#settingsShortcutHint').textContent = shortcutMenuHint('settings');
+  $('#settingsSearch').placeholder = t('settings.search');
+  $('#settingsSearch').setAttribute('aria-label', t('settings.search'));
+  $('#settingsMatches').setAttribute('aria-label', t('settings.results'));
+  settingsSearch?.reset();
 }
 
 function fallbackLibrarySearch(type, query, offset = 0) {
@@ -4526,7 +4536,7 @@ function renderTabs(options = {}) {
     const b = document.createElement('button');
     const label = viewLabel(view.key);
     b.className = `view-tab view-${view.key}` + (view.key === state.view ? ' active' : '');
-    b.innerHTML = `${ICONS[view.key] || ''}<span class="vt-badge${!Number(view.unreadCount) && !Number.parseInt(view.badge, 10) ? ' is-empty' : ''}">${esc(view.badge)}</span>`;
+    b.innerHTML = `${ICONS[view.key] || ''}<span class="vt-label" aria-hidden="true">${esc(label)}</span><span class="vt-badge${!Number(view.unreadCount) && !Number.parseInt(view.badge, 10) ? ' is-empty' : ''}">${esc(view.badge)}</span>`;
     b.dataset.tooltip = label;
     b.dataset.viewKey = view.key;
     b.setAttribute('role', 'tab');
@@ -4778,7 +4788,7 @@ function feedTreeRows() {
 function feedTreeRowMarkup(row) {
   if (row.kind === 'favorite' || row.kind === 'radar' || row.kind === 'notes') {
     const active = row.kind === 'notes' ? state.showNotes : (row.kind === 'favorite' ? state.showFavorites : state.showRadar);
-    const icon = row.kind === 'notes' ? '✎' : (row.kind === 'favorite' ? '★' : 'AI');
+    const icon = uiIcon(row.kind, 17);
     const label = t(row.kind === 'notes' ? 'notes.title' : (row.kind === 'favorite' ? 'list.saved' : 'list.radar'));
     return `<button type="button" class="feed-fav-entry${active ? ' active' : ''}" data-feed-action="${row.kind}" aria-current="${active ? 'page' : 'false'}"><span class="ffe-icon">${icon}</span><span>${esc(label)}</span><span class="ffe-num">${row.count || ''}</span></button>`;
   }
@@ -4790,8 +4800,8 @@ function feedTreeRowMarkup(row) {
       ? t('accounts.expand', { name })
       : t('accounts.collapse', { name });
     return `<div class="feed-account${active ? ' active' : ''}${row.collapsed ? ' collapsed' : ''}" data-account-id="${esc(key)}">
-      <button type="button" class="feed-account-toggle" aria-label="${esc(toggleLabel)}" title="${esc(toggleLabel)}" aria-expanded="${row.collapsed ? 'false' : 'true'}"><span aria-hidden="true">${row.collapsed ? '▸' : '▾'}</span></button>
-      <button type="button" class="feed-account-select" aria-label="${esc(t('accounts.openArticles', { name }))}" aria-current="${active ? 'page' : 'false'}"><span class="feed-account-icon" aria-hidden="true">${row.account.provider === 'local' ? '⌒' : 'FR'}</span><span class="feed-account-name">${esc(name)}</span>${row.account.enabled === false ? `<span class="feed-account-state">${esc(t('syncAccounts.status.disabled'))}</span>` : ''}<span class="feed-account-count">${row.count || ''}</span></button>
+      <button type="button" class="feed-account-toggle" aria-label="${esc(toggleLabel)}" title="${esc(toggleLabel)}" aria-expanded="${row.collapsed ? 'false' : 'true'}"><span aria-hidden="true">${uiIcon('chevron', 13)}</span></button>
+      <button type="button" class="feed-account-select" aria-label="${esc(t('accounts.openArticles', { name }))}" aria-current="${active ? 'page' : 'false'}"><span class="feed-account-icon" aria-hidden="true">${uiIcon(row.account.provider === 'local' ? 'local' : 'syncAccounts', 15)}</span><span class="feed-account-name">${esc(name)}</span>${row.account.enabled === false ? `<span class="feed-account-state">${esc(t('syncAccounts.status.disabled'))}</span>` : ''}<span class="feed-account-count">${row.count || ''}</span></button>
     </div>`;
   }
   const feed = row.feed;
@@ -4801,7 +4811,7 @@ function feedTreeRowMarkup(row) {
       ? t('feeds.category.expand', { name: feed.name })
       : t('feeds.category.collapse', { name: feed.name });
     return `<div class="feed-group${active ? ' active' : ''}${row.collapsed ? ' collapsed' : ''}" data-category-id="${esc(feed.id)}">
-      <button type="button" class="feed-group-toggle" aria-label="${esc(toggleLabel)}" title="${esc(toggleLabel)}" aria-expanded="${row.collapsed ? 'false' : 'true'}"><span class="fg-chevron" aria-hidden="true">${row.collapsed ? '▸' : '▾'}</span></button>
+      <button type="button" class="feed-group-toggle" aria-label="${esc(toggleLabel)}" title="${esc(toggleLabel)}" aria-expanded="${row.collapsed ? 'false' : 'true'}"><span class="fg-chevron" aria-hidden="true">${uiIcon('chevron', 13)}</span></button>
       <button type="button" class="feed-group-select" aria-label="${esc(t('feeds.category.openArticles', { name: feed.name }))}" aria-current="${active ? 'page' : 'false'}"><span class="fg-name">${esc(feed.name)}</span><span class="fg-num">${feed.num ?? ''}</span></button>
     </div>`;
   }
@@ -5667,15 +5677,16 @@ function renderList(options = {}) {
       && !(appData.categories || []).length;
     if (firstRun) {
       const showStarter = !enabledSyncAccounts().length;
+      const showChina = currentLocale() === 'zh-CN' || settings().network?.mainlandMode;
       body.innerHTML = `
         <section class="list-empty-onboarding">
-          <div class="list-empty-mark" aria-hidden="true">RSS</div>
+          <div class="list-empty-mark" aria-hidden="true">${uiIcon('feeds', 30)}</div>
           <h2>${esc(t('list.emptyFirstRunTitle'))}</h2>
           <p>${esc(t(showStarter ? 'list.starterDesc' : 'list.emptyFirstRunDesc'))}</p>
-          ${currentLocale() === 'zh-CN' || settings().network?.mainlandMode ? `<button class="usage-btn filled starter-feeds" id="btnChinaFeeds" type="button">${esc(t('china.discover'))}</button>` : ''}
-          ${showStarter ? `<button class="usage-btn filled starter-feeds" id="btnStarterFeeds" type="button">${esc(t('list.starterFeeds'))}</button>` : ''}
+          ${showChina ? `<button class="usage-btn filled starter-feeds" id="btnChinaFeeds" type="button">${esc(t('china.discover'))}</button>` : ''}
+          ${showStarter ? `<button class="usage-btn${showChina ? '' : ' filled'} starter-feeds" id="btnStarterFeeds" type="button">${esc(t('list.starterFeeds'))}</button>` : ''}
           <div class="list-empty-actions">
-            <button class="usage-btn${showStarter ? '' : ' filled'}" id="btnEmptyAddFeed" type="button">${esc(t('actions.addFeed'))}</button>
+            <button class="usage-btn${showStarter || showChina ? '' : ' filled'}" id="btnEmptyAddFeed" type="button">${esc(t('actions.addFeed'))}</button>
             <button class="usage-btn" id="btnEmptyImportOpml" type="button">${esc(t('list.emptyImportOpml'))}</button>
           </div>
         </section>`;
@@ -6478,6 +6489,7 @@ function hideReaderRail() {
   readerNavigationState.activeIndex = -1;
   readerNavigationState.percent = -1;
   readerNavigationState.contentId = '';
+  readerPanel?.refresh();
 }
 
 function applyReaderRailLayout() {
@@ -6493,7 +6505,7 @@ function applyReaderRailLayout() {
   // the pane dimensions and reading mode affect the available side margin.
   let full = false;
   let reserve = false;
-  if (preference !== 'compact') {
+  if (preference !== 'compact' && $('#readerPanel').hidden) {
     let metrics = readerNavigationState.railMetrics;
     if (!metrics || metrics.reading !== state.reading || !state.contentResizeObserver) {
       body.classList.remove('reader-rail-reserved');
@@ -6561,7 +6573,7 @@ function refreshReaderOutline() {
       ? headings.map((heading) => `
         <button type="button" class="reader-toc-row" data-toc-index="${heading.index}" style="--toc-indent:${6 + Math.max(0, heading.level - 1) * 12}px">
           <span class="reader-toc-title"><span class="reader-toc-number">${String(heading.index + 1).padStart(2, '0')}</span>${esc(heading.title)}</span>
-          <span class="reader-toc-level">H${heading.level}</span>
+          <span class="reader-toc-level">${esc(t('article.headingLevel', { level: heading.level }))}</span>
         </button>`).join('')
       : `<div class="reader-toc-empty">${esc(t('article.sectionsEmpty'))}</div>`;
   }
@@ -6571,6 +6583,7 @@ function refreshReaderOutline() {
   }
   readerNavigationState.activeIndex = -1;
   readerNavigationState.percent = -1;
+  readerPanel?.refresh();
   applyReaderRailLayout();
   refreshReaderHeadingTops();
   scheduleReaderNavigationUpdate();
@@ -6629,6 +6642,7 @@ function updateReaderNavigation() {
   const percent = maxScroll > 0 ? Math.max(0, Math.min(100, Math.round((body.scrollTop / maxScroll) * 100))) : 100;
   if (percent !== readerNavigationState.percent) {
     readerNavigationState.percent = percent;
+    readerPanel?.setProgress(percent);
     const percentEl = rail.querySelector('[data-reader-progress-percent]');
     const ring = rail.querySelector('[data-reader-progress-ring]');
     if (percentEl) percentEl.textContent = `${percent}%`;
@@ -6660,6 +6674,7 @@ function updateReaderNavigation() {
   // progress bar, without querying or mutating the rest of a long outline.
   if (previous !== activeIndex) {
     readerNavigationState.activeIndex = activeIndex;
+    readerPanel?.highlight(activeIndex);
     const last = Math.max(previous, activeIndex);
     for (let i = Math.max(0, Math.min(previous, activeIndex)); i <= last; i++) {
       const { bar, row } = headings[i];
@@ -7105,7 +7120,9 @@ function renderContent() {
     $('#contentTitle').textContent = title;
     if (title) $('#contentTitle').setAttribute('title', title);
     else $('#contentTitle').removeAttribute('title');
-    body.innerHTML = `<div class="placeholder">${esc(state.activeArticle ? t('common.loading') : t('content.placeholder'))}</div>`;
+    body.innerHTML = state.activeArticle
+      ? `<div class="placeholder">${esc(t('common.loading'))}</div>`
+      : `<div class="placeholder reader-empty">${uiIcon('book', 40)}<p>${esc(t('content.placeholder'))}</p></div>`;
     closeArticleFind();
     hideReaderRail();
     renderAssistant();
@@ -7244,22 +7261,20 @@ function renderContent() {
         <div class="ai-text" data-summary-content>${aiBody}</div></div>
     </div>`;
   const fullTextNote = articleFetchStatusMarkup(content);
+  const articleSource = content.source || state.listVirtualItemById.get(content.id)?.source;
   const translationNote = translated && (translating || content.translationStatus === 'partial')
     ? '<div class="content-note" data-translation-note></div>' : '';
   const briefReturn = state.briefReturnContext?.entryId === content.id
     ? `<button class="brief-return-button" id="btnReturnToBrief" type="button">${esc(t('brief.backToRadar'))}</button>`
     : '';
-  const audioTitle = content.viewType === 'audio' ? `<div class="cb-title">${titleHtml}</div>` : '';
-  const regularTitle = content.viewType === 'audio' ? '' : `<div class="cb-title">${titleHtml}</div>`;
 
   body.innerHTML = `
     <div class="cb-wrap" data-entry-id="${esc(content.id)}">
-      <div class="cb-meta"><span class="cb-date">${esc(content.date)}</span>${fullTextNote}${briefReturn}</div>
+      <div class="cb-title">${titleHtml}</div>
+      <div class="cb-meta">${articleSource ? `<span class="cb-source">${esc(articleSource)}</span>` : ''}<span class="cb-date">${esc(content.date)}</span>${fullTextNote}${briefReturn}</div>
       ${translationNote}
-      ${audioTitle}
       ${renderAudioPlayer(content)}
       ${aiCard}
-      ${regularTitle}
       <div class="cb-body ${translated ? 'translated' : ''}" data-article-body>${blocks.length ? leadHtml : `<p>${esc(t(content.bodyExpected === false ? 'article.titleOnly' : 'article.emptySummary'))}</p>`}</div>
       <div data-article-comments>${renderForumComments(content)}</div>
     </div>`;
@@ -8337,6 +8352,7 @@ function wireMediaEmptyState(body, type) {
 
 async function switchView(view, destination = null) {
   const generation = beginScopeChange();
+  if (state.reading) toggleReading();
   if (isMedia(view) && !savedHead) savedHead = $('#contentHead').innerHTML;
   if (isMedia(view)) clearVisibleFeedScope();
   state.view = view;
@@ -8396,12 +8412,14 @@ async function switchView(view, destination = null) {
   }
 }
 
-function toggleReading() {
-  state.reading = !state.reading;
-  $('#app').classList.toggle('reading', state.reading);
+function toggleReading(withDirectory = false) {
+  const changedArticle = readerPanel.toggleReading(withDirectory === true);
   updateReadingModeTooltip();
   suppressFastTooltips();
-  scheduleReaderRailLayout();
+  if (changedArticle && state.activeArticle && !state.showNotes) {
+    ensureArticleVisibleInList(state.activeArticle);
+    findRenderedArticleItem(state.activeArticle)?.scrollIntoView({ block: 'nearest' });
+  }
   if (!state.reading && refreshReconcilePending) scheduleRefreshReconcile();
 }
 
@@ -9768,6 +9786,7 @@ function openSettings() {
   showPreparedSettings();
 }
 function closeSettings() {
+  settingsSearch?.reset();
   settingsOpenRequested = false;
   if (settingsPaneReconcileTimer) {
     clearTimeout(settingsPaneReconcileTimer);
@@ -9807,11 +9826,13 @@ function renderSettingsNav() {
     row.className = 'set-nav-item' + (item.key === state.settingsTab ? ' active' : '');
     row.dataset.settingsTab = item.key;
     row.setAttribute('aria-current', item.key === state.settingsTab ? 'page' : 'false');
-    row.innerHTML = `<span class="sni-icon">${esc(item.icon)}</span><span>${esc(item.label)}</span>`;
+    row.innerHTML = `<span class="sni-icon">${uiIcon(item.key)}</span><span>${esc(item.label)}</span>`;
     const selectTab = () => {
+      if (item.key === state.settingsTab) return;
       state.settingsTab = item.key;
       renderSettingsNav();
       renderSettingsPane();
+      nav.querySelector(`[data-settings-tab="${CSS.escape(item.key)}"]`)?.focus({ preventScroll: true });
     };
     row.addEventListener('click', selectTab);
     row.addEventListener('keydown', (event) => {
@@ -9835,6 +9856,7 @@ function renderSettingsNav() {
 
 function renderSettingsPane() {
   const pane = $('#settingsPane');
+  if (state.settingsTab !== settingsRenderedTab) pane.scrollTop = 0;
   clearSettingsPaneUnsaved();
   pane.innerHTML = SETTINGS_PANES[state.settingsTab] ? SETTINGS_PANES[state.settingsTab]() : `<div class="placeholder">${esc(t('settings.comingSoon'))}</div>`;
   wireSettingsPane();
@@ -9854,7 +9876,7 @@ function renderProviderChoice(scene) {
   return `
     <div class="ai-feature-provider">
       <label>${esc(t('ai.provider.useProvider'))}</label>
-      <select class="set-select ai-feature-select" data-ai-scene="${esc(scene.key)}">${providerSelectOptions(selectedId)}</select>
+      <select class="set-select ai-feature-select" data-ai-scene="${esc(scene.key)}" aria-label="${esc(scene.label + ' · ' + t('ai.provider.useProvider'))}"${disabledAttr(!aiProviders().length)}>${providerSelectOptions(selectedId) || `<option>${esc(t('ai.provider.emptyTitle'))}</option>`}</select>
       <span class="${configured ? '' : 'warn'}">${esc((configured ? provider.model : t('ai.provider.incomplete')))}</span>
     </div>`;
 }
@@ -9870,7 +9892,7 @@ function renderAiFeatureCard(scene) {
   return `
     <div class="ai-feature-card ${enabled ? 'enabled' : 'disabled'}">
       <div class="ai-feature-top">
-        <span class="sr-icon">${esc(scene.icon)}</span>
+        <span class="sr-icon">${uiIcon(scene.icon)}</span>
         <div class="sr-main"><div class="sr-title">${esc(scene.label)}</div><div class="sr-desc">${esc(scene.desc)}</div></div>
         ${switchHtml(enabled, scene.setting)}
       </div>
@@ -9885,7 +9907,7 @@ function briefListInput(path, value, placeholder) {
 function briefSettingRow(icon, title, desc, control) {
   return `
     <div class="brief-setting-row">
-      <span class="sr-icon">${esc(icon)}</span>
+      <span class="sr-icon">${uiIcon(icon)}</span>
       <div class="sr-main"><div class="sr-title">${esc(title)}</div><div class="sr-desc">${esc(desc)}</div></div>
       <div class="brief-setting-control">${control}</div>
     </div>`;
@@ -9945,23 +9967,23 @@ function renderBriefPreferenceSettings() {
   return `
     <div class="set-section-title">${esc(t('ai.radarPrefs.title'))}</div>
     <div class="brief-settings-grid">
-      ${briefSettingRow('AI', t('ai.radarPrefs.autoGenerate.title'), t('ai.radarPrefs.autoGenerate.desc'), switchHtml(autoGenerateEnabled, 'brief.autoGenerateEnabled', { label: t('ai.radarPrefs.autoGenerate.title') }))}
-      ${briefSettingRow('◷', t('ai.radarPrefs.dailyTime.title'), t('ai.radarPrefs.dailyTime.desc'), `<input class="set-input wide brief-time-input" data-setting="brief.dailyTime" type="time" value="${esc(brief.dailyTime || '09:00')}" aria-label="${esc(t('ai.radarPrefs.dailyTime.title'))}"${disabledAttr(!autoGenerateEnabled)}>`)}
-      ${briefSettingRow('≋', t('ai.radarPrefs.detail.title'), t('ai.radarPrefs.detail.desc'), selectHtml('brief.style', brief.style || 'editorial', [
+      ${briefSettingRow('radar', t('ai.radarPrefs.autoGenerate.title'), t('ai.radarPrefs.autoGenerate.desc'), switchHtml(autoGenerateEnabled, 'brief.autoGenerateEnabled', { label: t('ai.radarPrefs.autoGenerate.title') }))}
+      ${briefSettingRow('clock', t('ai.radarPrefs.dailyTime.title'), t('ai.radarPrefs.dailyTime.desc'), `<input class="set-input wide brief-time-input" data-setting="brief.dailyTime" type="time" value="${esc(brief.dailyTime || '09:00')}" aria-label="${esc(t('ai.radarPrefs.dailyTime.title'))}"${disabledAttr(!autoGenerateEnabled)}>`)}
+      ${briefSettingRow('list', t('ai.radarPrefs.detail.title'), t('ai.radarPrefs.detail.desc'), selectHtml('brief.style', brief.style || 'editorial', [
         { value: 'editorial', label: t('ai.radarPrefs.detail.editorial') },
         { value: 'minimal', label: t('ai.radarPrefs.detail.minimal') },
         { value: 'deep', label: t('ai.radarPrefs.detail.deep') },
         { value: 'custom', label: t('ai.radarPrefs.detail.custom') }
       ]))}
-      ${brief.style === 'custom' ? briefSettingRow('✎', t('ai.radarPrefs.custom.title'), t('ai.radarPrefs.custom.desc'), `<div class="brief-custom-config"><div class="brief-custom-preview">${esc(brief.customPrompt || t('ai.radarPrefs.custom.empty'))}</div><button class="usage-btn" id="editRadarCustomPrompt" type="button">${esc(t('ai.radarPrefs.custom.edit'))}</button></div>`) : ''}
-      ${briefSettingRow('＋', t('ai.radarPrefs.focus.title'), t('ai.radarPrefs.focus.desc'), briefListInput('brief.focusTopics', brief.focusTopics, t('radar.dialog.focusPlaceholder')))}
-      ${briefSettingRow('－', t('ai.radarPrefs.muted.title'), t('ai.radarPrefs.muted.desc'), briefListInput('brief.mutedTopics', brief.mutedTopics, t('radar.dialog.mutedPlaceholder')))}
-      ${briefSettingRow('1000', t('ai.radarPrefs.maxUnread.title'), t('ai.radarPrefs.maxUnread.desc'), numberInputHtml('brief.maxUnread', brief.maxUnread || 400, { min: 10, max: 1000, step: 10 }))}
-      ${briefSettingRow('5', t('ai.radarPrefs.maxTopics.title'), t('ai.radarPrefs.maxTopics.desc'), inputHtml('brief.maxTopics', brief.maxTopics || 5, 'number'))}
-      ${briefSettingRow('24', t('ai.radarPrefs.maxDeepItems.title'), t('ai.radarPrefs.maxDeepItems.desc'), inputHtml('brief.maxDeepItems', brief.maxDeepItems || 24, 'number'))}
-      ${briefSettingRow('HN', t('ai.radarPrefs.comments.title'), t('ai.radarPrefs.comments.desc'), switchHtml(brief.forumCommentEnhancement !== false, 'brief.forumCommentEnhancement'))}
-      ${briefSettingRow('N', t('ai.radarPrefs.commentCandidates.title'), t('ai.radarPrefs.commentCandidates.desc'), inputHtml('brief.forumCommentCandidateLimit', brief.forumCommentCandidateLimit || 8, 'number'))}
-      ${briefSettingRow('⏱', t('ai.radarPrefs.sameDay.title'), t('ai.radarPrefs.sameDay.desc'), selectHtml('brief.sameDayMode', brief.sameDayMode || 'newVersion', [
+      ${brief.style === 'custom' ? briefSettingRow('notes', t('ai.radarPrefs.custom.title'), t('ai.radarPrefs.custom.desc'), `<div class="brief-custom-config"><div class="brief-custom-preview">${esc(brief.customPrompt || t('ai.radarPrefs.custom.empty'))}</div><button class="usage-btn" id="editRadarCustomPrompt" type="button">${esc(t('ai.radarPrefs.custom.edit'))}</button></div>`) : ''}
+      ${briefSettingRow('plus', t('ai.radarPrefs.focus.title'), t('ai.radarPrefs.focus.desc'), briefListInput('brief.focusTopics', brief.focusTopics, t('radar.dialog.focusPlaceholder')))}
+      ${briefSettingRow('minus', t('ai.radarPrefs.muted.title'), t('ai.radarPrefs.muted.desc'), briefListInput('brief.mutedTopics', brief.mutedTopics, t('radar.dialog.mutedPlaceholder')))}
+      ${briefSettingRow('feeds', t('ai.radarPrefs.maxUnread.title'), t('ai.radarPrefs.maxUnread.desc'), numberInputHtml('brief.maxUnread', brief.maxUnread || 400, { min: 10, max: 1000, step: 10 }))}
+      ${briefSettingRow('layout', t('ai.radarPrefs.maxTopics.title'), t('ai.radarPrefs.maxTopics.desc'), inputHtml('brief.maxTopics', brief.maxTopics || 5, 'number'))}
+      ${briefSettingRow('book', t('ai.radarPrefs.maxDeepItems.title'), t('ai.radarPrefs.maxDeepItems.desc'), inputHtml('brief.maxDeepItems', brief.maxDeepItems || 24, 'number'))}
+      ${briefSettingRow('message', t('ai.radarPrefs.comments.title'), t('ai.radarPrefs.comments.desc'), switchHtml(brief.forumCommentEnhancement !== false, 'brief.forumCommentEnhancement'))}
+      ${briefSettingRow('list', t('ai.radarPrefs.commentCandidates.title'), t('ai.radarPrefs.commentCandidates.desc'), inputHtml('brief.forumCommentCandidateLimit', brief.forumCommentCandidateLimit || 8, 'number'))}
+      ${briefSettingRow('calendar', t('ai.radarPrefs.sameDay.title'), t('ai.radarPrefs.sameDay.desc'), selectHtml('brief.sameDayMode', brief.sameDayMode || 'newVersion', [
         { value: 'newVersion', label: t('radar.dialog.keepNew') },
         { value: 'replaceLatest', label: t('radar.dialog.replace') },
         { value: 'ask', label: t('ai.radarPrefs.sameDay.ask') }
@@ -9985,7 +10007,7 @@ function renderAiFeatureSettings() {
     </div>
     ${renderBriefPreferenceSettings()}
     <div class="set-section-title">${esc(t('ai.usage.title'))}</div>
-    <div class="set-row"><span class="sr-icon">🎯</span><div class="sr-main"><div class="sr-title">${esc(t('ai.outputLanguage.title'))}</div><div class="sr-desc">${esc(t('ai.outputLanguage.desc'))}</div></div>${selectHtml('ai.outputLanguage', getSetting('ai.outputLanguage'), aiOutputLanguageOptions())}</div>
+    <div class="set-row"><span class="sr-icon">${uiIcon('language')}</span><div class="sr-main"><div class="sr-title">${esc(t('ai.outputLanguage.title'))}</div><div class="sr-desc">${esc(t('ai.outputLanguage.desc'))}</div></div>${selectHtml('ai.outputLanguage', getSetting('ai.outputLanguage'), aiOutputLanguageOptions())}</div>
     <div class="set-usage">
       <div class="usage-box"><div class="usage-label">${esc(t('ai.usage.used'))}</div><div class="usage-value" id="usageVal">${aiSettings().tokenUsed || 0} / ${aiSettings().tokenLimit || '∞'}</div></div>
       <div class="usage-box"><div class="usage-label">${esc(t('ai.usage.limit'))}</div>${inputHtml('ai.tokenLimit', aiSettings().tokenLimit || 0, 'number')}</div>
@@ -10095,7 +10117,7 @@ function renderAiProviderSettings() {
 function exportSettingRow(icon, title, desc, control, status = '') {
   return `
     <div class="export-setting-row">
-      <span class="sr-icon">${esc(icon)}</span>
+      <span class="sr-icon">${uiIcon(icon)}</span>
       <div class="sr-main"><div class="sr-title">${esc(title)}</div><div class="sr-desc">${esc(desc)}</div>${status ? `<span class="sr-status">${esc(status)}</span>` : ''}</div>
       <div class="export-setting-control">${control}</div>
     </div>`;
@@ -10114,9 +10136,9 @@ function renderIntegrationSettings() {
         <span class="integration-status ${configured ? 'configured' : ''}">${esc(t(configured ? 'integrations.configured' : 'integrations.notConfigured'))}</span>
       </div>
       <div class="integration-setting-list">
-        ${exportSettingRow('✓', t('integrations.obsidian.enabled.title'), t('integrations.obsidian.enabled.desc'), switchHtml(!!obsidian.enabled, 'integrations.obsidian.enabled'))}
-        ${exportSettingRow('⌘', t('integrations.obsidian.path.title'), t('integrations.obsidian.path.desc'), directoryInputHtml('integrations.obsidian.path', obsidian.path, t(platformKey('integrations.obsidian.path.placeholder')), 'obsidian'))}
-        ${exportSettingRow('AI', t('integrations.obsidian.aiDescription.title'), t('integrations.obsidian.aiDescription.desc'), switchHtml(!!obsidian.aiDescription, 'integrations.obsidian.aiDescription', { disabled: !obsidian.enabled }))}
+        ${exportSettingRow('check', t('integrations.obsidian.enabled.title'), t('integrations.obsidian.enabled.desc'), switchHtml(!!obsidian.enabled, 'integrations.obsidian.enabled'))}
+        ${exportSettingRow('folder', t('integrations.obsidian.path.title'), t('integrations.obsidian.path.desc'), directoryInputHtml('integrations.obsidian.path', obsidian.path, t(platformKey('integrations.obsidian.path.placeholder')), 'obsidian'))}
+        ${exportSettingRow('ai', t('integrations.obsidian.aiDescription.title'), t('integrations.obsidian.aiDescription.desc'), switchHtml(!!obsidian.aiDescription, 'integrations.obsidian.aiDescription', { disabled: !obsidian.enabled }))}
       </div>
     </section>
     <p class="integrations-future">${esc(t('integrations.future'))}</p>`;
@@ -10165,7 +10187,7 @@ function renderSyncAccountCard(account, active, busy) {
   return `
     <article class="sync-account-card ${active ? 'active' : ''} ${account.enabled === false ? 'off' : ''}">
       <button class="sync-account-select" type="button" data-sync-account-select="${esc(account.id)}" aria-pressed="${active ? 'true' : 'false'}">
-        <span class="sync-account-logo" aria-hidden="true">FR</span>
+        <span class="sync-account-logo" aria-hidden="true">${uiIcon('syncAccounts')}</span>
         <span class="sync-account-card-copy"><strong>${esc(name)}</strong><small>${esc(account.username || account.serverUrl)}</small></span>
         <span class="sync-account-dot ${esc(status)}" aria-label="${esc(t(`syncAccounts.status.${status}`))}"></span>
       </button>
@@ -10191,7 +10213,7 @@ function renderSyncAccountSettings() {
         ? `<div class="sync-account-loading error" role="alert" aria-live="assertive" aria-atomic="true">${esc(state.syncAccountsLoadError)}<button class="usage-btn" type="button" id="btnSyncAccountsRetry">${esc(t('syncAccounts.retry'))}</button></div>`
         : '');
   const empty = !state.syncAccountsLoading && !state.syncAccountsLoadError && !active
-    ? `<div class="sync-account-empty"><span aria-hidden="true">FR</span><strong>${esc(t('syncAccounts.emptyTitle'))}</strong><p>${esc(t('syncAccounts.emptyDesc'))}</p></div>`
+    ? `<div class="sync-account-empty"><span aria-hidden="true">${uiIcon('syncAccounts')}</span><strong>${esc(t('syncAccounts.emptyTitle'))}</strong><p>${esc(t('syncAccounts.emptyDesc'))}</p></div>`
     : '';
   const detail = active ? renderSyncAccountDetail(active, busy) : empty;
   return `
@@ -10226,7 +10248,7 @@ function renderSyncAccountDetail(account, busy) {
   const lastError = draft ? '' : syncAccountErrorText(account);
   const name = account.displayName || account.username || t('syncAccounts.defaultName');
   const showOnlyMode = draft ? '' : exportSettingRow(
-    'FR',
+    'eye',
     t('syncAccounts.showOnly.title'),
     t('syncAccounts.showOnly.desc'),
     switchHtml(!!account.showOnlyThisAccount, '', {
@@ -10607,12 +10629,12 @@ function renderDataSettings() {
   return `
     <div class="set-section-title">${esc(t('nav.data'))}</div>
     <div class="export-setting-list">
-      ${exportSettingRow('JSON', t('data.config.exportTitle'), t('data.config.exportDesc'), exportControl)}
-      ${exportSettingRow('↥', t('data.config.importTitle'), t('data.config.importDesc'), importControl)}
-      ${exportSettingRow('⌫', t('data.clearCache.title'), t('data.clearCache.desc', { size: formatBytes(cacheBytes) }), `<button class="usage-btn" id="btnClearCache">${esc(t('data.clearCache.action'))}</button>`)}
-      ${exportSettingRow('∞', t('data.cacheLimit.title'), t('data.cacheLimit.desc'), numberInputHtml('data.cacheLimitMb', cacheLimit, { min: 50, max: 5120, step: 50 }))}
-      ${exportSettingRow('AI', t('data.radarHistory.title'), t('data.radarHistory.desc'), numberInputHtml('data.radarHistoryLimit', limit, { min: 1, max: 500, step: 1 }))}
-      ${exportSettingRow('LOG', t('data.logs.title'), t('data.logs.desc'), logsControl)}
+      ${exportSettingRow('download', t('data.config.exportTitle'), t('data.config.exportDesc'), exportControl)}
+      ${exportSettingRow('upload', t('data.config.importTitle'), t('data.config.importDesc'), importControl)}
+      ${exportSettingRow('trash', t('data.clearCache.title'), t('data.clearCache.desc', { size: formatBytes(cacheBytes) }), `<button class="usage-btn" id="btnClearCache">${esc(t('data.clearCache.action'))}</button>`)}
+      ${exportSettingRow('data', t('data.cacheLimit.title'), t('data.cacheLimit.desc'), numberInputHtml('data.cacheLimitMb', cacheLimit, { min: 50, max: 5120, step: 50 }))}
+      ${exportSettingRow('ai', t('data.radarHistory.title'), t('data.radarHistory.desc'), numberInputHtml('data.radarHistoryLimit', limit, { min: 1, max: 500, step: 1 }))}
+      ${exportSettingRow('document', t('data.logs.title'), t('data.logs.desc'), logsControl)}
       ${logsViewer}
     </div>`;
 }
@@ -10631,7 +10653,7 @@ function mainlandSettings() {
   const base = getSetting('network.rsshubBase') || 'https://rss.wudifeixue.com';
   return `<section class="mainland-settings">
     <div class="set-row">
-      <span class="sr-icon" aria-hidden="true">◎</span>
+      <span class="sr-icon">${uiIcon('globe')}</span>
       <div class="sr-main"><div class="sr-title">${esc(t('china.mode'))}</div>
         <div class="sr-desc">${esc(t('china.modeDesc', { base }))}</div>
       </div>
@@ -10658,7 +10680,7 @@ function mainlandSettings() {
 
 function readingTypePanel() {
   const options = (prefix, values) => values.map((value) => ({ value, label: t(`reading.${prefix}.${value}`) }));
-  const sizes = Array.from({ length: 12 }, (_, i) => ({ value: String(i + 13), label: `${i + 13} px` }));
+  const sizes = Array.from({ length: 12 }, (_, i) => ({ value: String(i + 13), label: `${i + 13} ${t('reading.pixels')}` }));
   return `<section class="reading-type-panel" aria-label="${esc(t('reading.title'))}">
     <div class="reading-type-fields">
       <label>${esc(t('reading.font'))}${selectHtml('appearance.readingFont', getSetting('appearance.readingFont') || 'system', options('font', ['system', 'sans', 'serif', 'kai']))}</label>
@@ -10685,15 +10707,15 @@ const SETTINGS_PANES = {
     return `
     <div class="set-section-title">${esc(t('nav.general'))}</div>
     ${mainlandSettings()}
-    <div class="set-row"><span class="sr-icon" aria-hidden="true">拼</span><div class="sr-main"><div class="sr-title">${esc(t('search.pinyin'))}</div><div class="sr-desc">${esc(t('search.pinyinDesc'))}</div></div>${switchHtml(getSetting('general.pinyinSearch') !== false, 'general.pinyinSearch', { label: t('search.pinyin') })}</div>
-    <div class="set-row"><span class="sr-icon">🚀</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.autoLaunch.title'))}</div><div class="sr-desc">${esc(autoLaunchDesc)}</div></div>${switchHtml(!!getSetting('general.autoLaunch'), 'general.autoLaunch')}</div>
-    <div class="set-row"><span class="sr-icon">🌍</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.language.title'))}</div><div class="sr-desc">${esc(t('settings.general.language.desc'))}</div></div>${selectHtml('general.language', getSetting('general.language'), localeOptions())}</div>
-    <div class="set-row"><span class="sr-icon">▸</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.categoryDisplay.title'))}</div><div class="sr-desc">${esc(t('settings.general.categoryDisplay.desc'))}</div></div>${selectHtml('general.categoryDisplayMode', getSetting('general.categoryDisplayMode') || 'collapsed', [{ value: 'collapsed', label: t('settings.general.categoryDisplay.collapsed') }, { value: 'expanded', label: t('settings.general.categoryDisplay.expanded') }])}</div>
-    <div class="set-row"><span class="sr-icon">↻</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.refresh.title'))}</div><div class="sr-desc">${esc(t('settings.general.refresh.desc'))}</div></div>${numberInputHtml('general.refreshIntervalMinutes', getSetting('general.refreshIntervalMinutes') || 30, { min: 5, max: 525600 })}</div>
-    <div class="set-row"><span class="sr-icon">⚡</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.performance.title'))}</div><div class="sr-desc">${esc(t('settings.general.performance.desc'))}</div></div>${selectHtml('general.performanceMode', getSetting('general.performanceMode') || 'low', [{ value: 'low', label: t('settings.general.performance.low') }, { value: 'balanced', label: t('settings.general.performance.balanced') }, { value: 'performance', label: t('settings.general.performance.performance') }])}</div>
-    <div class="set-row"><span class="sr-icon">7d</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.initialUnread.title'))}</div><div class="sr-desc">${esc(t('settings.general.initialUnread.desc'))}</div></div>${selectHtml('general.initialUnreadWindowDays', String(getSetting('general.initialUnreadWindowDays') || 7), [1, 3, 7, 14, 30, 90].map((days) => ({ value: String(days), label: t('settings.general.initialUnread.days', { days }) })))}</div>
-    <div class="set-row"><span class="sr-icon">✓</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.markRead.title'))}</div><div class="sr-desc">${esc(t('settings.general.markRead.desc'))}</div></div>${selectHtml('general.markReadRule', getSetting('general.markReadRule'), [{ value: 'scroll', label: t('settings.general.markRead.scroll') }, { value: 'hover', label: t('settings.general.markRead.hover') }, { value: 'open', label: t('settings.general.markRead.open') }])}</div>
-    <div class="set-row"><span class="sr-icon">◐</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.dimRead.title'))}</div><div class="sr-desc">${esc(t('settings.general.dimRead.desc'))}</div></div>${switchHtml(!!getSetting('general.dimRead'), 'general.dimRead')}</div>`;
+    <div class="set-row"><span class="sr-icon">${uiIcon('search')}</span><div class="sr-main"><div class="sr-title">${esc(t('search.pinyin'))}</div><div class="sr-desc">${esc(t('search.pinyinDesc'))}</div></div>${switchHtml(getSetting('general.pinyinSearch') !== false, 'general.pinyinSearch', { label: t('search.pinyin') })}</div>
+    <div class="set-row"><span class="sr-icon">${uiIcon('launch')}</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.autoLaunch.title'))}</div><div class="sr-desc">${esc(autoLaunchDesc)}</div></div>${switchHtml(!!getSetting('general.autoLaunch'), 'general.autoLaunch')}</div>
+    <div class="set-row"><span class="sr-icon">${uiIcon('language')}</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.language.title'))}</div><div class="sr-desc">${esc(t('settings.general.language.desc'))}</div></div>${selectHtml('general.language', getSetting('general.language'), localeOptions())}</div>
+    <div class="set-row"><span class="sr-icon">${uiIcon('folder')}</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.categoryDisplay.title'))}</div><div class="sr-desc">${esc(t('settings.general.categoryDisplay.desc'))}</div></div>${selectHtml('general.categoryDisplayMode', getSetting('general.categoryDisplayMode') || 'collapsed', [{ value: 'collapsed', label: t('settings.general.categoryDisplay.collapsed') }, { value: 'expanded', label: t('settings.general.categoryDisplay.expanded') }])}</div>
+    <div class="set-row"><span class="sr-icon">${uiIcon('syncAccounts')}</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.refresh.title'))}</div><div class="sr-desc">${esc(t('settings.general.refresh.desc'))}</div></div>${numberInputHtml('general.refreshIntervalMinutes', getSetting('general.refreshIntervalMinutes') || 30, { min: 5, max: 525600 })}</div>
+    <div class="set-row"><span class="sr-icon">${uiIcon('performance')}</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.performance.title'))}</div><div class="sr-desc">${esc(t('settings.general.performance.desc'))}</div></div>${selectHtml('general.performanceMode', getSetting('general.performanceMode') || 'low', [{ value: 'low', label: t('settings.general.performance.low') }, { value: 'balanced', label: t('settings.general.performance.balanced') }, { value: 'performance', label: t('settings.general.performance.performance') }])}</div>
+    <div class="set-row"><span class="sr-icon">${uiIcon('calendar')}</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.initialUnread.title'))}</div><div class="sr-desc">${esc(t('settings.general.initialUnread.desc'))}</div></div>${selectHtml('general.initialUnreadWindowDays', String(getSetting('general.initialUnreadWindowDays') || 7), [1, 3, 7, 14, 30, 90].map((days) => ({ value: String(days), label: t('settings.general.initialUnread.days', { days }) })))}</div>
+    <div class="set-row"><span class="sr-icon">${uiIcon('check')}</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.markRead.title'))}</div><div class="sr-desc">${esc(t('settings.general.markRead.desc'))}</div></div>${selectHtml('general.markReadRule', getSetting('general.markReadRule'), [{ value: 'scroll', label: t('settings.general.markRead.scroll') }, { value: 'hover', label: t('settings.general.markRead.hover') }, { value: 'open', label: t('settings.general.markRead.open') }])}</div>
+    <div class="set-row"><span class="sr-icon">${uiIcon('eye')}</span><div class="sr-main"><div class="sr-title">${esc(t('settings.general.dimRead.title'))}</div><div class="sr-desc">${esc(t('settings.general.dimRead.desc'))}</div></div>${switchHtml(!!getSetting('general.dimRead'), 'general.dimRead')}</div>`;
   },
 
   appearance: () => {
@@ -10704,12 +10726,12 @@ const SETTINGS_PANES = {
     return `
     <div class="set-section-title">${esc(t('nav.appearance'))}</div>
     ${readingTypePanel()}
-    ${platformInfo().dockBadge ? `<div class="set-row"><span class="sr-icon">◉</span><div class="sr-main"><div class="sr-title">${esc(t('settings.appearance.dockUnread.title'))}</div><div class="sr-desc">${esc(t('settings.appearance.dockUnread.desc'))}</div></div>${switchHtml(dockUnread, 'appearance.dockUnread')}</div>
-    <div class="set-row unread-display-mode-row"><span class="sr-icon">•••</span><div class="sr-main"><div class="sr-title">${esc(t('settings.appearance.unreadDisplayMode.title'))}</div><div class="sr-desc">${esc(t('settings.appearance.unreadDisplayMode.desc'))}</div></div>${selectHtml('appearance.unreadDisplayMode', mode, [{ value: 'compact', label: t('settings.appearance.unreadDisplayMode.compact') }, { value: 'exact', label: t('settings.appearance.unreadDisplayMode.exact') }, { value: 'dot', label: t('settings.appearance.unreadDisplayMode.dot') }], { disabled: !dockUnread })}</div>` : ''}
-    <div class="set-row"><span class="sr-icon">☷</span><div class="sr-main"><div class="sr-title">${esc(t('settings.appearance.views.title'))}</div><div class="sr-desc">${esc(t('settings.appearance.views.desc'))}</div></div><button class="usage-btn" type="button" id="btnCustomizeViews">${esc(t('settings.appearance.views.action'))}</button></div>
-    <div class="set-row"><span class="sr-icon">☀</span><div class="sr-main"><div class="sr-title">${esc(t('settings.appearance.theme.title'))}</div><div class="sr-desc">${esc(t('settings.appearance.theme.desc'))}</div></div>${selectHtml('appearance.theme', getSetting('appearance.theme') || 'system', [{ value: 'system', label: t('settings.theme.system') }, { value: 'light', label: t('settings.theme.light') }, { value: 'dark', label: t('settings.theme.dark') }])}</div>
-    <div class="set-row"><span class="sr-icon">◉</span><div class="sr-main"><div class="sr-title">${esc(t('settings.appearance.hideEmptyUnreadFeeds.title'))}</div><div class="sr-desc">${esc(t('settings.appearance.hideEmptyUnreadFeeds.desc'))}</div></div>${switchHtml(!!getSetting('appearance.hideEmptyUnreadFeeds'), 'appearance.hideEmptyUnreadFeeds')}</div>
-    <div class="set-row"><span class="sr-icon">◔</span><div class="sr-main"><div class="sr-title">${esc(t('settings.appearance.readerProgress.title'))}</div><div class="sr-desc">${esc(t('settings.appearance.readerProgress.desc'))}</div></div>${selectHtml('appearance.readerProgressMode', getSetting('appearance.readerProgressMode') || 'auto', [{ value: 'auto', label: t('settings.appearance.readerProgress.auto') }, { value: 'compact', label: t('settings.appearance.readerProgress.compact') }, { value: 'full', label: t('settings.appearance.readerProgress.full') }])}</div>`;
+    ${platformInfo().dockBadge ? `<div class="set-row"><span class="sr-icon">${uiIcon('feeds')}</span><div class="sr-main"><div class="sr-title">${esc(t('settings.appearance.dockUnread.title'))}</div><div class="sr-desc">${esc(t('settings.appearance.dockUnread.desc'))}</div></div>${switchHtml(dockUnread, 'appearance.dockUnread')}</div>
+    <div class="set-row unread-display-mode-row"><span class="sr-icon">${uiIcon('list')}</span><div class="sr-main"><div class="sr-title">${esc(t('settings.appearance.unreadDisplayMode.title'))}</div><div class="sr-desc">${esc(t('settings.appearance.unreadDisplayMode.desc'))}</div></div>${selectHtml('appearance.unreadDisplayMode', mode, [{ value: 'compact', label: t('settings.appearance.unreadDisplayMode.compact') }, { value: 'exact', label: t('settings.appearance.unreadDisplayMode.exact') }, { value: 'dot', label: t('settings.appearance.unreadDisplayMode.dot') }], { disabled: !dockUnread })}</div>` : ''}
+    <div class="set-row"><span class="sr-icon">${uiIcon('layout')}</span><div class="sr-main"><div class="sr-title">${esc(t('settings.appearance.views.title'))}</div><div class="sr-desc">${esc(t('settings.appearance.views.desc'))}</div></div><button class="usage-btn" type="button" id="btnCustomizeViews">${esc(t('settings.appearance.views.action'))}</button></div>
+    <div class="set-row"><span class="sr-icon">${uiIcon('appearance')}</span><div class="sr-main"><div class="sr-title">${esc(t('settings.appearance.theme.title'))}</div><div class="sr-desc">${esc(t('settings.appearance.theme.desc'))}</div></div>${selectHtml('appearance.theme', getSetting('appearance.theme') || 'system', [{ value: 'system', label: t('settings.theme.system') }, { value: 'light', label: t('settings.theme.light') }, { value: 'dark', label: t('settings.theme.dark') }])}</div>
+    <div class="set-row"><span class="sr-icon">${uiIcon('hide')}</span><div class="sr-main"><div class="sr-title">${esc(t('settings.appearance.hideEmptyUnreadFeeds.title'))}</div><div class="sr-desc">${esc(t('settings.appearance.hideEmptyUnreadFeeds.desc'))}</div></div>${switchHtml(!!getSetting('appearance.hideEmptyUnreadFeeds'), 'appearance.hideEmptyUnreadFeeds')}</div>
+    <div class="set-row"><span class="sr-icon">${uiIcon('clock')}</span><div class="sr-main"><div class="sr-title">${esc(t('settings.appearance.readerProgress.title'))}</div><div class="sr-desc">${esc(t('settings.appearance.readerProgress.desc'))}</div></div>${selectHtml('appearance.readerProgressMode', getSetting('appearance.readerProgressMode') || 'auto', [{ value: 'auto', label: t('settings.appearance.readerProgress.auto') }, { value: 'compact', label: t('settings.appearance.readerProgress.compact') }, { value: 'full', label: t('settings.appearance.readerProgress.full') }])}</div>`;
   },
 
   integrations: () => renderIntegrationSettings(),
@@ -10726,7 +10748,7 @@ const SETTINGS_PANES = {
     <div class="set-section-title">${esc(t('nav.about'))}</div>
     <div class="set-card about-card">
       <div class="about-identity">
-        <div class="about-logo">${esc(t('settings.about.mark'))}</div>
+        <div class="about-logo">${uiIcon('feeds', 32)}</div>
         <div class="about-app-name">${esc(platformInfo().isWindows ? 'TidingsPro' : t('settings.about.appName'))}</div>
         <div class="set-model-meta">${esc(t('settings.about.version'))} ${esc(settings().about?.version || '1.0.0')} · ${esc(t('settings.about.subtitle'))}</div>
         <p>${esc(t(platformKey('settings.about.copy')))}</p>
@@ -10783,7 +10805,7 @@ function renderShortcutSettings() {
       <div><div class="set-section-title">${esc(t('nav.shortcut'))}</div><p>${esc(t('settings.shortcuts.desc'))}</p></div>
       <button class="usage-btn" id="shortcutResetAll" type="button">${esc(t('settings.shortcuts.resetAll'))}</button>
     </div>
-    <div class="shortcut-tip"><span aria-hidden="true">⌨</span><p><strong>${esc(t('settings.shortcuts.tipTitle'))}</strong>${esc(t('settings.shortcuts.tipDesc'))}</p></div>
+    <div class="shortcut-tip"><span aria-hidden="true">${uiIcon('shortcut')}</span><p><strong>${esc(t('settings.shortcuts.tipTitle'))}</strong>${esc(t('settings.shortcuts.tipDesc'))}</p></div>
     <div class="shortcut-list">${SHORTCUT_ACTION_KEYS.map((key) => {
       const spec = shortcutSpec(key);
       const recording = state.shortcutRecordingKey === key;
@@ -11337,6 +11359,11 @@ async function resetAllShortcuts() {
 }
 
 function wireSettingsPane() {
+  for (const control of $('#settingsPane').querySelectorAll('[data-setting]:not([aria-label]):not([aria-labelledby])')) {
+    if (control.closest('label:not(.switch)')) continue;
+    const label = control.closest('.set-row, .export-setting-row, .brief-setting-row, .ai-feature-top')?.querySelector('.sr-title')?.textContent;
+    if (label) control.setAttribute('aria-label', label.trim());
+  }
   if (state.settingsTab === 'about') windowsUpdatePanel.wire();
   const hub = $('#mainlandBase');
   const testNetwork = $('#testMainlandNetwork');
@@ -11390,7 +11417,7 @@ function wireSettingsPane() {
   $('#shortcutResetAll')?.addEventListener('click', resetAllShortcuts);
   document.querySelectorAll('[data-setting]').forEach((control) => {
     if (control.type === 'checkbox' && !control.hasAttribute('aria-label')) {
-      const label = control.closest('.set-row')?.querySelector('.sr-title')?.textContent;
+      const label = control.closest('.set-row, .export-setting-row, .brief-setting-row, .ai-feature-top')?.querySelector('.sr-title')?.textContent;
       if (label) control.setAttribute('aria-label', label);
     }
     control.addEventListener('change', async () => {
@@ -12295,6 +12322,25 @@ async function runShortcutAction(action) {
 }
 
 function wireGlobalEvents() {
+  readerPanel = window.createReaderPanel({
+    $, t, esc, state, navigation: readerNavigationState, jump: scrollToReaderHeading,
+    items: currentListItems, openArticle, onError: error => toast(errorText(error), 'error'),
+    loadMore: async () => {
+      await loadArticleListPage();
+      renderList({ stable: true });
+    },
+    switchLayout() {
+      readerNavigationState.railMetrics = null;
+      applyReaderRailLayout();
+      scheduleReaderHeadingTopRefresh();
+    }
+  });
+  $('#contentHead').addEventListener('click', event => {
+    if (!event.target.closest('#btnSidebar')) return;
+    toggleReading(true);
+    if (!event.detail) $(state.reading ? '#showOutline' : '#btnSidebar').focus();
+  });
+  settingsSearch = window.createSettingsSearch({ $, t, esc, settingsNavItems, platformInfo, state, SHORTCUTS });
   wireGlobalSearch();
   wireAudioEngine();
   document.addEventListener('pointerdown', (event) => {
@@ -12314,7 +12360,12 @@ function wireGlobalEvents() {
     applyRefreshProgress(progress).catch((error) => console.error('Failed to reconcile refresh progress', error));
   });
   api?.onFeedIconChanged?.(applyFeedIconChanged);
-  api?.onOpenFind?.(() => openArticleFind());
+  api?.onOpenFind?.(() => {
+    if (topDialogSession()?.root.id === 'settingsModal' && !state.shortcutRecordingKey) {
+      $('#settingsSearch').focus();
+      $('#settingsSearch').select();
+    } else openArticleFind();
+  });
   api?.onShortcutAction?.((action) => runShortcutAction(action));
   api?.onOriginalViewFailed?.((failure) => {
     fallbackOriginalViewToSystemBrowser(failure).catch(() => {});
@@ -12445,6 +12496,10 @@ function wireGlobalEvents() {
       return;
     }
     if (event.key === 'Escape' && !event.isComposing) {
+      if (!$('#readerPanel').hidden && !articleFindState.open) {
+        readerPanel.toggleDirectory();
+        return;
+      }
       closeArticleFind();
       closeContextMenu();
       if (state.reading) toggleReading();

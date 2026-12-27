@@ -2166,7 +2166,7 @@ test('launches Tidings and renders core reader surfaces', async () => {
   await expect(page.locator('.ai-provider-empty')).toContainText('尚未配置 AI 提供商');
   await page.locator('#btnAiProviderAdd').click();
   await page.locator('[data-provider-preset="openai-compatible"]').click();
-  await expect(page.locator('.provider-form-grid')).toContainText('随机性（Temperature）');
+  await expect(page.locator('.provider-form-grid')).toContainText('回复随机性');
   await expect(page.locator('[data-ai-provider-field="name"]')).toHaveValue('');
   await expect(page.locator('[data-ai-provider-field="name"]')).toHaveAttribute('placeholder', /本地别名/);
   await page.locator('[data-ai-provider-field="name"]').fill('Primary Provider');
@@ -2273,10 +2273,10 @@ test('launches Tidings and renders core reader surfaces', async () => {
   await page.locator('#btnClearCache').click();
   await expect(page.locator('#toast')).toContainText('已清理');
   await page.locator('[data-settings-tab="integrations"]').click();
-  await expect(page.locator('#settingsPane .set-section-title')).toContainText('三方集成');
+  await expect(page.locator('#settingsPane .set-section-title')).toContainText('第三方集成');
   await expect(page.locator('#settingsPane')).toContainText('其他导出目标会根据需要逐步开放');
   await expect(page.locator('.integration-card')).toContainText('Obsidian');
-  await expect(page.locator('[data-setting="integrations.obsidian.path"]')).toHaveAttribute('placeholder', '~/Notes');
+  await expect(page.locator('[data-setting="integrations.obsidian.path"]')).toHaveAttribute('placeholder', '~/笔记');
   await expect(page.locator('[data-directory-setting="integrations.obsidian.path"]')).toContainText('选择…');
   await expect(page.locator('[data-setting="integrations.obsidian.enabled"]')).toBeChecked();
   await expect(page.locator('[data-setting="integrations.obsidian.aiDescription"]')).toBeEnabled();

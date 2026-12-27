@@ -272,3 +272,120 @@ test('mainland hub validates the base, handles a mobile share and fetches only t
     fs.rmSync(dir, { force: true, recursive: true });
   }
 });
+
+test('collapsing sidebars keeps the reading position and opens a navigable outline or article list', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '宽屏阅读-'));
+  seed(dir);
+  const store = new JsonStore(dir);
+  store.load();
+  const feed = store.getData().feeds[0];
+  store.upsertEntries(feed.id, [{
+    id: 'long-cn', title: '从清晨到黄昏', type: 'articles', sourceTitle: feed.title,
+    link: 'http://127.0.0.1:1/long', publishedAt: new Date(Date.now() + 60000).toISOString(),
+    text: '长文测试', fullTextStatus: 'full', fullTextVersion: ARTICLE_EXTRACT_VERSION,
+    body: Array.from({ length: 20 }, (_, i) => [
+      { t: i % 2 ? 'h3' : 'h2', zh: `第${i + 1}节` },
+      { t: 'p', zh: '从清晨到黄昏，读完一段再休息。'.repeat(32) }
+    ]).flat()
+  }]);
+  store.entryStateDb.close();
+  const { app, page } = await launch(dir);
+  try {
+    await page.setViewportSize({ width: 1280, height: 760 });
+    await expect(page.locator('[data-reader-heading]')).toHaveCount(20);
+    const heading = page.locator('[data-reader-heading]').nth(8);
+    const offset = () => heading.evaluate(node => Math.round(node.getBoundingClientRect().top -
+      document.querySelector('#contentBody').getBoundingClientRect().top));
+    await heading.evaluate(node => node.scrollIntoView({ block: 'start' }));
+    await expect.poll(offset).toBeLessThanOrEqual(20);
+    const sidebar = page.locator('#btnSidebar');
+    const panel = page.locator('#readerPanel');
+    await expect(sidebar).toHaveAccessibleName('收起侧栏');
+    await sidebar.click();
+    await expect(page.locator('#list')).toBeHidden();
+    await expect(page.locator('#feeds')).toBeHidden();
+    await expect(panel).toBeVisible();
+    await expect(page.locator('#readerOutline button')).toHaveCount(21);
+    await expect.poll(async () => Math.abs(await offset())).toBeLessThan(48);
+    const rect = await panel.boundingBox();
+    const body = await page.locator('#contentBody').boundingBox();
+    expect(rect.x).toBeGreaterThanOrEqual(body.x + body.width - 1);
+    expect(body.width).toBeGreaterThan(940);
+    await page.locator('[data-section="12"]').click();
+    await expect(page.locator('[data-section="12"]')).toHaveAttribute('aria-current', 'location');
+    await expect(page.locator('#readerProgress span')).toHaveText(/^[5-7]\d%$/);
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(sidebar).toHaveAccessibleName('展开侧栏');
+    await page.locator('#btnDirectory').click();
+    await page.locator('[data-section="8"]').click();
+    await expect.poll(offset).toBe(18);
+    await sidebar.click();
+    await expect(page.locator('#feeds')).toBeVisible();
+    await expect.poll(async () => Math.abs(await offset() - 18)).toBeLessThan(48);
+    await page.setViewportSize({ width: 820, height: 560 });
+    await sidebar.click();
+    await page.locator('[data-section="3"]').click();
+    await expect(panel).toBeHidden();
+    await page.locator('#btnDirectory').click();
+    await page.locator('#showArticles').click();
+    await page.locator('#readerArticles button', { hasText: '重庆的早晨' }).click();
+    await expect(page.locator('.cb-title')).toHaveText('重庆的早晨');
+    await expect(panel).toBeHidden();
+    await page.locator('#btnDirectory').click();
+    await page.locator('#showOutline').click();
+    await expect(page.locator('#readerOutline')).toContainText('没有可跳转章节');
+    await page.locator('#closeDirectory').click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.art-item.active')).toContainText('重庆的早晨');
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Chinese settings search routes by label, respects composition and changes language live', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '设置搜索-'));
+  seed(dir);
+  const { app, page } = await launch(dir);
+  try {
+    await expect(page.locator('#viewTabs .vt-label').first()).toBeVisible();
+    await page.locator('#btnSettings').click();
+    const input = page.locator('#settingsSearch');
+    await expect(page.locator('#settingsNav')).not.toContainText(/[A-Za-z]{3}/);
+    await expect(page.locator('#settingsClose')).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+f');
+    await expect(input).toBeFocused();
+    await input.fill('阅读');
+    await expect(page.locator('#settingsMatches [role="option"]')).toHaveCount(2);
+    await input.press('ArrowDown');
+    await expect(page.locator('#settingsMatches [aria-selected=true]')).toContainText('阅读模式');
+    await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+    await expect(input).toBeFocused();
+    await input.press('Escape');
+    await expect(page.locator('#settingsMatches')).toBeHidden();
+    await input.fill('字号');
+    await input.press('Enter');
+    await expect(page.locator('[data-setting="appearance.readingSize"]')).toBeFocused();
+    await input.fill('rsshub');
+    await page.locator('#settingsMatches [role="option"]').click();
+    await expect(page.locator('#mainlandBase')).toBeFocused();
+    await input.fill('语言');
+    await input.press('Enter');
+    const language = page.locator('[data-setting="general.language"]');
+    await expect(language).toBeFocused();
+    await expect(language.locator('option')).toHaveText(['简体中文', '英语', '日语', '韩语', '法语', '德语', '西班牙语', '葡萄牙语（巴西）']);
+    await language.selectOption('en-US');
+    await expect(input).toHaveAttribute('placeholder', 'Search settings');
+    await input.fill('Font');
+    await page.locator('#settingsMatches [role="option"]').first().click();
+    await expect(page.locator('[data-setting="appearance.readingFont"]')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#btnSidebar')).toHaveAccessibleName('Collapse sidebars');
+    await page.locator('#btnSidebar').click();
+    await expect(page.locator('#showOutline')).toHaveText('Article outline');
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

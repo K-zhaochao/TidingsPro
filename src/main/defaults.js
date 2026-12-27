@@ -133,9 +133,9 @@ function createDefaultSettings(locale = DEFAULT_SETTINGS.general.language) {
 const SETTINGS_NAV = [
   { key: 'general', icon: '⚙', label: '通用' },
   { key: 'appearance', icon: '◐', label: '外观' },
-  { key: 'integrations', icon: '⌘', label: '三方集成' },
-  { key: 'aiProviders', icon: '▣', label: 'AI Provider' },
-  { key: 'ai', icon: '✦', label: 'AI' },
+  { key: 'integrations', icon: '⌘', label: '第三方集成' },
+  { key: 'aiProviders', icon: '▣', label: 'AI 提供商' },
+  { key: 'ai', icon: '✦', label: 'AI 功能' },
   { key: 'syncAccounts', icon: '⇄', label: '同步账户' },
   { key: 'data', icon: '▤', label: '数据控制' },
   { key: 'shortcut', icon: '⌨', label: '快捷键' },

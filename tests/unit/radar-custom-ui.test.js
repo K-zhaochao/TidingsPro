@@ -12,6 +12,7 @@ const uiSource = source.slice(source.indexOf('function briefListInput('), source
 function harness(locale = 'zh-CN') {
   const dom = new JSDOM('<button id="editRadarCustomPrompt">Edit</button>', { runScripts: 'outside-only' });
   dom.window.eval(fs.readFileSync(path.join(__dirname, '../../renderer/i18n.js'), 'utf8'));
+  dom.window.eval(fs.readFileSync(path.join(__dirname, '../../renderer/ui-icons.js'), 'utf8'));
   const brief = { style: 'editorial', customPrompt: 'Original instructions' };
   const saves = [];
   const errors = [];
@@ -19,6 +20,7 @@ function harness(locale = 'zh-CN') {
   let failSave = false;
   const context = vm.createContext({
     document: dom.window.document,
+    uiIcon: dom.window.tidingsIcon,
     requestAnimationFrame: (fn) => fn(),
     $: (selector) => dom.window.document.querySelector(selector),
     t: (key) => dom.window.TIDINGS_I18N.t(locale, key),

@@ -34,6 +34,7 @@ if ($Stage -in 'all', 'seed') {
         $digests = @{
             '2.0.0' = 'aaed06d1bcb1977cb8951952017495407686d0f3c620b30bae70c28c044e4d25'
             '2.1.0' = '684b0d77fa05bef7eaf91ee5297bbb7ab60308a7be9853bfccf9c470e00907b8'
+            '2.2.0' = '55e26aac81ca14c4d0d12088e3039e9180afb69720789e9117956caa9a069de7'
             '2.1.1' = '5eb587d0887e4f8b0c97fb935ca98387976ba0b6cc0bfbcf573b6424d3db6aab'
         }
         if (!$digests.ContainsKey($env:UPGRADE_FROM)) { throw 'No checksum for upgrade fixture' }

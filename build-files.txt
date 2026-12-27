@@ -40,7 +40,10 @@ renderer/icons/vercel.svg
 renderer/index.html
 renderer/notes.js
 renderer/provider-catalog.js
+renderer/reader-panel.js
+renderer/settings-search.js
 renderer/style.css
+renderer/ui-icons.js
 renderer/windows-update.js
 src/main/ai-consent.js
 src/main/ai-service.js

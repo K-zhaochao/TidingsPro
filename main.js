@@ -193,7 +193,26 @@ function buildApplicationMenu() {
   });
   template.push({ role: 'viewMenu' });
   template.push({ role: 'windowMenu' });
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  const menu = Menu.buildFromTemplate(template);
+  if (service.data?.settings?.general?.language === 'zh-CN') {
+    // Electron otherwise uses the OS language for built-in menu roles.
+    const labels = {
+      about: `关于 ${app.name}`, hide: `隐藏 ${app.name}`, hideothers: '隐藏其他应用',
+      unhide: '全部显示', quit: `退出 ${app.name}`, undo: '撤销', redo: '重做',
+      cut: '剪切', copy: '复制', paste: '粘贴', selectall: '全选',
+      viewmenu: '视图', reload: '重新加载', forcereload: '强制重新加载',
+      toggledevtools: '切换开发者工具', resetzoom: '实际大小', zoomin: '放大',
+      zoomout: '缩小', togglefullscreen: '切换全屏', windowmenu: '窗口',
+      minimize: '最小化', zoom: '缩放', front: '全部置于前台', close: '关闭窗口'
+    };
+    for (const group of menu.items) {
+      for (const item of [group, ...(group.submenu?.items || [])]) {
+        const key = item.role?.toLowerCase();
+        if (Object.hasOwn(labels, key)) item.label = labels[key];
+      }
+    }
+  }
+  Menu.setApplicationMenu(menu);
 }
 
 function createWindow() {
