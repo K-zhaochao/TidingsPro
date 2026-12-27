@@ -1929,6 +1929,7 @@ async function fetchText(url, timeoutOrOptions = 15000) {
       ? await options.networkClient.fetchBounded({
         url,
         method: 'GET',
+        maxRedirects: options.maxRedirects,
         headers,
         signal: controller.signal,
         policy: networkPolicy,
@@ -1938,6 +1939,7 @@ async function fetchText(url, timeoutOrOptions = 15000) {
         acquireBodyAdmission: options.acquireBodyAdmission
       })
       : await fetchWithPolicy(url, {
+        maxRedirects: options.maxRedirects,
         headers,
         signal: controller.signal,
         policy: networkPolicy,
@@ -2001,6 +2003,7 @@ async function fetchText(url, timeoutOrOptions = 15000) {
       url: response.url,
       status: response.status,
       contentType,
+      ...(options.checkForumSession ? { loggedIn: responseHeader(response.headers, 'discourse-logged-in') } : {}),
       etag,
       lastModified,
       network: response.network
@@ -2380,6 +2383,9 @@ async function parseFetchedFeedContent(fetched, options = {}) {
   const looksJson = contentType.includes('json') || trimmed.startsWith('{');
   const looksFeed = looksJson || /<(rss|feed|rdf:RDF|opml)\b/i.test(trimmed);
   if (!looksFeed) {
+    if (isLoginPage(trimmed, fetched.url)) {
+      throw Object.assign(new Error('FEED_LOGIN_REQUIRED'), { code: 'FEED_LOGIN_REQUIRED' });
+    }
     const error = new Error(`响应不是可解析的 RSS/Atom/JSON Feed: ${contentType || 'unknown content-type'}`);
     if (isHtmlFeedDiscoveryDocument({ contentType, text })) error.feedCandidates = discoverFeedCandidates(text, fetched.url);
     throw error;
@@ -2619,6 +2625,14 @@ async function parseFetchedFeed(fetched, options = {}) {
   };
 }
 
+function isLoginPage(text, url = '') {
+  const html = String(text || '').slice(0, 65536);
+  if (!/<(?:!doctype html|html|form|title)\b/i.test(html)) return false;
+  return /<input\b[^>]*\btype\s*=\s*['"]?password\b/i.test(html)
+    || /<title[^>]*>\s*(?:登录|请先登录|sign in|log in|login)/i.test(html)
+    || /\/(?:sign[-_]?in|log[-_]?in)(?:[/?#.]|$)/i.test(url);
+}
+
 async function parseFeedUrl(url, options = {}) {
   const timeoutMs = Math.max(1, Number(options.timeoutMs) || 60000);
   const deadline = Date.now() + timeoutMs;
@@ -2792,6 +2806,8 @@ function isIntentionallyBodylessEntry(entry = {}) {
 }
 
 module.exports = {
+  isLoginPage,
+  parseFetchedFeed,
   parseFeedUrl,
   parseFetchedFeedContent,
   discoverFeedCandidates,

@@ -2302,6 +2302,21 @@ function errorText(error) {
     SECRET_STORAGE_ENCRYPT_FAILED: 'error.secretStorageUnavailable',
     SECRET_STORAGE_DECRYPT_FAILED: 'error.secretStorageUnavailable',
     FEED_NOT_FOUND: 'error.feedNotFound',
+    FEED_LOGIN_REQUIRED: 'access.loginRequired',
+    FEED_ACCESS_EXPIRED: 'access.expired',
+    FEED_ACCESS_REVOKED: 'access.revoked',
+    FEED_ACCESS_HTTPS: 'access.https',
+    FEED_ACCESS_TOKEN: 'access.badToken',
+    FEED_ACCESS_DENIED: 'access.denied',
+    FEED_ACCESS_LOCAL: 'access.local',
+    FEED_ACCESS_CANCELLED: 'access.cancelled',
+    FEED_ACCESS_FAILED: 'access.failed',
+    FEED_ACCESS_EXISTS: 'access.exists',
+    FEED_ACCESS_BUSY: 'access.busy',
+    FEED_ACCESS_REDIRECT: 'access.redirect',
+    FEED_LOGIN_UNAVAILABLE: 'access.unavailable',
+    FEED_PRIVATE_REQUIRED: 'access.usePrivate',
+    HTTP_401: 'access.loginRequired',
     RSSHUB_BASE_INVALID: 'china.invalidBase',
     RSSHUB_MODE_DISABLED: 'china.modeOff',
     CATEGORY_NOT_FOUND: 'error.categoryNotFound',
@@ -2418,6 +2433,7 @@ function errorText(error) {
 }
 
 function feedErrorText(feed = {}) {
+  if (feed.errorCode === 'HTTP_403') return t('access.forbidden');
   const error = new Error(feed.errorCode || feed.error || 'OPERATION_FAILED');
   error.code = feed.errorCode || '';
   return errorText(error);
@@ -2941,6 +2957,7 @@ async function loadSnapshotNow({ keepSelection = true, silent = false, markedMed
       : await run(t('app.loadData'), load);
   }
   applyPlatformPresentation();
+  feedAccessUI.remind(appData.feedsRaw || []);
   if (appData.refreshState) {
     state.refreshProgress = appData.refreshState;
     state.refreshing = !!appData.refreshState.active;
@@ -4220,7 +4237,7 @@ function rawFeed(feedId) {
 
 function prioritizeFeedIcon(feed) {
   const current = rawFeed(feed?.id) || feed;
-  if (!current?.id || /^data:image\//i.test(current.iconUrl || '')) return;
+  if (!current?.id || current.access || /^data:image\//i.test(current.iconUrl || '')) return;
   api?.prioritizeFeedIcon?.(current.id).catch(() => {});
 }
 
@@ -4486,7 +4503,7 @@ function feedEditDialog(feedInput) {
           <label>${esc(t('feeds.edit.view'))}<select class="set-select wide-select" data-edit-feed-field="type">
             ${feedViewOptions().map((view) => `<option value="${esc(view.value)}" ${view.value === (feed.type || feed.viewType || 'articles') ? 'selected' : ''}>${esc(view.label)}</option>`).join('')}
           </select></label>
-          <label class="full rss-readonly-field">${esc(t('feeds.edit.rss'))}<span class="locked-field-note">${esc(t('feeds.edit.rssLocked'))}</span><input class="set-input wide rss-readonly" value="${esc(feed.xmlUrl || '')}" readonly aria-readonly="true" title="${esc(t('feeds.edit.rssLocked'))}"></label>
+          <label class="full rss-readonly-field">${esc(t('feeds.edit.rss'))}<span class="locked-field-note">${esc(t('feeds.edit.rssLocked'))}</span><input class="set-input wide rss-readonly" value="${esc(feedAccessUI.privateLink(feed) ? t('access.hidden') : feed.xmlUrl || '')}" readonly aria-readonly="true" title="${esc(t('feeds.edit.rssLocked'))}"></label>
         </div>
         <div class="confirm-actions">
           <button class="usage-btn" data-confirm-cancel>${esc(t('common.cancel'))}</button>
@@ -4830,9 +4847,12 @@ function feedTreeRowMarkup(row) {
   }
   const active = feed.id === state.activeFeedId;
   const bad = ['error', 'stale'].includes(feed.status);
-  const title = feed.error ? `${feed.xmlUrl}\n${feedErrorText(rawFeed(feed.id) || feed)}` : feed.xmlUrl || feed.name;
+  const details = rawFeed(feed.id) || feed;
+  const address = feedAccessUI.privateLink(details) ? t('access.hidden') : feed.xmlUrl || feed.name;
+  const title = feed.error ? `${address}\n${feedErrorText(details)}` : address;
   const right = bad
-    ? `<span class="feed-bad">${esc(t(feed.status === 'stale' ? 'feeds.status.stale' : 'feeds.status.abnormal'))}</span>`
+    ? `<span class="feed-bad">${esc(feedAccessUI.requiresLogin(details) || details.errorCode === 'FEED_ACCESS_REVOKED'
+      ? feedAccessUI.label(details) : t(feed.status === 'stale' ? 'feeds.status.stale' : 'feeds.status.abnormal'))}</span>`
     : (feed.read ? '<span class="feed-check">✓</span>' : (feed.num ? `<span class="feed-num">${feed.num}</span>` : ''));
   return `<button type="button" class="feed-item${active ? ' active' : ''}${bad ? ' feed-error' : ''}${feed.indent ? ' indented' : ''}" data-feed-id="${esc(feed.id)}" aria-current="${active ? 'page' : 'false'}" title="${esc(title)}">${feedIconHtml(feed)}<span class="feed-name">${esc(feed.name)}</span>${right}</button>`;
 }
@@ -5098,6 +5118,7 @@ function showFeedContextMenu(feed, x, y) {
     },
     {
       label: t('feeds.context.copyRss'),
+      disabled: feedAccessUI.privateLink(fullFeed),
       shortcut: 'C',
       action: async () => {
         if (api?.copyText) await api.copyText(fullFeed.xmlUrl || feed.xmlUrl || '');
@@ -5105,6 +5126,11 @@ function showFeedContextMenu(feed, x, y) {
         toast(t('toast.rssCopied'));
       }
     },
+    ...(!fullFeed.accountId ? [
+      { label: feedAccessUI.label(fullFeed), action: () => feedAccessUI.open(fullFeed) },
+      { label: feedAccessUI.historyLabel(fullFeed), disabled: state.refreshing || feedAccessUI.requiresLogin(fullFeed)
+        || fullFeed.errorCode === 'FEED_ACCESS_REVOKED', action: () => feedAccessUI.history(fullFeed) }
+    ] : []),
     { label: t('feeds.context.switchView'), submenu: moveViewItems },
     { separator: true },
     { label: t('actions.openExternal'), disabled: !openUrl, action: () => api?.openExternal(openUrl) },
@@ -5127,7 +5153,7 @@ function showFeedContextMenu(feed, x, y) {
       }
     },
     { label: t('feeds.context.unsubscribe'), danger: true, action: async () => deleteFeedById(feed.id) },
-    { label: t('feeds.context.addToList'), action: () => openModal(fullFeed.xmlUrl || feed.xmlUrl || '') },
+    { label: t('feeds.context.addToList'), disabled: feedAccessUI.privateLink(fullFeed), action: () => openModal(fullFeed.xmlUrl || feed.xmlUrl || '') },
     { label: t('feeds.context.moveCategory'), submenu: categories, submenuItem: moveCategoryItem },
     { separator: true },
     {
@@ -5831,7 +5857,7 @@ function showArticleItemContextMenu(article, x, y) {
       }
     },
     { label: t('feeds.context.unsubscribe'), danger: true, action: async () => deleteFeedById(feed.id) },
-    { label: t('feeds.context.addToList'), action: () => openModal(feed.xmlUrl || '') },
+    { label: t('feeds.context.addToList'), disabled: feedAccessUI.privateLink(feed), action: () => openModal(feed.xmlUrl || '') },
     { label: t('feeds.context.moveCategory'), submenu: appData.categories || [], submenuItem: moveCategoryItem }
   ] : [];
   showContextMenu([
@@ -9530,6 +9556,7 @@ function renderAddDestination() {
   select.disabled = state.syncAccountsLoading || directory.busy;
   select.setAttribute('aria-busy', String(state.syncAccountsLoading));
   hint.textContent = accounts.length ? t('add.destination.hint') : t('add.destination.noAccount');
+  $('#addPrivate').hidden = !!state.addTargetAccountId;
   directory.sync(state.addTargetAccountId);
 }
 
@@ -10959,7 +10986,8 @@ function renderFeedManager() {
           <label class="feed-row-check"><input type="checkbox" data-feed-select value="${esc(feed.id)}" ${state.selectedFeedIds.has(feed.id) ? 'checked' : ''}></label>
           <div class="feed-title-cell">
             <strong>${esc(feed.title || feed.text)}</strong>
-            <em>${esc(feed.xmlUrl)}</em>
+            <em>${esc(feedAccessUI.privateLink(feed) ? t('access.hidden') : feed.xmlUrl)}</em>
+            ${!feed.accountId ? `<button class="feed-access-link" type="button" data-feed-access="${esc(feed.id)}">${esc(feedAccessUI.label(feed))}</button>` : ''}
             ${accountTreeEnabled() ? `<span class="feed-account-badge">${esc(feed.accountId ? (state.syncAccounts.find((account) => account.id === feed.accountId)?.displayName || t('syncAccounts.defaultName')) : t('accounts.local'))}</span>` : ''}
             ${feed.error ? `<i>${esc(feedErrorText(feed))}</i>` : ''}
           </div>
@@ -11589,6 +11617,9 @@ function wireSettingsPane() {
   });
   $('#btnExportConfig')?.addEventListener('click', exportConfig);
   $('#btnImportConfig')?.addEventListener('click', importConfig);
+  document.querySelectorAll('[data-feed-access]').forEach(button => button.addEventListener('click', () => {
+    feedAccessUI.open(rawFeed(button.dataset.feedAccess));
+  }));
   const feedSearchInput = $('#feedSearchInput');
   const renderFeedSearchResults = () => {
     const { selectionStart, selectionEnd } = feedSearchInput;
@@ -11966,6 +11997,11 @@ async function addSubscription() {
   const catalog = directory.active;
   const targets = catalog ? directory.urls() : addTargetsFromText(input.value);
   if (!targets.length) return;
+  if (!catalog && targets.some(window.TIDINGS_FEED_INPUT.looksPrivate)) {
+    if (targets.length !== 1 || state.addTargetAccountId) return toast(t('access.usePrivate'), 'error');
+    input.value = '';
+    return feedAccessUI.open(null, targets[0]);
+  }
   const value = targets.join('\n');
   const directAccountId = directSyncAccount()?.id || '';
   const accountId = directAccountId || (enabledSyncAccounts().some((account) => account.id === state.addTargetAccountId)
@@ -12437,6 +12473,15 @@ function wireGlobalEvents() {
   $('#btnGlobalSearch')?.addEventListener('click', (event) => openGlobalSearch(event.currentTarget));
   $('#btnCollapseCategories')?.addEventListener('click', collapseAllCategories);
   $('#addClose').addEventListener('click', closeModal);
+  $('#addPrivate').addEventListener('click', () => {
+    if (directory.busy) return;
+    if (state.addTargetAccountId) return toast(t('access.local'), 'error');
+    const input = $('#addInput');
+    const targets = addTargetsFromText(input.value);
+    const prefill = targets.length === 1 ? targets[0] : '';
+    if (window.TIDINGS_FEED_INPUT.looksPrivate(prefill)) input.value = '';
+    feedAccessUI.open(null, prefill);
+  });
   for (const [id, catalog] of [['#addByAddress', false], ['#addByCatalog', true]]) {
     $(id).addEventListener('click', () => {
       if (directory.active === catalog || directory.busy) return;

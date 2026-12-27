@@ -3368,6 +3368,30 @@ body:has(> .settings-mask.open, > .modal-mask.open, > .global-search-mask.open, 
   padding: 18px;
 }
 .confirm-dialog h2 { font-size: 17px; margin-bottom: 8px; }
+.access-form {
+  width: min(464px, calc(100vw - 32px)); max-height: calc(100vh - 36px);
+  overflow: auto; padding: 22px; display: grid; gap: 12px;
+}
+.access-form h2 { margin-bottom: 0; }
+.access-form [hidden], #addPrivate[hidden] { display: none; }
+.access-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; min-width: 0; }
+.access-form .set-input, .access-form .set-select {
+  width: 100%; max-width: none; min-width: 0; height: 36px; font-size: 13px; font-weight: 400; text-align: left;
+}
+.access-form .access-privacy { background: var(--bg-muted); padding: 10px 12px; border-radius: 8px; font-size: 12px; }
+.access-source { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.access-source strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.access-source span { flex-shrink: 0; color: var(--text-2); }
+.access-form .confirm-actions { flex-wrap: wrap; margin: 0; }
+.access-result { color: var(--text-2); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.access-result:empty { display: none; }
+#accessRevoke { margin-right: auto; }
+.feed-access-link {
+  padding: 2px 0; margin-top: 2px; background: transparent; color: var(--text-2);
+  border: none; cursor: pointer; font: inherit; font-size: 11px;
+}
+.feed-access-link:hover, .feed-access-link:focus-visible { color: var(--accent); text-decoration: underline; }
+.feed-table-row.bad .feed-access-link { font-weight: 650; color: var(--text); }
 .confirm-dialog p { color: var(--text-2); font-size: 13px; line-height: 1.6; }
 .confirm-dialog pre {
   margin-top: 12px; max-height: 180px; overflow: auto;

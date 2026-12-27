@@ -172,6 +172,13 @@ test('traps focus, closes only the top dialog, and restores the opener', async (
     await addButton.click();
     await expect(page.locator('#addInput')).toBeFocused();
     await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('#addPrivate')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#accessAddress')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#accessForm')).toHaveCount(0);
+    await expect(page.locator('#addPrivate')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
     await expect(page.locator('#addByCatalog')).toBeFocused();
     await page.keyboard.press('Shift+Tab');
     await expect(page.locator('#addByAddress')).toBeFocused();

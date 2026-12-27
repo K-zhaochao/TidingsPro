@@ -74,5 +74,14 @@
     return clean;
   }
 
-  return { splitTargets, platformUrl, isFeedPath, publicShareAddress, safeSubscriptionInput };
+  function looksPrivate(value) {
+    try {
+      const url = new URL(value);
+      if (platformUrl(value) && !isFeedPath(url.pathname)) return false;
+      return !!(url.username || url.password) || url.pathname.startsWith('/.tidings-private/')
+        || [...url.searchParams.keys()].some(key => /^(?:token|api[_-]?key|access[_-]?token|auth[_-]?token|auth|password|passwd|secret|credential|signature|private[_-]?key|bearer)$/i.test(key));
+    } catch { return false; }
+  }
+
+  return { looksPrivate, splitTargets, platformUrl, isFeedPath, publicShareAddress, safeSubscriptionInput };
 }));

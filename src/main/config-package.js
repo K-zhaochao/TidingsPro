@@ -222,7 +222,7 @@ function isLocalFeed(feed = {}) {
 }
 
 function localConfigData(data = {}) {
-  const feeds = (Array.isArray(data.feeds) ? data.feeds : []).filter(isLocalFeed);
+  const feeds = (Array.isArray(data.feeds) ? data.feeds : []).filter(feed => isLocalFeed(feed) && !feed.access);
   const localCategoryIds = new Set(feeds.map((feed) => String(feed.categoryId || '')).filter(Boolean));
   const remoteCategoryIds = new Set(
     (Array.isArray(data.feeds) ? data.feeds : [])
@@ -332,6 +332,7 @@ function mergeFeeds(data, feeds = []) {
     const current = (data.feeds || []).find((feed) => (
       isLocalFeed(feed) && (feed.id === item.id || feed.xmlUrl === xmlUrl)
     ));
+    if (current?.access) continue;
     const requestedId = String(item.id || '');
     const requestedIdBelongsToRemote = requestedId && (data.feeds || []).some((feed) => (
       feed.id === requestedId && !isLocalFeed(feed)
@@ -445,14 +446,19 @@ function configPackageDigest(input = {}) {
 function replaceConfigPackage(data = {}, input = {}, options = {}) {
   const pkg = syncSnapshot(input);
   const previousFeeds = Array.isArray(data.feeds) ? data.feeds : [];
-  const previousLocalFeeds = previousFeeds.filter(isLocalFeed);
+  // Authorization is local to this reader. A sync snapshot omits these feeds
+  // and cannot remove them, change their origin or discard their articles.
+  const protectedFeeds = previousFeeds.filter(feed => isLocalFeed(feed) && feed.access);
+  const protectedIds = new Set(protectedFeeds.map(feed => feed.id));
+  const protectedUrls = new Set(protectedFeeds.map(feed => feed.xmlUrl));
+  const previousLocalFeeds = previousFeeds.filter(feed => isLocalFeed(feed) && !feed.access);
   const previousRemoteFeeds = previousFeeds.filter((feed) => !isLocalFeed(feed));
   const previousRemoteCategoryIds = new Set(previousRemoteFeeds.map((feed) => String(feed.categoryId || '')).filter(Boolean));
   const previousRemoteCategories = (Array.isArray(data.categories) ? data.categories : []).filter((category) => (
     !isLocalCategory(category) || previousRemoteCategoryIds.has(String(category.id || ''))
   ));
   const staging = { categories: cloneJson(pkg.categories), feeds: [] };
-  mergeFeeds(staging, pkg.feeds);
+  mergeFeeds(staging, pkg.feeds.filter(feed => !protectedIds.has(feed.id) && !protectedUrls.has(feed.xmlUrl)));
   const uniqueId = (kind, seed, reserved) => {
     let counter = 0;
     let id = '';
@@ -477,9 +483,12 @@ function replaceConfigPackage(data = {}, input = {}, options = {}) {
     ...feed,
     categoryId: categoryIdRemap.get(String(feed.categoryId || '')) || feed.categoryId
   }));
-  const nextFeedIds = new Set(previousRemoteFeeds.map((feed) => feed.id));
+  const nextFeedIds = new Set([...protectedIds, ...previousRemoteFeeds.map(feed => feed.id)]);
   const feedIdRemap = new Map();
-  data.categories = [...previousRemoteCategories, ...staging.categories];
+  const protectedCategories = new Set(protectedFeeds.map(feed => feed.categoryId));
+  const retained = (data.categories || []).filter(category => protectedCategories.has(category.id)
+    && !reservedCategoryIds.has(category.id));
+  data.categories = [...previousRemoteCategories, ...staging.categories, ...retained];
   const nextLocalFeeds = staging.feeds.map((feed) => {
     const current = previousLocalFeeds.find((item) => item.id === feed.id || item.xmlUrl === feed.xmlUrl);
     const next = current ? { ...current, ...feed } : feed;
@@ -498,7 +507,7 @@ function replaceConfigPackage(data = {}, input = {}, options = {}) {
     nextFeedIds.add(next.id);
     return next;
   });
-  data.feeds = [...previousRemoteFeeds, ...nextLocalFeeds];
+  data.feeds = [...previousRemoteFeeds, ...protectedFeeds, ...nextLocalFeeds];
   if (Array.isArray(data.entries)) {
     data.entries = data.entries
       .map((entry) => feedIdRemap.has(entry.feedId) ? { ...entry, feedId: feedIdRemap.get(entry.feedId) } : entry)

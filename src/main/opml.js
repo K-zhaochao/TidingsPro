@@ -89,6 +89,7 @@ function exportOpml({ categories = [], feeds = [] }) {
   const byCategory = new Map(categories.map((category) => [category.id, { ...category, feeds: [] }]));
   let uncategorized;
   for (const feed of feeds) {
+    if (feed.access) continue;
     const category = byCategory.get(feed.categoryId)
       || (uncategorized ||= { name: '默认分类', feeds: [] });
     category.feeds.push(feed);

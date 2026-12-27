@@ -34,6 +34,7 @@
     ['developer', '阮一峰的网络日志', 'https://www.ruanyifeng.com/blog/atom.xml', '科技爱好者周刊', 'ryf'],
     ['developer', '美团技术团队', 'https://tech.meituan.com/rss.xml', '工程实践 · 架构'],
     ['developer', '潮流周刊', 'https://weekly.tw93.fun/rss.xml', '开发工具 · 设计'],
+    ['developer', 'LINUX DO · 最新话题', 'https://linux.do/latest.rss', '技术社区 · 最新讨论', 'linuxdo linux do'],
     ['developer', 'V2EX · 技术', 'https://www.v2ex.com/feed/tab/tech.xml', '开发者社区'],
     ['developer', '张鑫旭', 'https://www.zhangxinxu.com/wordpress/feed/', '前端开发 · CSS'],
     ['developer', '豌豆花下猫', 'https://pythoncat.top/rss.xml', 'Python · 编程'],

@@ -35,6 +35,7 @@ if ($Stage -in 'all', 'seed') {
             '2.0.0' = 'aaed06d1bcb1977cb8951952017495407686d0f3c620b30bae70c28c044e4d25'
             '2.1.0' = '684b0d77fa05bef7eaf91ee5297bbb7ab60308a7be9853bfccf9c470e00907b8'
             '2.3.0' = '25a87f133f01da3a6f6ec064bf4b8071bc7452e5d76d8b59f5f47d7ad5ae3304'
+            '2.3.2' = '79f1be8e810faf4b0ff68ee38c279b5936faae7f9bc5fc1b7e7a4f56dd5d93cc'
             '2.3.1' = 'a657e74cc927dde0b9a0aa145d37e19ca15ac0cddf3aad324d2da2e92f85df10'
             '2.2.0' = '55e26aac81ca14c4d0d12088e3039e9180afb69720789e9117956caa9a069de7'
             '2.1.1' = '5eb587d0887e4f8b0c97fb935ca98387976ba0b6cc0bfbcf573b6424d3db6aab'

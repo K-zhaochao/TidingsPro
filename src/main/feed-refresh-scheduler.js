@@ -153,6 +153,7 @@ function selectDueFeeds(feeds = [], { nowMs = Date.now(), manual = false, visibl
     const serverRetryAtMs = safeTimeMs(feed.serverRetryAt);
     if (serverRetryAtMs && serverRetryAtMs > now) return false;
     if (manual) return true;
+    if (['FEED_LOGIN_REQUIRED', 'FEED_ACCESS_EXPIRED', 'FEED_ACCESS_REVOKED', 'HTTP_401'].includes(feed.errorCode)) return false;
     const dueAtMs = Math.max(safeTimeMs(feed.nextRefreshAt), safeTimeMs(feed.refreshRetryAt));
     return !dueAtMs || dueAtMs <= now;
   });

@@ -11,10 +11,10 @@
   </p>
   <p><strong>永久开源免费（Apache 2.0）</strong> · <strong>AI 原生</strong> · <strong>本地优先</strong> · <strong>无需注册</strong> · <strong>不限订阅</strong></p>
   <p>
-    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.3.2/TidingsPro-2.3.2-Windows-x64-Setup.exe"><strong>下载 Windows x64 安装程序</strong></a> ·
-    <a href="https://gh-proxy.com/https://github.com/K-zhaochao/TidingsPro/releases/download/v2.3.2/TidingsPro-2.3.2-Windows-x64-Setup.exe">可选第三方加速</a> ·
-    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.3.2/SHA256SUMS.txt">GitHub 官方校验值</a> ·
-    <a href="docs/releases/2.3.2.md">2.3.2 更新说明</a> ·
+    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.4.0/TidingsPro-2.4.0-Windows-x64-Setup.exe"><strong>下载 Windows x64 安装程序</strong></a> ·
+    <a href="https://gh-proxy.com/https://github.com/K-zhaochao/TidingsPro/releases/download/v2.4.0/TidingsPro-2.4.0-Windows-x64-Setup.exe">可选第三方加速</a> ·
+    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.4.0/SHA256SUMS.txt">GitHub 官方校验值</a> ·
+    <a href="docs/releases/2.4.0.md">2.4.0 更新说明</a> ·
     <a href="https://github.com/K-zhaochao/TidingsPro/releases/latest"><strong>GitHub Releases</strong></a>
   </p>
   <p>
@@ -31,9 +31,11 @@
 
 TidingsPro 基于 [Tidings](https://github.com/fuxiaoai/tidings) 2.0.0 开发。本仓库提供 Windows 安装程序与跨平台源码。下方的 Mac 下载链接来自上游项目。
 
-**[中国大陆使用指南](docs/mainland.md)** · 在“发现 → 中文精选”一键添加 43 个中文源中的任意组合。支持公众号、B 站、知乎、小红书、微博的常见分享链接。可选中国大陆网络模式、国内 AI 预设、中文正文排版和离线拼音搜索。
+**LINUX DO 与私人订阅**　内置源已换为[官方最新话题](https://linux.do/latest.rss)。右键点击订阅源可以授权登录或加载更早的话题。在 **＋ → 私人订阅** 可添加私人 RSS 链接或个人令牌。凭据使用本机系统加密，加密不可用时仅本次有效。[查看 218 个地址的检查结果](docs/feeds-2.4.0.md)
 
-Windows 安装版可在“设置 → 关于”检查更新，默认手动检查并从 GitHub 直连下载。第三方加速由 gh-proxy.com 运营。安装包未签名，手动下载后请先[核对官方 SHA-256](docs/releases/2.3.2.md)。
+**[中国大陆使用指南](docs/mainland.md)** · 在“发现 → 中文精选”一键添加 44 个中文源中的任意组合。支持公众号、B 站、知乎、小红书、微博的常见分享链接。可选中国大陆网络模式、国内 AI 预设、中文正文排版和离线拼音搜索。
+
+Windows 安装版可在“设置 → 关于”检查更新，默认手动检查并从 GitHub 直连下载。第三方加速由 gh-proxy.com 运营。安装包未签名，手动下载后请先[核对官方 SHA-256](docs/releases/2.4.0.md)。
 
 [2.2 中文检索与 Windows 验证记录](docs/performance-2.2.md) · [2.1 性能对比](docs/performance-2.1.md) · [从源码构建](BUILDING.md) · [反馈问题](https://github.com/K-zhaochao/TidingsPro/issues)
 
@@ -161,8 +163,8 @@ YouTube、B 站等视频源自动以封面卡片呈现，视觉类与摄影订�
 
 ### 下载与安装
 
-- **Windows x64** 可直接下载 [TidingsPro 2.3.2 安装程序](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.3.2/TidingsPro-2.3.2-Windows-x64-Setup.exe)。安装向导支持简体中文和英语，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\TidingsPro`。升级前请先退出程序并备份阅读库，然后覆盖安装。卸载会保留阅读库。
-  - 安装包未做代码签名，Windows SmartScreen 可能提示发布者未知。可用 PowerShell 的 `Get-FileHash .\TidingsPro-2.3.2-Windows-x64-Setup.exe -Algorithm SHA256` 与 [SHA256SUMS.txt](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.3.2/SHA256SUMS.txt) 核对。
+- **Windows x64** 可直接下载 [TidingsPro 2.4.0 安装程序](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.4.0/TidingsPro-2.4.0-Windows-x64-Setup.exe)。安装向导支持简体中文和英语，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\TidingsPro`。升级前请先退出程序并备份阅读库，然后覆盖安装。卸载会保留阅读库。
+  - 安装包未做代码签名，Windows SmartScreen 可能提示发布者未知。可用 PowerShell 的 `Get-FileHash .\TidingsPro-2.4.0-Windows-x64-Setup.exe -Algorithm SHA256` 与 [SHA256SUMS.txt](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.4.0/SHA256SUMS.txt) 核对。
 - **上游 macOS（12 及以上）**：点击左上角苹果菜单 →「关于本机」，M 系列芯片下载 [Apple 芯片版（arm64）](https://tidings.info/download/macos?arch=arm64)，Intel 处理器下载 [Intel 版（x64）](https://tidings.info/download/macos?arch=x64)。解压 ZIP 后将 `Tidings.app` 拖入「应用程序」即可。
   - **上游 Mac 安装包**已使用 Developer ID 签名并通过 Apple 公证。你可以通过 [GitHub Releases 与 SHA256SUMS](https://github.com/fuxiaoai/tidings/releases/latest) 核对文件校验值，或者按下方指南从源码自行构建。
 

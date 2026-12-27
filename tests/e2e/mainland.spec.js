@@ -175,6 +175,117 @@ test('late phonetic matches keep the selected literal row and cannot override a 
   }
 });
 
+test('site sign-in runs in an isolated window and only uses the session after explicit confirmation', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '站内登录-'));
+  const { app, page } = await launch(dir);
+  try {
+    await expect(page.locator('#btnAdd')).toBeVisible();
+    await app.evaluate(({ app, dialog }) => {
+      const load = process.getBuiltinModule('node:module').createRequire(process.cwd() + '/main.js');
+      const { FeedAccess, credentialsFor } = load('./src/main/feed-access');
+      const dns = load('node:dns').promises;
+      const lookup = dns.lookup;
+      dns.lookup = (host, ...args) => host === 'reader.test'
+        ? Promise.resolve([{ address: '93.184.216.34', family: 4 }]) : lookup(host, ...args);
+      app.on('session-created', isolated => {
+        isolated.protocol.handle('https', () => new Response(
+          '<html><body><h1>授权测试</h1><script>document.cookie="fixture=yes;Path=/;Secure"</script></body></html>',
+          { headers: { 'content-type': 'text/html; charset=utf-8' } }
+        ));
+      });
+      global.__signIn = { prompts: 0, authorized: 0 };
+      dialog.showMessageBox = async (_win, options) => {
+        if (options.buttons?.[2] !== '授权此订阅') throw new Error('Expected consent dialog');
+        return { response: ++global.__signIn.prompts === 1 ? 0 : 2 };
+      };
+      FeedAccess.prototype.fetch = async (record, url) => {
+        if (credentialsFor(record, url).Cookie !== 'fixture=yes') throw new Error('Missing session');
+        global.__signIn.authorized++;
+        return '<rss version="2.0"><channel><title>站内订阅</title><link>https://reader.test/</link></channel></rss>';
+      };
+    });
+    await page.locator('#btnAdd').click();
+    await page.locator('#addPrivate').click();
+    await page.locator('#accessAddress').fill('https://reader.test/feed');
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const opened = app.waitForEvent('window');
+      await page.locator('#accessSubmit').click();
+      const login = await opened;
+      await expect(login.locator('h1')).toHaveText('授权测试');
+      expect(await login.evaluate(() => typeof window.tidings + '/' + typeof window.require)).toBe('undefined/undefined');
+      expect(await app.evaluate(({ session }) => session.defaultSession.cookies.get({ name: 'fixture' }))).toEqual([]);
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(win =>
+        win.webContents.getURL() === 'https://reader.test/').close());
+      if (!attempt) {
+        await expect(page.locator('.access-result')).toHaveText('已取消授权');
+        expect(await app.evaluate(() => global.__signIn.authorized)).toEqual(0);
+      }
+    }
+    await expect(page.locator('#accessForm')).toHaveCount(0);
+    expect(await app.evaluate(() => global.__signIn)).toEqual({ prompts: 2, authorized: 1 });
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('private subscriptions validate securely, mask addresses, handle expiry and retain articles on revoke', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '授权 测试-'));
+  const { app, page } = await launch(dir);
+  try {
+    await expect(page.locator('#btnAdd')).toBeVisible();
+    await app.evaluate(() => {
+      const load = process.getBuiltinModule('node:module').createRequire(process.cwd() + '/main.js');
+      const { FeedAccess } = load('./src/main/feed-access');
+      FeedAccess.prototype.fetch = async (record, url) => {
+        if (url !== 'https://news.example.org/me?token=example-test-value' || record.mode !== 'private') {
+          throw Object.assign(new Error('Denied'), { code: 'FEED_ACCESS_EXPIRED' });
+        }
+        return '<rss version="2.0"><channel><title>我的专栏</title><link>https://news.example.org/</link>'
+          + '<item><title>会员文章</title><link>https://news.example.org/1</link></item></channel></rss>';
+      };
+    });
+    await page.locator('#btnAdd').click();
+    await expect(page.locator('#addPrivate')).toHaveText('私人订阅');
+    await page.locator('#addPrivate').click();
+    await expect(page.locator('#accessAddress')).toBeFocused();
+    await expect(page.locator('#accessMode')).toHaveValue('site');
+    await page.locator('#accessMode').selectOption('bearer');
+    await expect(page.locator('#accessToken')).toHaveAttribute('type', 'password');
+    await page.locator('#accessAddress').fill('https://news.example.org/rss');
+    await page.locator('#accessToken').fill('expired-example');
+    await page.locator('#accessSubmit').click();
+    await expect(page.locator('.access-result')).toContainText('重新授权');
+    await expect(page.locator('#accessToken')).toHaveValue('');
+    await page.locator('#accessCancel').click();
+    await page.locator('#addInput').fill('https://news.example.org/me?token=example-test-value');
+    await page.locator('#addSearch').click();
+    await expect(page.locator('#accessMode')).toHaveValue('private');
+    await expect(page.locator('#accessAddress')).toHaveAttribute('type', 'password');
+    await expect(page.locator('#addInput')).toHaveValue('');
+    await capture(page, 'private-feed');
+    await page.locator('#accessSubmit').click();
+    await expect(page.locator('#accessForm')).toHaveCount(0);
+    await page.locator('#btnSettings').click();
+    await page.locator('[data-settings-tab="feeds"]').click();
+    const row = page.locator('.feed-table-row').filter({ hasText: '我的专栏' });
+    await expect(row).toContainText('私人链接已隐藏');
+    await expect(row).not.toContainText('example-test-value');
+    await row.locator('[data-feed-access]').click();
+    await expect(page.locator('.access-source')).toContainText('已收录 1 篇');
+    await expect(page.locator('#accessAddress')).toHaveValue('');
+    await page.locator('#accessRevoke').click();
+    await expect(page.locator('#accessRevoke')).toHaveText('确认撤销');
+    await page.locator('#accessRevoke').click();
+    await expect(row.locator('[data-feed-access]')).toHaveText('重新授权');
+    await row.locator('[data-feed-access]').click();
+    await expect(page.locator('.access-source')).toContainText('已收录 1 篇');
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('Windows update controls require consent, distinguish routes, display progress and block a failed verification', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), '更新 测试-'));
   const { app, page } = await launch(dir);

@@ -11,10 +11,10 @@
   </p>
   <p><strong>Free &amp; Open Source Forever (Apache 2.0)</strong> · <strong>AI-Native</strong> · <strong>Local-First</strong> · <strong>No Account</strong> · <strong>Unlimited Feeds</strong></p>
   <p>
-    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.3.2/TidingsPro-2.3.2-Windows-x64-Setup.exe"><strong>Download for Windows x64</strong></a> ·
-    <a href="https://gh-proxy.com/https://github.com/K-zhaochao/TidingsPro/releases/download/v2.3.2/TidingsPro-2.3.2-Windows-x64-Setup.exe">Optional third-party mirror</a> ·
-    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.3.2/SHA256SUMS.txt">GitHub checksums</a> ·
-    <a href="docs/releases/2.3.2.md">2.3.2 release notes (中文)</a> ·
+    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.4.0/TidingsPro-2.4.0-Windows-x64-Setup.exe"><strong>Download for Windows x64</strong></a> ·
+    <a href="https://gh-proxy.com/https://github.com/K-zhaochao/TidingsPro/releases/download/v2.4.0/TidingsPro-2.4.0-Windows-x64-Setup.exe">Optional third-party mirror</a> ·
+    <a href="https://github.com/K-zhaochao/TidingsPro/releases/download/v2.4.0/SHA256SUMS.txt">GitHub checksums</a> ·
+    <a href="docs/releases/2.4.0.md">2.4.0 release notes (中文)</a> ·
     <a href="https://github.com/K-zhaochao/TidingsPro/releases/latest"><strong>GitHub Releases</strong></a>
   </p>
   <p>
@@ -35,9 +35,11 @@ TidingsPro is based on [Tidings](https://github.com/fuxiaoai/tidings) 2.0.0. Thi
 
 **Wide reading**　Open an article and choose **Collapse sidebars**. Use **Contents** to show or hide the outline and article list on the right. Choose **Show sidebars** to return to the three-pane view. The app remembers both sidebar and directory visibility when you restart. Search for a setting by name in the settings window. [See the new reader (中文)](docs/screenshots/reader-wide-zh.png).
 
-**[Mainland China guide (中文)](docs/mainland.md)** · Discover 43 Chinese feeds, paste public WeChat, Bilibili, Zhihu, Xiaohongshu and Weibo links, choose a trusted RSSHub instance, configure mainland AI providers, adjust Chinese typography and search titles by offline Pinyin.
+**Private subscriptions and LINUX DO**　Under **+ → Private feed**, choose a site sign-in, personal Bearer token or private RSS URL. Credentials use local OS encryption when available and stay in memory otherwise. Right-click the official [LINUX DO feed](https://linux.do/latest.rss) to load older topics. [Review the feed checks (中文)](docs/feeds-2.4.0.md)
 
-Check for updates under **Settings → About** on Windows. The defaults are manual checks and direct GitHub downloads. The optional download relay is operated by gh-proxy.com. The installer is unsigned. Check the [official SHA-256](docs/releases/2.3.2.md) before running a manual download.
+**[Mainland China guide (中文)](docs/mainland.md)** · Discover 44 Chinese feeds, paste public WeChat, Bilibili, Zhihu, Xiaohongshu and Weibo links, choose a trusted RSSHub instance, configure mainland AI providers, adjust Chinese typography and search titles by offline Pinyin.
+
+Check for updates under **Settings → About** on Windows. The defaults are manual checks and direct GitHub downloads. The optional download relay is operated by gh-proxy.com. The installer is unsigned. Check the [official SHA-256](docs/releases/2.4.0.md) before running a manual download.
 
 [2.2 Chinese search and Windows tests (中文)](docs/performance-2.2.md) · [2.1 benchmarks (中文)](docs/performance-2.1.md) · [Build instructions](BUILDING.md#english) · [Report an issue](https://github.com/K-zhaochao/TidingsPro/issues)
 
@@ -157,8 +159,8 @@ For supported communities such as V2EX and LINUX DO, Tidings fetches and display
 
 ### Installation
 
-- **Windows x64** — Download [TidingsPro 2.3.2 Setup](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.3.2/TidingsPro-2.3.2-Windows-x64-Setup.exe). Choose English or Simplified Chinese. The installer defaults to `%LOCALAPPDATA%\Programs\TidingsPro` for the current user. To upgrade, exit the app, back up your library and install over the previous version. Uninstalling keeps your library.
-  - The installer is unsigned and may trigger a SmartScreen warning. Run `Get-FileHash .\TidingsPro-2.3.2-Windows-x64-Setup.exe -Algorithm SHA256` in PowerShell and compare the result with [SHA256SUMS.txt](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.3.2/SHA256SUMS.txt).
+- **Windows x64** — Download [TidingsPro 2.4.0 Setup](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.4.0/TidingsPro-2.4.0-Windows-x64-Setup.exe). Choose English or Simplified Chinese. The installer defaults to `%LOCALAPPDATA%\Programs\TidingsPro` for the current user. To upgrade, exit the app, back up your library and install over the previous version. Uninstalling keeps your library.
+  - The installer is unsigned and may trigger a SmartScreen warning. Run `Get-FileHash .\TidingsPro-2.4.0-Windows-x64-Setup.exe -Algorithm SHA256` in PowerShell and compare the result with [SHA256SUMS.txt](https://github.com/K-zhaochao/TidingsPro/releases/download/v2.4.0/SHA256SUMS.txt).
 - **Upstream macOS (12 or later)**: Open **Apple menu → About This Mac**. Download [Apple Silicon (arm64)](https://tidings.info/download/macos?arch=arm64) for M-series chips or [Intel (x64)](https://tidings.info/download/macos?arch=x64) for Intel processors. Unzip the archive and drag `Tidings.app` into **Applications**.
   - **Upstream Mac downloads** are signed with Developer ID and notarized by Apple. Verify checksums against [GitHub Releases & SHA256SUMS](https://github.com/fuxiaoai/tidings/releases/latest), or build locally from source below.
 

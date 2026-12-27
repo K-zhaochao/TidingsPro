@@ -221,6 +221,13 @@ async function main() {
         await page.keyboard.press('Escape');
         await page.locator('#btnAdd').click();
         await expect(page.locator('#addInput')).toBeFocused();
+        await expect(page.locator('#addPrivate')).toHaveText('私人订阅');
+        await page.locator('#addPrivate').click();
+        await expect(page.locator('#accessTitle')).toHaveText('订阅授权');
+        await page.locator('#accessMode').selectOption('private');
+        await expect(page.locator('#accessAddress')).toHaveAttribute('type', 'password');
+        await page.locator('#accessCancel').click();
+        console.log('Verified packaged private feed dialog and masked input');
         await page.locator('#importOpmlTool').scrollIntoViewIfNeeded();
         await expect(page.locator('#importOpmlTool')).toBeInViewport({ ratio: 0.95 });
         await page.locator('#addByCatalog').click();

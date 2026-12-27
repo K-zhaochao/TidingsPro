@@ -304,6 +304,8 @@ function registerIpc(service, hooks = {}) {
     };
   });
   handle('recordOriginalViewFailure', (_event, entryId, failure = {}) => service.recordOriginalViewFailure(entryId, failure));
+  handle('configureFeedAccess', (event, input) => service.configureFeedAccess(input, BrowserWindow.fromWebContents(event.sender)));
+  handle('loadFeedHistory', (_event, id) => service.loadFeedHistory(safeString(id)));
   handle('addFeed', (_event, input) => service.addAndRefreshFeed(input));
   handle('addFeeds', (event, requestId, input) => service.addFeeds(input, {
     onProgress: (progress) => sendProgress(event, 'tidings:addFeedsProgress', { requestId, ...progress })

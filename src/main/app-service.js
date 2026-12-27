@@ -18,11 +18,13 @@ const { canonicalFeedIdentity, feedIdentityIndex } = require('./feed-identity');
 const { buildConfigPackage, mergeConfigPackage, isSecretKey, sanitizeUrl } = require('./config-package');
 const { FreshRssClient } = require('./freshrss-client');
 const { SyncAccountService } = require('./sync-account-service');
+const { FeedAccess, LINUX_LATEST, fail: accessFailure, privatePath } = require('./feed-access');
+const { upgradeBundledFeeds } = require('./feed-upgrades');
 const { SecretCodec } = require('./secret-codec');
 const { NoteStore, validateNote } = require('./note-store');
 const { EntryQueryWorker } = require('./entry-query-worker');
 const { PinyinCache, preparePinyin, pinyinQuery } = require('./pinyin-search');
-const { splitTargets, safeSubscriptionInput, publicShareAddress } = require('../shared/feed-input');
+const { looksPrivate, splitTargets, safeSubscriptionInput, publicShareAddress } = require('../shared/feed-input');
 const chinaFeeds = require('../shared/china-feeds');
 const { normalizeHubBase, parseLocalSubscription, mainlandRequest, subscriptionChildPolicy } = require('./mainland-network');
 const {
@@ -290,7 +292,7 @@ function feedIcon(feed) {
 }
 
 function faviconCandidate(feed = {}, network) {
-  if (feed.accountId) return '';
+  if (feed.accountId || feed.access) return '';
   const value = feed.iconSourceUrl || feed.htmlUrl || mainlandRequest(feed.xmlUrl, network)?.url || feed.xmlUrl || '';
   if (!/^https?:\/\//i.test(value)) return '';
   try {
@@ -403,6 +405,7 @@ function clampNumber(value, fallback, min, max) {
 }
 
 function feedIconRetryDue(feed = {}, options = {}) {
+  if (feed.access) return false;
   if (feed.accountId && !feed.iconSourceUrl) return false;
   if (options.forceIcon) return true;
   if (feed.iconUrl) return false;
@@ -5111,6 +5114,11 @@ class TidingsService {
     const credentialSafeStorage = simulateUnavailableSafeStorage
       ? { isEncryptionAvailable: () => false }
       : configuredSafeStorage;
+    this.feedAccess = new FeedAccess(userDataPath, {
+      safeStorage: credentialSafeStorage, login: options.feedLogin, request: options.accessRequest
+    });
+    this.accessChanges = new Set();
+    this.topicRequests = new Map();
     this.useEntryStorageWorker = shouldUseEntryStorageWorker(options);
     this.store = new JsonStore(userDataPath, {
       secretCodec: credentialSafeStorage ? new SecretCodec(credentialSafeStorage) : null,
@@ -5313,7 +5321,15 @@ class TidingsService {
       if (this.data.settings.about?.version !== APP_VERSION) {
         this.store.updateSettings({ about: { version: APP_VERSION } });
       }
-      let repairedFeedState = false;
+      let repairedFeedState = upgradeBundledFeeds(this.data.feeds);
+      this.pruneFeedAccess();
+      for (const feed of this.data.feeds) {
+        if (!feed.access || feed.errorCode === 'FEED_ACCESS_REVOKED') continue;
+        try { this.feedAccess.read(feed); }
+        catch {
+          this.recordFeedError(feed, accessFailure('FEED_ACCESS_EXPIRED'));
+        }
+      }
       const iconResumeAt = new Date().toISOString();
       for (const feed of this.data.feeds || []) {
         if (validateRssHubFallbackCandidate(feed.title, feed.xmlUrl)) {
@@ -6775,6 +6791,8 @@ class TidingsService {
   }
 
   async previewFeedMigration(input = {}) {
+    const ids = new Set(input.feedIds || []);
+    if (this.data.feeds.some(feed => feed.access && ids.has(feed.id))) throw accessFailure('FEED_ACCESS_LOCAL');
     return this.syncAccountService.previewFeedMigration({
       feedIds: Array.isArray(input.feedIds) ? input.feedIds : [],
       targetAccountId: String(input.targetAccountId || '')
@@ -6782,6 +6800,8 @@ class TidingsService {
   }
 
   async migrateFeedsToSyncAccount(input = {}) {
+    const ids = new Set(input.feedIds || []);
+    if (this.data.feeds.some(feed => feed.access && ids.has(feed.id))) throw accessFailure('FEED_ACCESS_LOCAL');
     this.invalidateFeedIconSources(input.feedIds);
     this.invalidateAccountFeedIconSources(input.targetAccountId);
     try {
@@ -7196,6 +7216,9 @@ class TidingsService {
 
   recordFeedError(feed, error, context = {}) {
     const normalized = normalizeError(error);
+    if (normalized.code === 'HTTP_401' || normalized.status === 401) {
+      normalized.code = feed.access ? 'FEED_ACCESS_EXPIRED' : 'FEED_LOGIN_REQUIRED';
+    }
     const diagnostic = createErrorDiagnostic(normalized, {
       phase: 'feed-refresh',
       source: context.source || '',
@@ -7297,6 +7320,10 @@ class TidingsService {
     const feed = commitContext?.feed || this.data.feeds.find((item) => item.id === feedId);
     if (!feed) throw productError('FEED_NOT_FOUND', uiCopy(this.data.settings, 'feedMissing'));
     const automaticRefresh = isAutomaticRefreshSource(options.source);
+    const access = feed.access;
+    if (commitContext && commitContext.access !== access) {
+      return { ok: false, skipped: true, feedId, sourceFeedId: feedId };
+    }
     const serverRetryAtMs = Date.parse(feed.serverRetryAt || '');
     if (Number.isFinite(serverRetryAtMs) && serverRetryAtMs > Date.now()) {
       return {
@@ -7325,6 +7352,8 @@ class TidingsService {
       };
     }
     try {
+      if (feed.errorCode === 'FEED_ACCESS_REVOKED' && !feed.access?.key) throw accessFailure('FEED_ACCESS_REVOKED');
+      if (!feed.access && String(feed.xmlUrl).includes(privatePath)) throw accessFailure('FEED_ACCESS_EXPIRED');
       const intervalMs = normalizeRefreshIntervalMinutes(
         this.data.settings.general.refreshIntervalMinutes
       ) * 60 * 1000;
@@ -7332,8 +7361,8 @@ class TidingsService {
       const waitForParseAdmission = async () => {
         if (automaticRefresh) await this.waitForAutomaticParseAdmission(feedId);
       };
-      const parsed = commitContext?.parsed || options.parsedFeed || await parseLocalSubscription(this.parseFeed, feed.xmlUrl, {
-        limit: options.limit || 25,
+      const parseOptions = {
+        limit: options.limit || 100,
         fetchSubtitles: options.fetchSubtitles,
         timeoutMs: options.timeoutMs || 60000,
         fetchIcon: false,
@@ -7343,10 +7372,13 @@ class TidingsService {
         signal: this.shutdownController.signal,
         beforeParse: waitForParseAdmission,
         beforeResultChunk: waitForParseAdmission
-      }, this.data.settings.network);
+      };
+      const parsed = commitContext?.parsed || options.parsedFeed || (feed.access
+        ? await this.feedAccess.load(feed, parseOptions)
+        : await parseLocalSubscription(this.parseFeed, feed.xmlUrl, parseOptions, this.data.settings.network));
       if (!commitContext) {
         return await this.runInRefreshCommitLane(() => (
-          this.refreshFeedNowUncommitted(feedId, options, { feed, parsed })
+          this.refreshFeedNowUncommitted(feedId, options, { feed, parsed, access })
         ), {
           priority: options.source === 'manual' || this.manualRefreshAdoptedFeedIds.has(feedId)
             ? 'manual'
@@ -7509,7 +7541,7 @@ class TidingsService {
     } catch (error) {
       if (!commitContext && !options.parsedFeed) {
         return await this.runInRefreshCommitLane(() => (
-          this.refreshFeedNowUncommitted(feedId, options, { feed, error })
+          this.refreshFeedNowUncommitted(feedId, options, { feed, error, access })
         ), {
           priority: options.source === 'manual' || this.manualRefreshAdoptedFeedIds.has(feedId)
             ? 'manual'
@@ -7688,6 +7720,7 @@ class TidingsService {
     }
     const feed = this.data.feeds.find((item) => item.id === feedId);
     if (!feed) throw productError('FEED_NOT_FOUND', uiCopy(this.data.settings, 'feedMissing'));
+    if (feed.access) return Promise.resolve({ ok: false, feedId, skipped: true });
     if (feed.iconUrl) {
       return Promise.resolve({
         ok: true,
@@ -8118,6 +8151,10 @@ class TidingsService {
 
   async enrichEntryNow(entryId, options = {}) {
     const entry = await this.entryPayload(entryId);
+    const feed = this.data.feeds.find((item) => item.id === entry.feedId);
+    if (feed?.access?.mode === 'site' && feed.xmlUrl === LINUX_LATEST && /^https:\/\/linux\.do\/t\/(?:topic\/)?[1-9]\d*\/?(?:[?#].*)?$/.test(entry.link)) {
+      return this.loadAuthorizedTopic(feed, entry, options);
+    }
     if (entry.accountId) return entry;
     if (!entryExpectsBody(entry)) {
       if (entry.bodyExpected !== false || entry.fullTextStatus === 'error' || entry.fullTextError) {
@@ -8138,7 +8175,6 @@ class TidingsService {
     const shouldFetchAttachments = options.attachments !== false && hasEntryAttachmentProvider(entry);
     if (!needsFullText && !shouldFetchAttachments) return entry;
 
-    const feed = this.data.feeds.find((item) => item.id === entry.feedId);
     const timeoutMs = options.timeoutMs || 15000;
     let networkPolicyPromise = null;
     const getNetworkPolicy = () => {
@@ -8309,8 +8345,11 @@ class TidingsService {
 
   async enrichEntryCommentsNow(entryId, options = {}) {
     const entry = await this.entryPayload(entryId);
-    if (!entry.link || !hasEntryAttachmentProvider(entry, { key: FORUM_COMMENT_ATTACHMENT_KEY })) return entry;
     const feed = this.data.feeds.find((item) => item.id === entry.feedId);
+    if (feed?.access?.mode === 'site' && feed.xmlUrl === LINUX_LATEST && /^https:\/\/linux\.do\/t\/(?:topic\/)?[1-9]\d*\/?(?:[?#].*)?$/.test(entry.link)) {
+      return this.loadAuthorizedTopic(feed, entry, options);
+    }
+    if (!entry.link || !hasEntryAttachmentProvider(entry, { key: FORUM_COMMENT_ATTACHMENT_KEY })) return entry;
     const timeoutMs = options.timeoutMs || 10000;
     const networkPolicyPromise = subscriptionChildPolicy(feed?.xmlUrl || entry.link,
       feed && !feed.accountId ? this.data.settings.network : null, { timeoutMs, signal: this.shutdownController.signal });
@@ -8446,6 +8485,135 @@ class TidingsService {
     return { canceled };
   }
 
+  pruneFeedAccess() {
+    try { this.feedAccess.prune(this.data.feeds); }
+    catch (error) { this.reportBackgroundError(error, { phase: 'feed-access-cleanup' }); }
+  }
+
+  async configureFeedAccess(input = {}, parent) {
+    const id = String(input.feedId || '');
+    const existing = id && this.data.feeds.find(feed => feed.id === id);
+    if ((id && !existing) || existing?.accountId || existing?.remoteId) throw accessFailure('FEED_ACCESS_LOCAL');
+    if (this.accessChanges.size) throw accessFailure('FEED_ACCESS_BUSY');
+    this.accessChanges.add(id);
+    try {
+      if (input.mode === 'revoke') {
+        if (!existing?.access) throw accessFailure('FEED_ACCESS_DENIED');
+        const previous = existing.access;
+        this.feedAccess.forget(previous);
+        if (previous.mode === 'private') {
+          existing.access = { mode: 'private', persistent: false, key: '' };
+          this.recordFeedError(existing, accessFailure('FEED_ACCESS_REVOKED'));
+        } else {
+          delete existing.access;
+          Object.assign(existing, { status: 'idle', error: '', errorCode: '', errorDiagnostic: null });
+        }
+        this.store.save();
+        return { feedId: id, revoked: true };
+      }
+      const options = {
+        parent, signal: this.shutdownController.signal, chinese: this.data.settings.general.language === 'zh-CN'
+      };
+      const record = await this.feedAccess.prepare(input, existing, options);
+      const check = () => {
+        if (this.shuttingDown || (id && (!this.data.feeds.includes(existing) || existing.xmlUrl !== record.identity))) {
+          throw accessFailure('FEED_ACCESS_CANCELLED');
+        }
+        if (!id && this.data.feeds.some(feed => !feed.accountId
+          && canonicalFeedIdentity(feed.xmlUrl) === canonicalFeedIdentity(record.identity))) {
+          throw accessFailure('FEED_ACCESS_EXISTS');
+        }
+      };
+      check();
+      // Validate before publishing either a new subscription or a replacement
+      // credential. Never send credentials through discovery or alternate hubs.
+      const parsed = await this.feedAccess.parse(record, options);
+      if (existing) await this.feedRefreshTasks.get(id)?.catch(() => {});
+      check();
+      const feed = existing || this.addFeed({
+        xmlUrl: record.identity, title: parsed.title, htmlUrl: parsed.htmlUrl,
+        category: uiCopy(this.data.settings, 'defaultCategory')
+      });
+      const old = feed.access;
+      feed.access = this.feedAccess.save(feed, record);
+      Object.assign(feed, { httpEtag: '', httpLastModified: '', serverRetryAt: '', historyPage: 0 });
+      this.store.save();
+      if (old) this.feedAccess.forget(old);
+      const result = await this.refreshFeed(feed.id, {
+        parsedFeed: parsed, source: 'manual', fetchIcon: false, fetchSubtitles: false
+      });
+      if (!result.ok) throw accessFailure('FEED_ACCESS_FAILED');
+      return { feedId: feed.id, count: result.count, persistent: feed.access.persistent };
+    } finally { this.accessChanges.delete(id); }
+  }
+
+  async loadFeedHistory(id) {
+    const feed = this.data.feeds.find(item => item.id === id);
+    if (!feed || feed.accountId || feed.remoteId) throw accessFailure('FEED_ACCESS_LOCAL');
+    if (feed.errorCode === 'FEED_ACCESS_REVOKED' && !feed.access?.key) throw accessFailure('FEED_ACCESS_REVOKED');
+    if (!feed.access && String(feed.xmlUrl).includes(privatePath)) throw accessFailure('FEED_ACCESS_EXPIRED');
+    if (this.accessChanges.size || this.feedRefreshTasks.has(id)) throw accessFailure('FEED_ACCESS_BUSY');
+    if (Date.parse(feed.serverRetryAt) > Date.now()) throw accessFailure('HTTP_429');
+    const access = feed.access;
+    const paged = feed.xmlUrl === LINUX_LATEST && (!access || access.mode === 'site');
+    const page = paged ? Math.min(999, Math.max(0, Number(feed.historyPage) || 0) + 1) : 0;
+    const options = {
+      historyPage: page, signal: this.shutdownController.signal, limit: 200,
+      identityFeedUrl: feed.xmlUrl, fetchIcon: false, fetchSubtitles: false, allowDiscovery: false
+    };
+    this.accessChanges.add(id);
+    try {
+      const source = page ? `${LINUX_LATEST}?page=${page}` : feed.xmlUrl;
+      const parsed = access ? await this.feedAccess.load(feed, options)
+        : await parseLocalSubscription(this.parseFeed, source, options, this.data.settings.network);
+      return await this.runInRefreshCommitLane(async () => {
+        if (this.shuttingDown || !this.data.feeds.includes(feed) || feed.access !== access) {
+          throw accessFailure('FEED_ACCESS_CANCELLED');
+        }
+        const entries = parsed.entries.map(entry => ({ ...entry, sourceTitle: feed.title }));
+        const result = this.store.upsertEntries(id, entries, {
+          initialReadCutoff: Date.now() - Number(this.data.settings.general.initialUnreadWindowDays || 7) * 86400000
+        });
+        if (page && entries.length) feed.historyPage = page;
+        this.store.save();
+        await this.store.flushEntryPersistence();
+        this.updateDockBadge();
+        return { inserted: result.inserted, total: feed.itemCount, page };
+      }, { priority: 'manual', feedId: id });
+    } catch (error) {
+      if (this.data.feeds.includes(feed) && error.code === 'FEED_ACCESS_EXPIRED') this.recordFeedError(feed, error);
+      if (error.retryAfterMs) {
+        feed.serverRetryAt = nextServerRetryAt({ nowMs: Date.now(), retryAfterMs: error.retryAfterMs });
+        this.store.save();
+      }
+      throw error;
+    } finally { this.accessChanges.delete(id); }
+  }
+
+  async loadAuthorizedTopic(feed, entry, options) {
+    const access = feed.access;
+    if (feed.errorCode === 'FEED_ACCESS_EXPIRED' || options.background) return entry;
+    if (!options.force && entry.fullTextVersion === ARTICLE_EXTRACT_VERSION
+      && entry.authorizedTopicKey === access.key && entry.attachments?.forumComments) return entry;
+    const key = `${access.key}:${entry.id}`;
+    if (this.topicRequests.has(key)) return this.topicRequests.get(key);
+    const task = this.feedAccess.topic(feed, entry, {
+      signal: this.shutdownController.signal, timeoutMs: options.timeoutMs, version: ARTICLE_EXTRACT_VERSION
+    }).then(patch => {
+      if (this.shuttingDown || feed.access !== access || !this.data.feeds.includes(feed)) return entry;
+      patch.authorizedTopicKey = access.key;
+      this.store.updateEntry(entry.id, patch);
+      return { ...entry, ...patch };
+    }).catch(error => {
+      if (error.code === 'FEED_ACCESS_EXPIRED' && feed.access === access && this.data.feeds.includes(feed)) {
+        this.recordFeedError(feed, error);
+      }
+      throw error;
+    }).finally(() => this.topicRequests.delete(key));
+    this.topicRequests.set(key, task);
+    return task;
+  }
+
   addFeed(input, options = {}) {
     let previousIconSource;
     const feed = this.store.upsertFeed({ ...input, type: inferFeedType(input) }, {
@@ -8498,6 +8666,7 @@ class TidingsService {
   }
 
   async addAndRefreshFeed(input, options = {}) {
+    if (looksPrivate(input?.xmlUrl || input?.url || input?.text)) throw accessFailure('FEED_PRIVATE_REQUIRED');
     if (input?.accountId) return this.addRemoteSubscription(input, options);
     const existingByIdentity = feedIdentityIndex(this.data.feeds.filter((feed) => !feed.accountId && !feed.remoteId));
     const inputIdentity = canonicalFeedIdentity(input?.xmlUrl || input?.url || input?.text);
@@ -8548,7 +8717,7 @@ class TidingsService {
     }
     const feed = this.addFeed(resolved, options);
     const result = await this.refreshFeed(feed.id, {
-      limit: 25,
+      limit: 100,
       fetchSubtitles: false,
       fetchIcon: false,
       source: 'add'
@@ -8559,6 +8728,7 @@ class TidingsService {
 
   async addFeeds(input = {}, options = {}) {
     const targets = splitFeedTargets(input);
+    if (targets.some(looksPrivate)) throw accessFailure('FEED_PRIVATE_REQUIRED');
     const catalogEntry = (url) => input.catalog === 'china'
       ? chinaFeeds.subscription(url, this.data.settings.general.language) : null;
     if (!targets.length) {
@@ -8721,7 +8891,7 @@ class TidingsService {
           : {
             feed: plan.feed,
             result: await this.refreshFeed(plan.feed.id, {
-              limit: 25,
+              limit: 100,
               fetchSubtitles: false,
               fetchIcon: false,
               source: 'add'
@@ -8824,7 +8994,7 @@ class TidingsService {
     const candidate = duplicate || this.addFeed(input);
     const addedCandidate = !duplicate;
     const result = await this.refreshFeed(candidate.id, {
-      limit: 25,
+      limit: 100,
       fetchSubtitles: false,
       fetchIcon: false,
       source: 'rsshub-fallback'
@@ -9007,6 +9177,7 @@ class TidingsService {
       return this.store.removeCategory(categoryId, { feedAction, defaultCategoryName });
     };
     const complete = (result) => {
+      if (feedAction === 'unsubscribe-all') this.pruneFeedAccess();
       for (const accountId of accountIds) this.flushSyncAccountInBackground(accountId, 'sync-category-remove');
       this.updateDockBadge();
       return result;
@@ -9027,6 +9198,7 @@ class TidingsService {
       }
       this.store.removeFeed(feedId);
     });
+    if (feed?.access) this.pruneFeedAccess();
     if (feed?.accountId) this.flushSyncAccountInBackground(feed.accountId, 'sync-subscription-remove');
     this.updateDockBadge();
     return { ok: true };
@@ -9049,6 +9221,7 @@ class TidingsService {
       for (const change of syncChanges) accountIds.add(change.accountId);
       return this.store.removeFeeds(feedIds);
     });
+    this.pruneFeedAccess();
     for (const accountId of accountIds) this.flushSyncAccountInBackground(accountId, 'sync-subscriptions-remove');
     this.updateDockBadge();
     return { ok: true, removed };
@@ -9067,6 +9240,12 @@ class TidingsService {
       let invalid = 0;
       let duplicates = 0;
       for (const [index, item] of parsed.feeds.entries()) {
+        if (looksPrivate(item.xmlUrl)) {
+          invalid += 1;
+          results.push({ index, input: '', ok: false, disposition: 'abnormal',
+            errorCode: 'FEED_PRIVATE_REQUIRED', error: 'FEED_PRIVATE_REQUIRED' });
+          continue;
+        }
         const identity = canonicalFeedIdentity(item?.xmlUrl || item?.url || item?.text);
         const existingFeed = existingByIdentity.get(identity);
         if (existingFeed) {
@@ -9150,6 +9329,10 @@ class TidingsService {
       const valid = [];
       const positions = [];
       const results = parsed.feeds.map((item, index) => {
+        if (looksPrivate(item.xmlUrl)) {
+          return { index, input: '', feed: null, disposition: 'abnormal',
+            result: { ok: false, errorCode: 'FEED_PRIVATE_REQUIRED', error: 'FEED_PRIVATE_REQUIRED' } };
+        }
         if (item.valid) {
           positions.push(index);
           valid.push(item);

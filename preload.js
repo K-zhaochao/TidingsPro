@@ -105,6 +105,8 @@ contextBridge.exposeInMainWorld('tidings', {
     ipcRenderer.on('tidings:originalViewFailed', listener);
     return () => ipcRenderer.removeListener('tidings:originalViewFailed', listener);
   },
+  configureFeedAccess: (input) => invoke('configureFeedAccess', input),
+  loadFeedHistory: (feedId) => invoke('loadFeedHistory', feedId),
   addFeed: (input) => invoke('addFeed', input),
   addFeeds: (requestId, input) => invoke('addFeeds', requestId, input),
   replaceRssHubFeed: (feedId, candidateUrl) => invoke('replaceRssHubFeed', feedId, candidateUrl),
