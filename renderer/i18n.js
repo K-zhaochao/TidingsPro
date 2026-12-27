@@ -326,7 +326,7 @@
     'settings.general.autoLaunch.title': '开机自启',
     'settings.general.autoLaunch.desc': '登录系统后自动启动应用',
     'settings.general.language.title': '语言',
-    'settings.general.language.desc': '仅更改界面语言，文章和订阅源保留原文',
+    'settings.general.language.desc': '中文界面会自动翻译常见的英文订阅分类，文章和订阅源名称保留原文',
     'settings.general.categoryDisplay.title': '分类展开方式',
     'settings.general.categoryDisplay.desc': '选择启动应用或导入 OPML 后是否展开分类。',
     'settings.general.categoryDisplay.collapsed': '折叠分类',

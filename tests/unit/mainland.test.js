@@ -133,7 +133,7 @@ test('the catalog contains unique direct feeds, visible descriptions and bilingu
   for (const key of directory.groups) assert.ok(directory.feeds.filter((item) => item.group === key).length >= 3);
 });
 
-test('only the bundled starter uses Chinese category translations, even if a user file has the same name', (t) => {
+test('only the bundled starter changes stored category names on import, even if a user file has the same name', (t) => {
   const packaged = path.join(__dirname, '../../src/main/assets/tidings-top200.opml');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'opml-labels-'));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
@@ -144,6 +144,31 @@ test('only the bundled starter uses Chinese category translations, even if a use
   assert.ok(localized.categories.every((name) => /\p{Script=Han}/u.test(name)));
   assert.ok(localized.feeds.every((feed) => localized.categories.includes(feed.category)));
   assert.deepEqual(parseOpmlFile(other, 'zh-CN'), parseOpmlFile(packaged, 'en-US'));
+});
+
+test('Chinese category labels cover older starter folders and common English topics without renaming them', () => {
+  const { categoryLabel, displayNames } = require('../../src/shared/category-labels');
+  const file = path.join(__dirname, '../../src/main/assets/tidings-top200.opml');
+  const original = parseOpmlFile(file, 'en-US').categories;
+  const translated = parseOpmlFile(file, 'zh-CN').categories;
+  assert.deepEqual(original.map(name => categoryLabel(name, 'zh-CN')), translated);
+  assert.deepEqual(translated.map(name => categoryLabel(name, 'zh-CN')), translated);
+  for (const locale of ['en-US', 'ja-JP', 'fr-FR']) {
+    assert.deepEqual(original.map(name => categoryLabel(name, locale)), original);
+  }
+  assert.equal(categoryLabel('🤖 Artificial Intelligence', 'zh-CN'), '🤖 人工智能');
+  assert.equal(categoryLabel('  Engineering  AND Technology ', 'zh-CN'), '工程与技术');
+  assert.equal(categoryLabel('📮 Tech Newsletters & Weeklies', 'zh-CN'), '📮 技术通讯与周刊');
+  assert.equal(categoryLabel('🛡Security', 'zh-CN'), '🛡网络安全');
+  assert.equal(categoryLabel('Programming / Design', 'zh-CN'), '编程与设计');
+  for (const name of ['', '新闻', 'Hacker News', 'News & Acme', '自选 Tech', 'Research 2026', 'constructor']) {
+    assert.equal(categoryLabel(name, 'zh-CN'), name);
+  }
+  const names = ['News', '新闻', '新闻（2）', 'NEWS', 'News'];
+  const categories = names.map((name, id) => Object.freeze({ name, id }));
+  const labels = displayNames(categories, 'zh-CN');
+  assert.deepEqual(names.map(name => labels.get(name)), ['新闻（3）', '新闻', '新闻（2）', '新闻（4）', '新闻（3）']);
+  assert.deepEqual(categories.map(item => item.name), names);
 });
 
 test('catalog adds keep categories, deduplicate batches and leave other subscriptions alone', async (t) => {

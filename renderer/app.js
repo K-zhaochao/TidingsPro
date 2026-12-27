@@ -357,6 +357,18 @@ const applyPlatformPresentation = () => {
   if (platformInfo().isWindows) document.title = 'TidingsPro';
 };
 const currentLocale = () => I18N.normalizeLocale(appData.settings?.general?.language || 'en-US');
+// Keep IDs, form values, sync and OPML tied to the original library names.
+const categoryLabelsBySnapshot = new WeakMap();
+function categoryLabel(name) {
+  const locale = currentLocale();
+  if (!name || locale !== 'zh-CN') return name;
+  const categories = appData.categories;
+  if (categories && !categoryLabelsBySnapshot.has(categories)) {
+    categoryLabelsBySnapshot.set(categories, window.TIDINGS_CATEGORY_LABELS.displayNames(categories, locale));
+  }
+  return categoryLabelsBySnapshot.get(categories)?.get(name) ?? window.TIDINGS_CATEGORY_LABELS.categoryLabel(name, locale);
+}
+
 const t = (key, params) => I18N.t(currentLocale(), key, params);
 const uiIcon = window.tidingsIcon;
 const languageLabel = (item) => currentLocale() === 'zh-CN' ? item.zhLabel || item.label : item.label;
@@ -2596,7 +2608,7 @@ function searchResultIconHtml(item) {
 
 function globalSearchRowHtml(item, index) {
   const active = index === state.globalSearchActiveIndex;
-  const subtitle = item.kind === 'feed' ? item.category : item.source;
+  const subtitle = item.kind === 'feed' ? categoryLabel(item.category) : item.source;
   const meta = item.kind === 'feed' ? String(item.count || '') : (item.date || '');
   return `<button class="global-search-row${active ? ' active' : ''}" id="globalSearchResult-${index}" type="button" role="option" aria-posinset="${index + 1}" aria-setsize="${state.globalSearchTotal}" aria-selected="${active ? 'true' : 'false'}" data-search-index="${index}" tabindex="-1">
     ${searchResultIconHtml(item)}
@@ -3733,7 +3745,7 @@ function collapseAllCategories() {
 function activeCategoryName() {
   if (!state.activeCategoryId) return '';
   const row = (appData.feeds?.[state.view] || []).find((item) => item.type === 'group' && item.id === state.activeCategoryId);
-  return row?.name || (appData.categories || []).find((item) => item.id === state.activeCategoryId)?.name || '';
+  return categoryLabel(row?.name || (appData.categories || []).find((item) => item.id === state.activeCategoryId)?.name || '');
 }
 
 function articleMatchesActiveFeedScope(item) {
@@ -4217,7 +4229,7 @@ function categoryNames(accountId) {
   return [...new Set([
     ...(appData.categories || []).filter((category) => !hasScope || (category.accountId || '') === (accountId || '')).map((category) => category.name).filter(Boolean),
     ...(appData.feedsRaw || []).filter((feed) => !hasScope || (feed.accountId || '') === (accountId || '')).map((feed) => feed.categoryName).filter(Boolean)
-  ])].sort((a, b) => String(a).localeCompare(String(b)));
+  ])].sort((a, b) => categoryLabel(a).localeCompare(categoryLabel(b), currentLocale()));
 }
 
 function categoryById(categoryId) {
@@ -4268,7 +4280,7 @@ function categoryRenameDialog(category, opener) {
     mask.innerHTML = `
       <section class="confirm-dialog category-rename-dialog" role="dialog" aria-modal="true" aria-labelledby="categoryRenameTitle">
         <h2 id="categoryRenameTitle">${esc(t('feeds.category.renameTitle'))}</h2>
-        <p>${esc(t('feeds.category.renameMessage', { name: category.name }))}</p>
+        <p>${esc(t('feeds.category.renameMessage', { name: categoryLabel(category.name) }))}</p>
         <label>${esc(t('feeds.category.name'))}<input class="set-input wide" data-category-rename-input value="${esc(category.name)}" maxlength="120"></label>
         <div class="confirm-actions">
           <button class="usage-btn" data-confirm-cancel>${esc(t('common.cancel'))}</button>
@@ -4302,7 +4314,7 @@ function categoryRemovalDialog(category, opener) {
     mask.innerHTML = `
       <section class="confirm-dialog category-remove-dialog" role="dialog" aria-modal="true" aria-labelledby="categoryRemoveTitle" aria-describedby="categoryRemoveMessage">
         <h2 id="categoryRemoveTitle">${esc(t('feeds.category.removeTitle'))}</h2>
-        <p id="categoryRemoveMessage">${esc(t('feeds.category.removeMessage', { name: category.name, feeds: summary.feedCount, articles: summary.articleCount }))}</p>
+        <p id="categoryRemoveMessage">${esc(t('feeds.category.removeMessage', { name: categoryLabel(category.name), feeds: summary.feedCount, articles: summary.articleCount }))}</p>
         <div class="category-remove-options">
           <button class="category-remove-option" data-category-remove="move-to-default" ${isDefaultCategory ? 'disabled' : ''}>
             <strong>${esc(t('feeds.category.moveDefault'))}</strong>
@@ -4333,7 +4345,7 @@ async function renameCategory(category, opener) {
   const name = await categoryRenameDialog(category, opener);
   if (!name || name === category.name) return false;
   await updateCategoryAndReload(category, { name }, { label: t('feeds.category.operation.rename') });
-  toast(t('feeds.category.renamed', { name }), 'success');
+  toast(t('feeds.category.renamed', { name: categoryLabel(name) }), 'success');
   return true;
 }
 
@@ -4357,7 +4369,7 @@ function showCategoryContextMenu(categoryInput, x, y) {
         label: t('feeds.category.operation.moveView'),
         focusView: view.value
       });
-      toast(t('feeds.category.viewChanged', { name: category.name, view: view.label }), 'success');
+      toast(t('feeds.category.viewChanged', { name: categoryLabel(category.name), view: view.label }), 'success');
     }
   }));
   showContextMenu([
@@ -4397,8 +4409,8 @@ function categoryManagerDialog(opener) {
               const types = [...new Set(summary.feeds.map((feed) => feed.type || 'articles'))];
               const currentType = types.length === 1 ? types[0] : '';
               return `<div class="category-manager-row" data-category-manager-id="${esc(category.id)}">
-                <div class="category-manager-copy"><strong>${esc(category.name)}</strong><span>${esc(t('feeds.category.summary', { feeds: summary.feedCount, articles: summary.articleCount }))}</span></div>
-                <select class="set-select category-manager-view" data-category-manager-view aria-label="${esc(t('feeds.category.changeViewFor', { name: category.name }))}">
+                <div class="category-manager-copy"><strong>${esc(categoryLabel(category.name))}</strong><span>${esc(t('feeds.category.summary', { feeds: summary.feedCount, articles: summary.articleCount }))}</span></div>
+                <select class="set-select category-manager-view" data-category-manager-view aria-label="${esc(t('feeds.category.changeViewFor', { name: categoryLabel(category.name) }))}">
                   <option value="" ${currentType ? '' : 'selected'} disabled>${esc(t('feeds.category.mixedView'))}</option>
                   ${feedViewOptions().map((view) => `<option value="${esc(view.value)}" ${view.value === currentType ? 'selected' : ''}>${esc(view.label)}</option>`).join('')}
                 </select>
@@ -4441,7 +4453,7 @@ function categoryManagerDialog(opener) {
     if (decision.action === 'view' && decision.type) {
       const view = feedViewOptions().find((item) => item.value === decision.type);
       await updateCategoryAndReload(decision.category, { type: decision.type }, { label: t('feeds.category.operation.moveView') });
-      toast(t('feeds.category.viewChanged', { name: decision.category.name, view: view?.label || decision.type }), 'success');
+      toast(t('feeds.category.viewChanged', { name: categoryLabel(decision.category.name), view: view?.label || decision.type }), 'success');
     }
   });
 }
@@ -4469,7 +4481,7 @@ function feedEditDialog(feedInput) {
         <div class="feed-edit-grid">
           <label>${esc(t('feeds.edit.name'))}<input class="set-input wide" data-edit-feed-field="title" value="${esc(feed.title || feed.name || feed.text || '')}" placeholder="${esc(t('feeds.edit.namePlaceholder'))}"></label>
           <label>${esc(t('feeds.edit.category'))}<select class="set-select wide-select" data-edit-feed-field="category">
-            ${categories.map((category) => `<option value="${esc(category)}" ${category === feed.categoryName ? 'selected' : ''}>${esc(category)}</option>`).join('')}
+            ${categories.map((category) => `<option value="${esc(category)}" ${category === feed.categoryName ? 'selected' : ''}>${esc(categoryLabel(category))}</option>`).join('')}
           </select></label>
           <label>${esc(t('feeds.edit.view'))}<select class="set-select wide-select" data-edit-feed-field="type">
             ${feedViewOptions().map((view) => `<option value="${esc(view.value)}" ${view.value === (feed.type || feed.viewType || 'articles') ? 'selected' : ''}>${esc(view.label)}</option>`).join('')}
@@ -4807,12 +4819,13 @@ function feedTreeRowMarkup(row) {
   const feed = row.feed;
   if (row.kind === 'group') {
     const active = feed.id === state.activeCategoryId;
+    const name = categoryLabel(feed.name);
     const toggleLabel = row.collapsed
-      ? t('feeds.category.expand', { name: feed.name })
-      : t('feeds.category.collapse', { name: feed.name });
+      ? t('feeds.category.expand', { name })
+      : t('feeds.category.collapse', { name });
     return `<div class="feed-group${active ? ' active' : ''}${row.collapsed ? ' collapsed' : ''}" data-category-id="${esc(feed.id)}">
       <button type="button" class="feed-group-toggle" aria-label="${esc(toggleLabel)}" title="${esc(toggleLabel)}" aria-expanded="${row.collapsed ? 'false' : 'true'}"><span class="fg-chevron" aria-hidden="true">${uiIcon('chevron', 13)}</span></button>
-      <button type="button" class="feed-group-select" aria-label="${esc(t('feeds.category.openArticles', { name: feed.name }))}" aria-current="${active ? 'page' : 'false'}"><span class="fg-name">${esc(feed.name)}</span><span class="fg-num">${feed.num ?? ''}</span></button>
+      <button type="button" class="feed-group-select" aria-label="${esc(t('feeds.category.openArticles', { name }))}" aria-current="${active ? 'page' : 'false'}"><span class="fg-name">${esc(name)}</span><span class="fg-num">${feed.num ?? ''}</span></button>
     </div>`;
   }
   const active = feed.id === state.activeFeedId;
@@ -5072,7 +5085,7 @@ function showFeedContextMenu(feed, x, y) {
     }
   }));
   const moveCategoryItem = (category) => ({
-    label: `${category.name === fullFeed.categoryName ? '✓ ' : ''}${category.name}`,
+    label: `${category.name === fullFeed.categoryName ? '✓ ' : ''}${categoryLabel(category.name)}`,
     action: async () => updateFeedAndReload(feed.id, { category: category.name }, t('feeds.operation.moveCategory'))
   });
   const items = [
@@ -5801,7 +5814,7 @@ function showArticleItemContextMenu(article, x, y) {
   const readonly = !!article.isBrief || String(article.id).startsWith('problem:');
   const feed = rawFeed(article.feedId);
   const moveCategoryItem = feed ? (category) => ({
-    label: `${category.name === feed.categoryName ? '✓ ' : ''}${category.name}`,
+    label: `${category.name === feed.categoryName ? '✓ ' : ''}${categoryLabel(category.name)}`,
     action: async () => updateFeedAndReload(feed.id, { category: category.name }, t('feeds.operation.moveCategory'))
   }) : null;
   const sourceItems = feed ? [
@@ -7081,6 +7094,7 @@ function renderContent() {
   if (!state.showRadar) state.radarHistoryOpen = false;
   app?.classList.remove('brief-detail');
   app?.classList.remove('radar-history-open');
+  readerPanel?.restoreLayout(!!state.activeArticle && !isMedia(state.view));
   body.classList.remove('original-mode');
   if (state.view !== 'videos') detachVideoPlayer();
   if (state.view === 'videos') {
@@ -8352,7 +8366,7 @@ function wireMediaEmptyState(body, type) {
 
 async function switchView(view, destination = null) {
   const generation = beginScopeChange();
-  if (state.reading) toggleReading();
+  if (state.reading && isMedia(view)) readerPanel.restoreLayout(false);
   if (isMedia(view) && !savedHead) savedHead = $('#contentHead').innerHTML;
   if (isMedia(view)) clearVisibleFeedScope();
   state.view = view;
@@ -10823,7 +10837,7 @@ function renderShortcutSettings() {
 const feedSearchText = new WeakMap();
 
 function feedManagerSearchText(feed) {
-  const key = `${feed.title || ''} ${feed.xmlUrl || ''} ${feed.categoryName || ''} ${(feed.tags || []).join(' ')}`;
+  const key = `${feed.title || ''} ${feed.xmlUrl || ''} ${feed.categoryName || ''} ${categoryLabel(feed.categoryName) || ''} ${(feed.tags || []).join(' ')}`;
   let cached = feedSearchText.get(feed);
   if (!cached || cached.key !== key) {
     cached = { key, normalized: key.normalize('NFKC').toLocaleLowerCase() };
@@ -10848,7 +10862,7 @@ function feedManagerRows(feeds = appData.feedsRaw || []) {
     const direction = state.feedSortDirection === 'desc' ? -1 : 1;
     rows.sort((a, b) => {
       let result = 0;
-      if (state.feedSort === 'category') result = String(a.categoryName || '').localeCompare(String(b.categoryName || ''));
+      if (state.feedSort === 'category') result = categoryLabel(a.categoryName || '').localeCompare(categoryLabel(b.categoryName || ''), currentLocale());
       else if (state.feedSort === 'view') result = String(a.type || 'articles').localeCompare(String(b.type || 'articles'));
       else if (state.feedSort === 'latest') result = new Date(a.latestAt || 0) - new Date(b.latestAt || 0);
       else if (state.feedSort === 'status') result = String(a.status || '').localeCompare(String(b.status || ''));
@@ -10873,7 +10887,12 @@ function renderFeedManager() {
   const selectedRows = rows.filter((feed) => state.selectedFeedIds.has(feed.id));
   const selectedCount = selectedRows.length;
   const selectedAccountIds = new Set(selectedRows.map((feed) => feed.accountId || ''));
-  const bulkCategories = selectedAccountIds.size === 1 ? categoryNames([...selectedAccountIds][0]) : [];
+  const categoriesByAccount = new Map();
+  function accountCategories(accountId) {
+    if (!categoriesByAccount.has(accountId)) categoriesByAccount.set(accountId, categoryNames(accountId));
+    return categoriesByAccount.get(accountId);
+  }
+  const bulkCategories = selectedAccountIds.size === 1 ? accountCategories([...selectedAccountIds][0]) : [];
   const allSelected = visibleIds.size > 0 && selectedCount === visibleIds.size;
   const abnormalRows = rows.filter((feed) => ['error', 'stale'].includes(feed.status));
   const sortHeader = (key, label) => {
@@ -10912,7 +10931,7 @@ function renderFeedManager() {
         </select>` : ''}
         <select class="feed-filter-select" id="feedCategoryFilter" aria-label="${esc(t('feeds.manager.filterCategoryAria'))}">
           <option value="all" ${state.feedCategoryFilter === 'all' ? 'selected' : ''}>${esc(t('feeds.manager.allCategories'))}</option>
-          ${categories.map((categoryName) => `<option value="${esc(categoryName)}" ${state.feedCategoryFilter === categoryName ? 'selected' : ''}>${esc(categoryName)}</option>`).join('')}
+          ${categories.map((categoryName) => `<option value="${esc(categoryName)}" ${state.feedCategoryFilter === categoryName ? 'selected' : ''}>${esc(categoryLabel(categoryName))}</option>`).join('')}
         </select>
         <select class="feed-filter-select" id="feedViewFilter" aria-label="${esc(t('feeds.manager.filterViewAria'))}">
           <option value="all" ${state.feedViewFilter === 'all' ? 'selected' : ''}>${esc(t('feeds.manager.allViews'))}</option>
@@ -10945,7 +10964,7 @@ function renderFeedManager() {
             ${feed.error ? `<i>${esc(feedErrorText(feed))}</i>` : ''}
           </div>
           <select class="feed-category-select" data-feed-field="category">
-            ${categoryNames(feed.accountId || '').map((categoryName) => `<option value="${esc(categoryName)}" ${categoryName === feed.categoryName ? 'selected' : ''}>${esc(categoryName)}</option>`).join('')}
+            ${accountCategories(feed.accountId || '').map((categoryName) => `<option value="${esc(categoryName)}" ${categoryName === feed.categoryName ? 'selected' : ''}>${esc(categoryLabel(categoryName))}</option>`).join('')}
           </select>
           <select class="feed-view-select" data-feed-field="type">
             ${feedViewOptions().map((view) => `<option value="${esc(view.value)}" ${view.value === (feed.type || 'articles') ? 'selected' : ''}>${esc(view.label)}</option>`).join('')}
@@ -10961,7 +10980,7 @@ function renderFeedManager() {
       <strong>${esc(t('feeds.manager.selected', { count: selectedCount }))}</strong>
       <select class="selection-select" data-feed-bulk-category aria-label="${esc(t('feeds.manager.moveCategory'))}" ${bulkCategories.length ? '' : 'disabled'}>
         <option value="">${esc(selectedAccountIds.size > 1 ? t('feeds.manager.mixedAccounts') : t('feeds.manager.moveCategory'))}</option>
-        ${bulkCategories.map((categoryName) => `<option value="${esc(categoryName)}">${esc(categoryName)}</option>`).join('')}
+        ${bulkCategories.map((categoryName) => `<option value="${esc(categoryName)}">${esc(categoryLabel(categoryName))}</option>`).join('')}
       </select>
       <select class="selection-select" data-feed-bulk-view aria-label="${esc(t('feeds.manager.moveView'))}">
         <option value="">${esc(t('feeds.manager.moveView'))}</option>
@@ -11761,7 +11780,7 @@ async function updateSelectedFeeds(patch, label) {
   await loadSnapshot();
   reconcileSettingsProjection({ nav: true, pane: true });
   renderAll();
-  const target = patch.type ? feedViewLabel(patch.type) : patch.category;
+  const target = patch.type ? feedViewLabel(patch.type) : categoryLabel(patch.category);
   toast(t('toast.bulkMoveDone', { label, count: ids.length, target }), 'success', 4000);
 }
 
@@ -11800,7 +11819,7 @@ function feedMigrationDialog({ mode, accountName, summary = {}, items = [] }) {
             const error = item.error || item.message || item.errorCode || '';
             return `<div class="migration-item ${esc(disposition)}" role="listitem" data-migration-feed-id="${esc(item.localFeedId || item.feedId || '')}">
               <span class="migration-item-state">${esc(t(`migration.disposition.${disposition}`))}</span>
-              <span class="migration-item-copy"><strong>${esc(title)}</strong>${category ? `<em>${esc(t('migration.category', { category }))}</em>` : ''}${error ? `<i title="${esc(error)}">${esc(error)}</i>` : ''}</span>
+              <span class="migration-item-copy"><strong>${esc(title)}</strong>${category ? `<em>${esc(t('migration.category', { category: categoryLabel(category) }))}</em>` : ''}${error ? `<i title="${esc(error)}">${esc(error)}</i>` : ''}</span>
             </div>`;
           }).join('')}
         </div>

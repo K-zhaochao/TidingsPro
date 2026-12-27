@@ -15,6 +15,22 @@ window.createReaderPanel = function ({
   let page = 0;
   $('#closeDirectory').innerHTML = window.tidingsIcon('close', 16);
 
+  // Electron keeps this origin's storage in the current library's sessionData.
+  // Keep the in-memory preference usable even if local storage is unavailable.
+  const layoutKey = 'tidings.readerLayout';
+  let layout = 'expanded';
+  try {
+    const saved = window.localStorage.getItem(layoutKey);
+    if (saved === 'wide' || saved === 'directory') layout = saved;
+  } catch { /* Use the default three columns. */ }
+
+  function rememberLayout() {
+    layout = !state.reading ? 'expanded' : panel.hidden ? 'wide' : 'directory';
+    try {
+      window.localStorage.setItem(layoutKey, layout);
+    } catch { /* Keep the choice for this session. */ }
+  }
+
   // Keep the same line in view across reflow, including inside a long paragraph.
   function rememberPosition() {
     const top = body.scrollTop;
@@ -140,20 +156,33 @@ window.createReaderPanel = function ({
   function toggleDirectory() {
     const restore = rememberPosition();
     setVisible(panel.hidden);
+    rememberLayout();
     switchLayout();
     restore();
   }
 
-  function toggleReading(withDirectory = false) {
-    const restore = rememberPosition();
-    if (!state.reading) {
+  function setReading(reading, withDirectory) {
+    if (reading) {
       startId = state.activeArticle;
       showingArticles = false;
     }
-    state.reading = !state.reading;
-    $('#app').classList.toggle('reading', state.reading);
-    setVisible(state.reading && withDirectory);
+    state.reading = reading;
+    $('#app').classList.toggle('reading', reading);
+    setVisible(reading && withDirectory);
     syncToolbar();
+  }
+
+  // Media and empty views need navigation. Never save a temporary expansion
+  // as a user choice. Apply this before the new article measures its outline.
+  function restoreLayout(hasArticle) {
+    const reading = hasArticle && layout !== 'expanded';
+    if (reading !== state.reading) setReading(reading, layout === 'directory');
+  }
+
+  function toggleReading(withDirectory = false) {
+    const restore = rememberPosition();
+    setReading(!state.reading, withDirectory);
+    rememberLayout();
     switchLayout();
     restore();
     return !state.reading && startId !== state.activeArticle;
@@ -229,5 +258,5 @@ window.createReaderPanel = function ({
     }
   });
 
-  return { syncToolbar, refresh, toggleReading, toggleDirectory, highlight, setProgress };
+  return { restoreLayout, syncToolbar, refresh, toggleReading, toggleDirectory, highlight, setProgress };
 };

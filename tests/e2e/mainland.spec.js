@@ -15,11 +15,11 @@ async function launch(dir) {
   return { app, page: await app.firstWindow() };
 }
 
-function seed(dir) {
+function seed(dir, category) {
   const store = new JsonStore(dir);
   store.load();
   store.updateSettings({ general: { language: 'zh-CN' }, appearance: { theme: 'dark' } });
-  const feed = store.upsertFeed({ title: '少数派', xmlUrl: 'https://sspai.com/feed' });
+  const feed = store.upsertFeed({ title: '少数派', xmlUrl: 'https://sspai.com/feed', category });
   store.upsertEntries(feed.id, [{
     id: 'reading-cn', title: '重庆的早晨', type: 'articles', sourceTitle: feed.title,
     link: 'http://127.0.0.1:1/story', publishedAt: new Date().toISOString(),
@@ -270,6 +270,137 @@ test('mainland hub validates the base, handles a mobile share and fetches only t
     await app.close();
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test('existing English categories follow the UI language across navigation, settings and search without rewriting the library', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '已有分类-'));
+  const original = '🤖 Artificial Intelligence';
+  const translated = '🤖 人工智能';
+  seed(dir, original);
+  const store = new JsonStore(dir);
+  store.load();
+  const { categoryId } = store.getData().feeds[0];
+  store.upsertFeed({ title: 'Security', xmlUrl: 'https://example.org/feed', category: 'Engineering & Technology' });
+  store.entryStateDb.close();
+  const { app, page } = await launch(dir);
+  try {
+    const group = page.locator(`.feed-group[data-category-id="${categoryId}"]`);
+    await expect(group.locator('.fg-name')).toHaveText(translated);
+    await expect(group.locator('.feed-group-toggle')).toHaveAccessibleName(/人工智能/);
+    await expect(page.locator('.fg-name', { hasText: '工程与技术' })).toBeVisible();
+    await group.locator('.feed-group-select').click();
+    await expect(page.locator('#listTitle')).toHaveText(translated);
+    await expect(page.locator('#contentTitle')).toHaveText('重庆的早晨');
+    await page.locator('#btnSettings').click();
+    await page.locator('[data-settings-tab="feeds"]').click();
+    const filter = page.locator('#feedCategoryFilter');
+    await filter.selectOption({ label: translated });
+    await expect(filter).toHaveValue(original);
+    const rows = page.locator('.feed-table-row[data-feed-id]');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.locator('.feed-category-select option:checked')).toHaveText(translated);
+    await filter.selectOption('all');
+    for (const query of ['人工智能', 'artificial intelligence']) {
+      await page.locator('#feedSearchInput').fill(query);
+      await expect(rows).toHaveCount(1);
+      await expect(rows).toContainText('少数派');
+    }
+    await page.locator('#settingsManageCategories').click();
+    const managed = page.locator(`[data-category-manager-id="${categoryId}"]`);
+    await expect(managed.locator('strong')).toHaveText(translated);
+    await managed.locator('[data-category-manager-rename]').click();
+    await expect(page.locator('[data-category-rename-input]')).toHaveValue(original);
+    await page.locator('[data-category-rename-input]').press('Escape');
+    await expect(page.locator('[data-category-rename-input]')).toHaveCount(0);
+    await page.locator('[data-settings-tab="general"]').click();
+    const language = page.locator('[data-setting="general.language"]');
+    for (const [locale, label] of [['en-US', original], ['zh-CN', translated]]) {
+      await language.selectOption(locale);
+      await expect(group.locator('.fg-name')).toHaveText(label);
+      await expect(page.locator('#listTitle')).toHaveText(label);
+    }
+    const data = await page.evaluate(() => window.tidings.getShellSnapshot());
+    expect(data.categories.find(item => item.id === categoryId).name).toBe(original);
+    expect(data.feedsRaw.find(feed => feed.categoryId === categoryId).categoryName).toBe(original);
+    expect(data.feedsRaw.some(feed => feed.title === 'Security')).toBe(true);
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('wide reading, directory visibility and expanded sidebars survive separate desktop restarts', async () => {
+  test.setTimeout(60000);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '布局记忆-'));
+  seed(dir);
+  let { app, page } = await launch(dir);
+  async function restart() {
+    await app.close();
+    ({ app, page } = await launch(dir));
+    await expect(page.locator('.cb-title')).toHaveText('重庆的早晨');
+  }
+  try {
+    await expect(page.locator('#btnSidebar')).toHaveAccessibleName('收起侧栏');
+    await page.locator('#btnSidebar').click();
+    await expect(page.locator('#readerPanel')).toBeVisible();
+    await restart();
+    await expect(page.locator('#feeds')).toBeHidden();
+    await expect(page.locator('#list')).toBeHidden();
+    await expect(page.locator('#btnSidebar')).toHaveAccessibleName('展开侧栏');
+    await expect(page.locator('#readerOutline')).toBeVisible();
+    await expect(page.locator('#btnDirectory')).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#readerPanel')).toBeHidden();
+    await restart();
+    await expect(page.locator('#feeds')).toBeHidden();
+    await expect(page.locator('#list')).toBeHidden();
+    await expect(page.locator('#readerPanel')).toBeHidden();
+    await expect(page.locator('#btnDirectory')).toHaveAttribute('aria-expanded', 'false');
+    await page.locator('#btnSidebar').click();
+    await expect(page.locator('#list')).toBeVisible();
+    await restart();
+    await expect(page.locator('#feeds')).toBeVisible();
+    await expect(page.locator('#list')).toBeVisible();
+    await expect(page.locator('#btnSidebar')).toHaveAccessibleName('收起侧栏');
+    await expect(page.locator('#btnDirectory')).toBeHidden();
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('empty and media views keep navigation available without replacing the saved reading layout', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '空列表布局-'));
+  seed(dir);
+  let { app, page } = await launch(dir);
+  try {
+    await expect(page.locator('.cb-title')).toBeVisible();
+    await page.keyboard.press('Control+Enter');
+    await expect(page.locator('#list')).toBeHidden();
+    await page.evaluate(async () => {
+      await window.tidings.markRead('reading-cn', true);
+      await window.tidings.updateSettings({ general: { hideRead: true } });
+    });
+    await app.close();
+    ({ app, page } = await launch(dir));
+    await expect(page.locator('.reader-empty')).toBeVisible();
+    await expect(page.locator('#feeds')).toBeVisible();
+    await expect(page.locator('#btnSidebar')).toBeHidden();
+    await page.locator('[data-view-key="pictures"]').click();
+    await expect(page.locator('#app')).toHaveClass(/media/);
+    await expect(page.locator('#feeds')).toBeVisible();
+    await page.locator('[data-view-key="articles"]').click();
+    await expect(page.locator('.reader-empty')).toBeVisible();
+    await page.locator('#btnUnread').click();
+    await expect(page.locator('.cb-title')).toHaveText('重庆的早晨');
+    await expect(page.locator('#list')).toBeHidden();
+    await expect(page.locator('#readerPanel')).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#list')).toBeVisible();
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

@@ -86,7 +86,7 @@ async function main() {
     fs.mkdirSync(dir);
     const store = new JsonStore(dir);
     store.load();
-    const feed = store.upsertFeed({ title: 'Windows', xmlUrl: 'http://127.0.0.1:1/news.xml', category: '测试' });
+    const feed = store.upsertFeed({ title: 'Windows', xmlUrl: 'http://127.0.0.1:1/news.xml', category: '🤖 Artificial Intelligence' });
     store.upsertEntries(feed.id, [{
       id: entryId, title, type: 'articles', read: false, publishedAt: new Date().toISOString(),
       link: 'http://127.0.0.1:1/item', text: 'Hello Windows', body: [{ t: 'p', zh: 'Hello Windows' }],
@@ -134,6 +134,19 @@ async function main() {
       }, { entryId, thought });
     } else {
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      if (stage === 'restart') {
+        await expect(page.locator('#feeds')).toBeHidden();
+        await expect(page.locator('#list')).toBeHidden();
+        await expect(page.locator('#btnSidebar')).toHaveAccessibleName('展开侧栏');
+        await expect(page.locator('#readerPanel')).toBeVisible();
+        await page.locator('#btnSidebar').click();
+        await expect(page.locator('#list')).toBeVisible();
+        console.log('Verified wide reading and directory after restart');
+      }
+      await expect(page.locator('.feed-group .fg-name')).toHaveText('🤖 人工智能');
+      const categoryName = await page.evaluate(async () => (await window.tidings.getShellSnapshot()).feedsRaw[0].categoryName);
+      assert.equal(categoryName, '🤖 Artificial Intelligence');
+      console.log('Verified localized existing category and original stored name');
       const search = await page.evaluate(() => window.tidings.searchLibrary({
         type: 'articles', query: 'ban ben yan zheng', pinyin: true
       }));
@@ -233,6 +246,9 @@ async function main() {
           return win.getNormalBounds();
         });
         fs.writeFileSync(path.join(dir, 'expected-size.json'), JSON.stringify(size));
+        await page.locator('#btnSidebar').click();
+        await expect(page.locator('#readerPanel')).toBeVisible();
+        await expect(page.locator('#feeds')).toBeHidden();
       } else {
         await expect(page.locator('html')).toHaveAttribute('data-reading-font', 'serif');
         await expect(page.locator('[data-article-body] p').first()).toHaveCSS('font-size', '18px');

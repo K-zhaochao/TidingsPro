@@ -107,6 +107,7 @@ src/main/window-state.js
 src/main/windows-release.js
 src/main/windows-updater.js
 src/shared/ai-endpoint-policy.js
+src/shared/category-labels.js
 src/shared/china-feeds.js
 src/shared/feed-input.js
 src/shared/note-anchor.js
