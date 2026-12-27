@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const mainSource = fs.readFileSync(path.resolve(__dirname, '..', '..', 'main.js'), 'utf8');
 
-function loadBuildApplicationMenu(platform, Menu) {
+function loadBuildApplicationMenu(platform, Menu, language = 'en-US') {
   const start = mainSource.indexOf('function buildApplicationMenu()');
   const end = mainSource.indexOf('\n}\n\nfunction createWindow', start);
   assert.ok(start >= 0 && end > start, 'application menu builder must remain a standalone testable helper');
@@ -14,6 +14,7 @@ function loadBuildApplicationMenu(platform, Menu) {
     process: { platform },
     Menu,
     app: { name: 'Tidings' },
+    service: { data: { settings: { general: { language } } } },
     menuCopy: (key) => key,
     openFindInFocusedWindow: () => {}
   };
@@ -125,6 +126,20 @@ test('Windows removes the native Electron menu bar without changing other platfo
   loadBuildApplicationMenu('darwin', Menu)();
   assert.equal(calls.length, 1);
   assert.ok(calls[0]?.template?.some((item) => item.label === 'Tidings'));
+});
+
+test('Chinese menus translate the built-in Electron actions without replacing their roles', () => {
+  let active;
+  const Menu = {
+    setApplicationMenu: menu => { active = menu; },
+    buildFromTemplate: template => ({
+      items: template.map(item => ({ ...item, submenu: { items: item.submenu || [] } }))
+    })
+  };
+  loadBuildApplicationMenu('linux', Menu, 'zh-CN')();
+  assert.equal(active.items.find(item => item.role === 'viewMenu').label, '视图');
+  assert.equal(active.items.find(item => item.role === 'windowMenu').label, '窗口');
+  assert.equal(active.items[0].submenu.items.find(item => item.role === 'paste').label, '粘贴');
 });
 
 test('main process injects one feed network client backed by the shared Electron session transport', () => {

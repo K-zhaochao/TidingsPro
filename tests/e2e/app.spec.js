@@ -2274,7 +2274,7 @@ test('launches Tidings and renders core reader surfaces', async () => {
   await expect(page.locator('#toast')).toContainText('已清理');
   await page.locator('[data-settings-tab="integrations"]').click();
   await expect(page.locator('#settingsPane .set-section-title')).toContainText('第三方集成');
-  await expect(page.locator('#settingsPane')).toContainText('其他导出目标会根据需要逐步开放');
+  await expect(page.locator('#settingsPane')).toContainText('连接外部知识库，将文章和笔记保存到你指定的位置');
   await expect(page.locator('.integration-card')).toContainText('Obsidian');
   await expect(page.locator('[data-setting="integrations.obsidian.path"]')).toHaveAttribute('placeholder', '~/笔记');
   await expect(page.locator('[data-directory-setting="integrations.obsidian.path"]')).toContainText('选择…');
@@ -5143,11 +5143,22 @@ test('scheduled refresh waits for reading mode to end before replacing the rende
     await expect.poll(() => page.evaluate(() => document.querySelector('#contentBody .cb-wrap') === window.__deferredRefreshReaderNode)).toBe(true);
     await expect.poll(() => page.locator('#contentBody').evaluate((node) => node.scrollTop)).toBe(scrollTop);
 
+    // Font size and line spacing change on exit. Keep the same paragraph
+    // on the same line of the viewport even though its pixel offset changes.
+    const anchor = await page.locator('#contentBody').evaluate(node => {
+      const top = node.getBoundingClientRect().top;
+      const paragraphs = [...node.querySelectorAll('.cb-body p')];
+      const index = paragraphs.findIndex(p => p.getBoundingClientRect().top >= top);
+      return { index, offset: paragraphs[index].getBoundingClientRect().top - top };
+    });
     await page.locator('#readExit').click();
     await expect(page.locator('#app')).not.toHaveClass(/reading/);
     await expect(page.locator('#listBody')).toContainText('Arrived after reading became idle', { timeout: 7000 });
     await expect.poll(() => page.evaluate(() => document.querySelector('#contentBody .cb-wrap') === window.__deferredRefreshReaderNode)).toBe(true);
-    await expect.poll(() => page.locator('#contentBody').evaluate((node) => node.scrollTop)).toBe(scrollTop);
+    await expect.poll(() => page.locator('#contentBody').evaluate((node, { index, offset }) => {
+      const paragraph = node.querySelectorAll('.cb-body p')[index];
+      return Math.abs(paragraph.getBoundingClientRect().top - node.getBoundingClientRect().top - offset);
+    }, anchor)).toBeLessThan(16);
   } finally {
     releaseResponse();
     await app.close();
@@ -5716,7 +5727,8 @@ test('searches the local library and keeps article navigation actions consistent
     await expect(page.locator('.feed-edit-dialog .rss-readonly')).toHaveValue('https://example.com/first-search.xml');
     await page.locator('.feed-edit-dialog [data-confirm-cancel]').click();
 
-    await page.locator('#contentBody').click({ position: { x: 80, y: 120 } });
+    await page.locator('#contentBody .cb-body p').first().click();
+    await expect(page.locator('#settingsModal')).toBeHidden();
     await page.keyboard.press('b');
     await expect.poll(() => app.evaluate(() => global.__tidingsOpenedExternalUrls || [])).toContain('https://example.com/spotlight-target');
     await page.keyboard.press('m');
@@ -6776,7 +6788,7 @@ test('defaults categories to collapsed and applies the saved display strategy im
     const strategy = page.locator('[data-setting="general.categoryDisplayMode"]');
     await expect(strategy).toHaveValue('collapsed');
     await expect(strategy.locator('option')).toHaveText(['折叠分类', '展开分类下所有订阅源']);
-    await expect(strategy.locator('xpath=ancestor::div[contains(@class, "set-row")]').locator('.sr-desc')).toContainText('启动和导入 OPML 后');
+    await expect(strategy.locator('xpath=ancestor::div[contains(@class, "set-row")]').locator('.sr-desc')).toContainText('启动应用或导入 OPML 后是否展开分类');
     await strategy.selectOption('expanded');
     await expect(page.locator('#feedsBody .feed-item')).toHaveCount(2);
     await expect.poll(async () => (await page.evaluate(() => window.tidings.getSnapshot())).settings.general.categoryDisplayMode).toBe('expanded');

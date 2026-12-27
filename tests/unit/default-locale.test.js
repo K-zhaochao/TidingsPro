@@ -51,6 +51,23 @@ test('uses the host locale only for a fresh store and preserves an existing choi
   }
 });
 
+test('Chinese navigation and preferences have complete labels with only product and technical names in Latin script', () => {
+  const context = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../renderer/i18n.js'), 'utf8'), context);
+  const { catalogs, LOCALES } = context.window.TIDINGS_I18N;
+  const zh = catalogs['zh-CN'];
+  const terms = new Set(['AI', 'API', 'CPU', 'Dock', 'Esc', 'Finder', 'ID', 'JSON', 'Markdown', 'OPML',
+    'Obsidian', 'PDF', 'RSS', 'Tidings', 'macOS', 'HTTP', 'OpenAI', 'DeepSeek']);
+  for (const key of Object.keys(catalogs['en-US'])) {
+    assert.ok(zh[key], `Missing Chinese translation for ${key}`);
+    if (!/^(nav|view|settings|actions|reading|reader|assistant|data|ai\.(provider|usage|outputLanguage|scene))\./.test(key)) continue;
+    if (key === 'ai.provider.customParamsPlaceholder') continue; // JSON example
+    const words = zh[key].replace(/\{\w+\}/g, '').match(/[a-zA-Z]+/g) || [];
+    assert.deepEqual(words.filter(word => !terms.has(word)), [], key);
+  }
+  for (const language of LOCALES) assert.match(language.zhLabel, /^\p{Script=Han}/u);
+});
+
 test('migration commit errors have localized copy and English fallback', () => {
   const context = { window: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../renderer/i18n.js'), 'utf8'), context);
